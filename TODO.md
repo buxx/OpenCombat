@@ -2,5 +2,3 @@
 - M4 Sherman a été très peu précis pour tirer char
   - Probablement que char ennemie était sur une tuile avec opacité ? 
     Peut-être revoir les r-gles qui s'appliquent pour la précision des chars
-- hud squad detail: scroll roulette quand trop de soldats
-- preset squad .ron file, useable by name
