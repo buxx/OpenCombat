@@ -7,7 +7,7 @@ use bevy::sprite_render::Wireframe2dPlugin;
 use bevy_egui::EguiPlugin;
 use bevy_spritesheet_animation::plugin::SpritesheetAnimationPlugin;
 use bon::builder;
-use oc_root::Wcfg;
+use oc_root::{AUDIO_SCALE, Wcfg};
 
 use crate::config::{Config, Config_};
 #[cfg(feature = "debug")]
@@ -21,11 +21,6 @@ use crate::{
     ingame::IngamePlugin, network::NetworkPlugin, states::AppState,
 };
 use crate::{ingame, setup, states, window};
-
-/// Spatial audio uses the distance to attenuate the sound volume. In 2D with the default camera,
-/// 1 pixel is 1 unit of distance, so we use a scale so that 100 pixels is 1 unit of distance for
-/// audio.
-const AUDIO_SCALE: f32 = 1. / 100.0;
 
 pub type InstallFn = Box<dyn Fn(&mut App)>;
 

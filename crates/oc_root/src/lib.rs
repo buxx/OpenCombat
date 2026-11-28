@@ -38,6 +38,9 @@ pub mod utils;
 pub mod uuids;
 pub mod y;
 
+// FIXME BS NOW: debug window where all config are modifiable in live
+// FIXME BS NOW: in config
+pub const AUDIO_SCALE: f32 = 1. / 350.0;
 pub const HUD_MINIMAP_SIZE: u32 = 400;
 #[cfg(feature = "debug")]
 static INACCURACY_SPREAD_RAW: AtomicU32 = AtomicU32::new(0);
