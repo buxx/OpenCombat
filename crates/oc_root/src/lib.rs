@@ -39,8 +39,6 @@ pub mod uuids;
 pub mod y;
 
 // FIXME BS NOW: debug window where all config are modifiable in live
-// FIXME BS NOW: in config
-pub const AUDIO_SCALE: f32 = 1. / 350.0;
 pub const HUD_MINIMAP_SIZE: u32 = 400;
 #[cfg(feature = "debug")]
 static INACCURACY_SPREAD_RAW: AtomicU32 = AtomicU32::new(0);
@@ -191,6 +189,9 @@ pub struct WorldConfig {
     /// Chance (0.0..=1.0) that a projectile impact plays a sound
     #[getset(get_copy = "pub", set_with = "pub")]
     impact_sound_chance: f32,
+    /// Spatial audio scale (pixels to audio space units)
+    #[getset(get_copy = "pub", set_with = "pub")]
+    audio_scale: f32,
     /// Decrease each individual suppress value at tick by this value
     #[getset(get_copy = "pub", set_with = "pub")]
     individual_tick_decrease_suppress: Suppress,
@@ -298,6 +299,7 @@ impl WorldConfig {
         let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50));
         let proximity_projectile_impact_tick_increase_value = (Meters(30.), Suppress(100));
         let impact_sound_chance = 0.35;
+        let audio_scale = 1. / 350.0;
         let individual_tick_decrease_suppress = Suppress(20);
         let individual_tick_decrease_stunned = Stun(5);
         let explosion_stunned_value = Stun(255);
@@ -364,6 +366,7 @@ impl WorldConfig {
             proximity_projectile_fly_tick_increase_value,
             proximity_projectile_impact_tick_increase_value,
             impact_sound_chance,
+            audio_scale,
             individual_tick_decrease_suppress,
             individual_tick_decrease_stunned,
             explosion_stunned_value,

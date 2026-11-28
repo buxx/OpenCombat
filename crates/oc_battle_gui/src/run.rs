@@ -1,5 +1,4 @@
 use bevy::asset::io::AssetSourceBuilder;
-use bevy::audio::{AudioPlugin, SpatialScale};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -7,7 +6,7 @@ use bevy::sprite_render::Wireframe2dPlugin;
 use bevy_egui::EguiPlugin;
 use bevy_spritesheet_animation::plugin::SpritesheetAnimationPlugin;
 use bon::builder;
-use oc_root::{AUDIO_SCALE, Wcfg};
+use oc_root::Wcfg;
 
 use crate::config::{Config, Config_};
 #[cfg(feature = "debug")]
@@ -51,10 +50,6 @@ pub fn run(
                 // present_mode: PresentMode::AutoNoVsync,
                 ..default()
             }),
-            ..default()
-        })
-        .set(AudioPlugin {
-            default_spatial_scale: SpatialScale::new_2d(AUDIO_SCALE),
             ..default()
         })
         .set(ImagePlugin::default_nearest())

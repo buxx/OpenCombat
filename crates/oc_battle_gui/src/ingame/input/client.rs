@@ -1,3 +1,4 @@
+use bevy::audio::{DefaultSpatialScale, SpatialScale};
 use bevy::prelude::*;
 use oc_individual::network::{Individual, Squad};
 use oc_network::ToClient;
@@ -80,6 +81,9 @@ pub fn on_to_client(
             tracing::debug!("Received GameConfig");
             g.0 = Some((**config).clone());
             w.0 = Some(config.w.clone());
+            commands.insert_resource(DefaultSpatialScale(SpatialScale::new_2d(
+                config.w.audio_scale(),
+            )));
             files.0 = network
                 .server
                 .clone()
