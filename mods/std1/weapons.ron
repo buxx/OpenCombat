@@ -67,7 +67,7 @@
         amunitions: ["7,62x63"],
         magazines: ["Garand8x"],
         shots: [
-            Single(sounds: ["MosinNagantFire1.ogg", "MosinNagantFire2.ogg", "MosinNagantFire3.ogg", "MosinNagantFire4.ogg", "MosinNagantFire5.ogg"]),
+            Single(sounds: ["GarandFire1.ogg", "GarandFire2.ogg", "GarandFire3.ogg"]),
         ],
         interval: Seconds(0.6),
         velocity: MetersSeconds(324.0),
@@ -81,7 +81,7 @@
         amunitions: ["7,7x56"],
         magazines: ["LeeEnfield10x"],
         shots: [
-            Single(sounds: ["MosinNagantFire1.ogg", "MosinNagantFire2.ogg", "MosinNagantFire3.ogg", "MosinNagantFire4.ogg", "MosinNagantFire5.ogg"]),
+            Single(sounds: ["LeeEnfieldFire1.ogg", "LeeEnfieldFire2.ogg", "LeeEnfieldFire3.ogg"]),
         ],
         interval: Seconds(0.9),
         velocity: MetersSeconds(283.0),
@@ -109,7 +109,7 @@
         amunitions: ["7,62x33"],
         magazines: ["M1Carbine15x"],
         shots: [
-            Single(sounds: ["MosinNagantFire1.ogg", "MosinNagantFire2.ogg", "MosinNagantFire3.ogg", "MosinNagantFire4.ogg", "MosinNagantFire5.ogg"]),
+            Single(sounds: ["M1CarbineFire1.ogg", "M1CarbineFire2.ogg", "M1CarbineFire3.ogg"]),
         ],
         interval: Seconds(0.5),
         velocity: MetersSeconds(275.0),
@@ -122,8 +122,8 @@
         amunitions: ["11,43x23"],
         magazines: ["Thompson30x"],
         shots: [
-            // Single(sounds: ["MosinNagantFire1.ogg", "MosinNagantFire2.ogg", "MosinNagantFire3.ogg", "MosinNagantFire4.ogg", "MosinNagantFire5.ogg"]),
-            Burst3(interval: Seconds(0.08), sounds: ["BrenMark2x3.ogg"]),
+            // Single(sounds: ["ThompsonFire1.ogg", "ThompsonFire2.ogg", "ThompsonFire3.ogg"]),
+            Burst3(interval: Seconds(0.08), sounds: ["Thompsonx3.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(250.0),
@@ -136,8 +136,8 @@
         amunitions: ["9x19"],
         magazines: ["Sten32x"],
         shots: [
-            Single(sounds: ["MosinNagantFire1.ogg", "MosinNagantFire2.ogg", "MosinNagantFire3.ogg", "MosinNagantFire4.ogg", "MosinNagantFire5.ogg"]),
-            Burst3(interval: Seconds(0.11), sounds: ["BrenMark2x3.ogg"]),
+            Single(sounds: ["StenFire1.ogg", "StenFire2.ogg", "StenFire3.ogg"]),
+            Burst3(interval: Seconds(0.11), sounds: ["Stenx3.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(235.0),
@@ -150,8 +150,8 @@
         amunitions: ["7,62x25"],
         magazines: ["PPSh71x"],
         shots: [
-            Burst3(interval: Seconds(0.06), sounds: ["BrenMark2x3.ogg"]),
-            // Burst6(interval: Seconds(0.06), sounds: ["Mg34x6.ogg"]),
+            Burst3(interval: Seconds(0.06), sounds: ["PPShx3.ogg"]),
+            // Burst6(interval: Seconds(0.06), sounds: ["PPShx6.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(225.0),
@@ -164,7 +164,7 @@
         amunitions: ["7,62x63"],
         magazines: ["BAR20x"],
         shots: [
-            Burst3(interval: Seconds(0.12), sounds: ["BrenMark2x3.ogg"]),
+            Burst3(interval: Seconds(0.12), sounds: ["BARx3.ogg"]),
         ],
         interval: Seconds(0.8),
         velocity: MetersSeconds(327.0),
@@ -177,7 +177,7 @@
         amunitions: ["7,62x63"],
         magazines: ["M1919_250x"],
         shots: [
-            Burst6(interval: Seconds(0.12), sounds: ["Mg34x6.ogg"]),
+            Burst6(interval: Seconds(0.12), sounds: ["M1919x6.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(324.0),
@@ -190,7 +190,7 @@
         amunitions: ["7,92x57"],
         magazines: ["Mauser5x"],
         shots: [
-            Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
+            Single(sounds: ["Kar98kFire1.ogg", "Kar98kFire2.ogg", "Kar98kFire3.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(289.0),
@@ -204,7 +204,7 @@
         amunitions: ["7,92x57"],
         magazines: ["G43_10x"],
         shots: [
-            Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
+            Single(sounds: ["G43Fire1.ogg", "G43Fire2.ogg", "G43Fire3.ogg"]),
         ],
         interval: Seconds(0.6),
         velocity: MetersSeconds(283.0),
@@ -218,8 +218,8 @@
         amunitions: ["9x19"],
         magazines: ["MP40_32x"],
         shots: [
-            Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
-            Burst3(interval: Seconds(0.11), sounds: ["BrenMark2x3.ogg"]),
+            Single(sounds: ["MP40Fire1.ogg", "MP40Fire2.ogg", "MP40Fire3.ogg"]),
+            Burst3(interval: Seconds(0.11), sounds: ["MP40x3.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(200.0),
@@ -232,8 +232,8 @@
         amunitions: ["7,92x33"],
         magazines: ["StG44_30x"],
         shots: [
-            // Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
-            Burst3(interval: Seconds(0.11), sounds: ["BrenMark2x3.ogg"]),
+            // Single(sounds: ["StG44Fire1.ogg", "StG44Fire2.ogg", "StG44Fire3.ogg"]),
+            Burst3(interval: Seconds(0.11), sounds: ["StG44x3.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(260.0),
@@ -246,7 +246,7 @@
         amunitions: ["7,92x57"],
         magazines: ["Mg42_50x"],
         shots: [
-            Burst6(interval: Seconds(0.05), sounds: ["Mg34x6.ogg"]),
+            Burst6(interval: Seconds(0.05), sounds: ["Mg42x6.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(320.0),
@@ -259,7 +259,7 @@
         amunitions: ["7,7x58"],
         magazines: ["Arisaka5x"],
         shots: [
-            Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
+            Single(sounds: ["ArisakaFire1.ogg", "ArisakaFire2.ogg", "ArisakaFire3.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(287.0),
@@ -273,7 +273,7 @@
         amunitions: ["6,5x52"],
         magazines: ["Carcano6x"],
         shots: [
-            Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
+            Single(sounds: ["CarcanoFire1.ogg", "CarcanoFire2.ogg", "CarcanoFire3.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(278.0),
@@ -287,8 +287,8 @@
         amunitions: ["9x19"],
         magazines: ["MAB38_30x"],
         shots: [
-            // Single(sounds: ["MauserRiffleFire1.ogg", "MauserRiffleFire2.ogg"]),
-            Burst3(interval: Seconds(0.1), sounds: ["BrenMark2x3.ogg"]),
+            // Single(sounds: ["MAB38Fire1.ogg", "MAB38Fire2.ogg", "MAB38Fire3.ogg"]),
+            Burst3(interval: Seconds(0.1), sounds: ["MAB38x3.ogg"]),
         ],
         interval: Seconds(0.7),
         velocity: MetersSeconds(160.0),
@@ -301,7 +301,7 @@
         amunitions: ["7,7x58"],
         magazines: ["Type99LMG_30x"],
         shots: [
-            Burst3(interval: Seconds(0.1), sounds: ["BrenMark2x3.ogg"]),
+            Burst3(interval: Seconds(0.1), sounds: ["Type99Lmgx3.ogg"]),
         ],
         interval: Seconds(1.0),
         velocity: MetersSeconds(345.0),

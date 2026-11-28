@@ -29,6 +29,23 @@
 - debris : CC0 https://www.patreon.com/WhiteFoxWorks
 - Tire gauge pin ringing and clicks : https://freesound.org/people/AnthonyChan0/sounds/209645/
 
+Weapon shot sounds (freesound.org:
+
+- GarandFire : "M1 Garand Rifle" by nioczkus, CC0 -- https://freesound.org/s/386842/
+- LeeEnfieldFire : "gun lee enfield 303 rifle fire shot.wav" by kyles, CC0 -- https://freesound.org/s/450854/
+- ArisakaFire (stand-in, Lee-Enfield .303) : "gun lee enfield 303 rifle clean shot.wav" by kyles, CC0 -- https://freesound.org/s/450853/
+- M1CarbineFire : "carbine single.wav" by cognito perceptu, CC0 -- https://freesound.org/s/46655/
+- Kar98kFire, G43Fire (stand-in, Kar98k) : "Mauser 98k Shooting" by Walking.With.Microphones, CC0 -- https://freesound.org/s/802675/
+- StG44Fire, StG44x3 (stand-in, AK-47) : "Rifle Gun Shot AK47. close recording in a shooting range." by felix.blume, CC0 -- https://freesound.org/s/136399/
+- Type99Lmgx3 (stand-in, unnamed LMG) : "Short burst from a machine gun" by barryshamir, CC0 -- https://freesound.org/s/834245/
+- MP40Fire, MP40x3, ThompsonFire and Thompsonx3 (stand-in, MP38 pitched down) : "mp 38 schmeisser (Variations) WW2.wav" by Lubini, CC BY 4.0 -- https://freesound.org/s/338046/
+- Mg42x6 : "MG 42 (Solo) WW2.wav" by Lubini, CC BY 4.0 -- https://freesound.org/s/338242/
+- PPShx3, PPShx6 : "PPSh-41 - Soviet Submachine Gun.wav" by Lubini, CC BY 4.0 -- https://freesound.org/s/338323/
+- StenFire, Stenx3 : "Stengun near 1" by poissonmort, CC BY 4.0 -- https://freesound.org/s/157206/
+- BARx3, M1919x6 (stand-in, Sako .30-06) : "Sako30-06_1.wav" by fastson, CC BY 3.0 -- https://freesound.org/s/399067/
+- CarcanoFire (stand-in, Tikka 6.5x55) : "Tikka M65_1.wav" and "Tikka M65_2.wav" by fastson, CC BY 3.0 -- https://freesound.org/s/399066/ and https://freesound.org/s/399065/
+- MAB38Fire, MAB38x3 (stand-in, MP5 9mm) : "[SEMI-RAW] MP5 Shoot (5) Single.wav" by smill.and.welson (source footage: American Sub Gunner, used with permission), CC BY 4.0 -- https://freesound.org/s/698869/
+
 Illustrations (Wikimedia Commons, cropped and resized):
 
 - Individuals:
