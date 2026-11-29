@@ -17,6 +17,11 @@ use crate::{
 /// Used to permit contextual menu easly in case of little move.
 const RIGHT_DRAG_THRESHOLD: f32 = 2.;
 
+/// Pixels from window border where cursor make the map scroll
+const EDGE_SCROLL_MARGIN: f32 = 10.;
+/// Map scroll speed (pixels per second) when cursor is on window border
+const EDGE_SCROLL_SPEED: f32 = 900.;
+
 #[derive(Debug, Event, Deref)]
 pub struct CenterCameraOn(pub WorldVec2);
 
@@ -62,6 +67,42 @@ pub fn move_battle(
             commands.trigger(MovedBattleCamera)
         }
     }
+}
+
+/// Scroll the map when cursor is on a window border
+pub fn move_battle_edges(
+    mut commands: Commands,
+    mut camera: Single<&mut Transform, With<Camera2d>>,
+    window: Single<&Window>,
+    time: Res<Time<Real>>,
+) {
+    if !window.focused {
+        return;
+    }
+    let_some!(cursor = window.cursor_position(), return);
+    let (width, height) = (window.width(), window.height());
+
+    let mut direction = Vec2::ZERO;
+    if cursor.x <= EDGE_SCROLL_MARGIN {
+        direction.x -= 1.;
+    } else if cursor.x >= width - EDGE_SCROLL_MARGIN {
+        direction.x += 1.;
+    }
+    // Window y axis is top to bottom, camera one is bottom to top
+    if cursor.y <= EDGE_SCROLL_MARGIN {
+        direction.y += 1.;
+    } else if cursor.y >= height - EDGE_SCROLL_MARGIN {
+        direction.y -= 1.;
+    }
+    if direction == Vec2::ZERO {
+        return;
+    }
+
+    let diff = direction.normalize() * EDGE_SCROLL_SPEED * time.delta_secs();
+    camera.translation.x += diff.x;
+    camera.translation.y += diff.y;
+    tracing::trace!(name = "ingame-camera-edge-trigger-moved-battle-camera");
+    commands.trigger(MovedBattleCamera)
 }
 
 pub fn on_center_camera_on(

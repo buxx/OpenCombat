@@ -73,6 +73,14 @@ impl Plugin for CameraPlugin {
             )
             .add_systems(
                 Update,
+                // Not restricted to pointer in battle: hud is on window border
+                (move_::move_battle_edges,)
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::Battle))
+                    .before(update),
+            )
+            .add_systems(
+                Update,
                 (move_::move_in_world_map,)
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::World))
