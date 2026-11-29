@@ -100,6 +100,9 @@ impl Example {
             .region_width(self.region_width.unwrap_or(map_width as u64))
             .region_height(self.region_height.unwrap_or(map_height as u64))
             .build();
+        // Gui and server share the process: world config can be modified live
+        #[cfg(feature = "debug")]
+        oc_root::WorldConfig::allow_live();
         let state = oc_world_server::state::init::<()>(config.clone(), &map)?;
         let state = Arc::new(state);
 

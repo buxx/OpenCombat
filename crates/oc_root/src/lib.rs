@@ -28,6 +28,7 @@ pub mod format;
 pub mod geo;
 pub mod identity;
 pub mod ids;
+pub mod live;
 pub mod material;
 pub mod opacity;
 pub mod physics;
@@ -38,7 +39,6 @@ pub mod utils;
 pub mod uuids;
 pub mod y;
 
-// FIXME BS NOW: debug window where all config are modifiable in live
 pub const HUD_MINIMAP_SIZE: u32 = 400;
 #[cfg(feature = "debug")]
 static INACCURACY_SPREAD_RAW: AtomicU32 = AtomicU32::new(0);
@@ -108,7 +108,7 @@ pub struct WorldConfig {
     physics_tick: Frequency,
     #[getset(set_with = "pub")]
     scheduler_tick: Frequency,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     interiors_tick: Frequency, // TODO: Only for GUI, maybe move it in gui
     #[getset(get_copy = "pub", set_with = "pub")]
     geo_pixels_per_meters: f32,
@@ -120,122 +120,121 @@ pub struct WorldConfig {
     minimap_width_pixels: u64,
     #[getset(get_copy = "pub", set_with = "pub")]
     minimap_height_pixels: u64,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     formation_tiles_between_positions: u64,
     /// Tile radius around a formation position where deployment looks for the best opacity tile
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     formation_tiles_radius_placement: u64,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     individual_visibility_until: CumulatedOpacity,
     /// Opacity removed when individual shot recently (see `shoot_visibility_duration`)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     shoot_visibility_bonus: CumulatedOpacity,
     /// Duration (world time) after a shot during which `shoot_visibility_bonus` applies
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     shoot_visibility_duration: Duration,
     /// Inaccuracy start value
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     base_inaccuracy: f32,
     /// Inaccuracy value for 100% suppressed (50% suppressed will by 50% of this value)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     suppress_inaccuracy: f32,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     standup_inaccuracy: f32,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     walking_inaccuracy: f32,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     running_inaccuracy: f32,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     crawling_inaccuracy: f32,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     prone_inaccuracy: f32,
     /// Inaccuracy value of a vehicle gun fired while the vehicle is moving
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     vehicle_moving_inaccuracy: f32,
     /// Inaccuracy value for 100% opacity (50% opacity will by 50% of this value)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     opacity_inaccuracy: f32,
     /// Fire distance at which opacity inaccuracy is exactly [`Self::opacity_inaccuracy`]. Opacity
     /// inaccuracy is scaled by `distance / reference` (bounded by min/max factors below), so bad
     /// visibility matters more on far targets.
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     opacity_inaccuracy_reference_distance: Meters,
     /// Minimum distance factor applied to opacity inaccuracy (close targets)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     opacity_inaccuracy_min_distance_factor: f32,
     /// Maximum distance factor applied to opacity inaccuracy (far targets)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     opacity_inaccuracy_max_distance_factor: f32,
     /// Factor applied to the downward part of the shot deviation (0.0..=1.0)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     inaccuracy_down_factor: f32,
     /// To prevent problems due to "square 3d" (when gunner is close to the edge)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     ignore_firsts_lov_tiles: u8,
     /// To prevent problems due to "square 3d" (when gunner is close to the edge)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     ignore_firsts_physics_pixels: u8,
     /// Consider individual proximity in this tile rayon
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     proximity_individual_rayon: u64,
     /// When projectile near individual, increase individual suppress by this value at tick
     /// A proportional value of given distance will be used.
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     proximity_projectile_fly_tick_increase_value: (Meters, Suppress),
     /// When projectile collision near individual, increase individual suppress by this value at tick
     /// A proportional value of given distance will be used.
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     proximity_projectile_impact_tick_increase_value: (Meters, Suppress),
     /// Chance (0.0..=1.0) that a projectile impact plays a sound
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     impact_sound_chance: f32,
     /// Spatial audio scale (pixels to audio space units)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     audio_scale: f32,
     /// Decrease each individual suppress value at tick by this value
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     individual_tick_decrease_suppress: Suppress,
     /// Decrease each stunned individual stun value at tick by this value
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     individual_tick_decrease_stunned: Stun,
     /// Stun value given to individuals caught by explosion stunned rayon
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     explosion_stunned_value: Stun,
     /// Stun value given to vehicle crew when a shell explodes on the vehicle chassis without
     /// penetrating it (30 seconds: decreased by `individual_tick_decrease_stunned` each second)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     vehicle_crew_stunned_value: Stun,
     /// Individual with this or more suppress will hide (instead of make other things)
-    #[getset(get_copy = "pub")]
     individual_suppress_limit_hide: Suppress,
     /// Distance where hiding individual will not engage
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     // TODO: When click hide order, permit use key (like Shift) to specify distance
     individual_hide_engage_distance: Meters,
     /// Distance under which an individual owning a frag grenade throws it on a visible enemy
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     individual_grenade_enemy_distance: Meters,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     /// Distance where hiding opacity bonus is no more effective
     hide_opacity_bonus_ends: Meters,
     /// Hiding bonus factor for each meters between hided and watcher
     /// Computing is : hiding_opacity_bonus (or crawling_opacity_bonus) * hide_opacity_bonus_meter_factor
     /// for each meters.
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     hide_opacity_bonus_meter_factor: f32,
     /// Tile distance to take into account to determine best tile opacity (and hide_opacity_bonus)
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     tiles_radius_opacity_picking: u64,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     walk_nominal_speed: MetersSeconds,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     run_nominal_speed: MetersSeconds,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     crawl_nominal_speed: MetersSeconds,
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     fight_duration: Duration,
     /// Side morale (percent) under which the battle end
-    #[getset(get_copy = "pub", set_with = "pub")]
+    #[getset(set_with = "pub")]
     morale_end_threshold: f32,
 }
 
@@ -410,23 +409,23 @@ impl WorldConfig {
     }
 
     pub fn individual_tick(&self) -> Frequency {
-        self.individual_tick * self.speed()
+        self.get(|w| w.individual_tick) * self.speed()
     }
 
     pub fn visibilities_tick(&self) -> Frequency {
-        self.visibilities_tick * self.speed()
+        self.get(|w| w.visibilities_tick) * self.speed()
     }
 
     pub fn squad_tick(&self) -> Frequency {
-        self.squad_tick * self.speed()
+        self.get(|w| w.squad_tick) * self.speed()
     }
 
     pub fn physics_tick(&self) -> Frequency {
-        self.physics_tick * self.speed()
+        self.get(|w| w.physics_tick) * self.speed()
     }
 
     pub fn scheduler_tick(&self) -> Frequency {
-        self.scheduler_tick * self.speed()
+        self.get(|w| w.scheduler_tick) * self.speed()
     }
 
     #[cfg(feature = "debug")]

@@ -91,14 +91,8 @@ impl Processor<'_> {
                     );
                     let opacity = visible.visibility.opacity;
                     let from = self.weapon_position(individual);
-                    let target = self.anticipate(
-                        individual,
-                        target_,
-                        from,
-                        target,
-                        weapon.velocity(),
-                        lag,
-                    );
+                    let velocity = weapon.velocity();
+                    let target = self.anticipate(individual, target_, from, target, velocity, lag);
                     self.spawn_projectile(
                         individual, weapon, ammunition, kind, target, opacity, lag,
                     )

@@ -164,10 +164,7 @@ fn on_insert_vehicle(
     if identity.side == vehicle.side {
         commands
             .entity(entity)
-            .insert((
-                Selected::default(),
-                Dragged::<VehicleIndex>::default(),
-            ))
+            .insert((Selected::default(), Dragged::<VehicleIndex>::default()))
             .observe(
                 on_click
                     .run_if(in_state(AppState::InGame))

@@ -264,4 +264,3 @@ pub fn update_squad_status_colors(
         }
     }
 }
-

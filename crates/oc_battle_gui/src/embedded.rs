@@ -45,6 +45,9 @@ impl Embedded {
             .args
             .server_config(StaticSource::Local, Some(self.side))?;
         let roots = config.roots.clone();
+        // Gui and server share the process: world config can be modified live
+        #[cfg(feature = "debug")]
+        oc_root::WorldConfig::allow_live();
         let state = Arc::new(state::init::<Peer>(config.clone(), &map)?);
         let recorder = self.record.as_ref().map(|path| {
             tracing::info!("Record battle in {}", path.display());

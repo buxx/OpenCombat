@@ -15,6 +15,7 @@ use oc_root::{WorldConfig, physics::Meters, side::Side};
 use strum_macros::EnumIter;
 
 pub mod component;
+pub mod config;
 pub mod cursor;
 pub mod left_click;
 pub mod mixing;
@@ -142,6 +143,7 @@ pub enum Tab {
     Leftclick,
     Weapons,
     Mixing,
+    Config,
 }
 
 impl Display for Tab {
@@ -153,6 +155,7 @@ impl Display for Tab {
             Tab::Leftclick => f.write_str("Left click"),
             Tab::Weapons => f.write_str("Weapons"),
             Tab::Mixing => f.write_str("Mixing"),
+            Tab::Config => f.write_str("Config"),
         }
     }
 }
@@ -183,6 +186,7 @@ impl<'a, 'b, 'w, 's, 'c, 'z> egui_dock::TabViewer for InContext<'a, 'b, 'w, 's, 
             Tab::Leftclick => context.ui_left_click(w, ui, commands, mod_, world, ingame),
             Tab::Weapons => context.weapons(w, ui, commands, mod_, world, ingame),
             Tab::Mixing => context.mixing(ui, commands),
+            Tab::Config => context.config(w, ui),
         }
     }
 }
