@@ -8,12 +8,12 @@ use oc_root::{
     identity::Identity,
     y::V,
 };
-use oc_utils::{bevy::EntityMapping, let_ok, let_some, polygon::Polygon};
+use oc_utils::{bevy::EntityMapping, let_ok, let_some, polygon::Polygon, true_};
 use oc_world::spawn::SpawnZone;
 
 use crate::{
     ingame::{
-        BattlePhase, InGameState,
+        BattlePhase, InGameState, SetBattlePhase,
         draw::Z_VEHICLE,
         input::{
             left_click::{LeftClickMode, LeftClickModeType, SetLeftClick},
@@ -48,10 +48,29 @@ impl Plugin for VehiclePlugin {
             .add_observer(on_visibilities_updated)
             .add_observer(on_spawn_vehicle_phantom)
             .add_observer(on_drop_vehicle_phantom)
+            .add_observer(on_battle_end)
             .add_plugins(DragPlugin::<VehicleIndex, BattlePhase>::new(
                 BattlePhase::Deployment,
             ))
-            .add_systems(Update, (animate_vehicles, sync_selected));
+            .add_systems(
+                Update,
+                animate_vehicles.run_if(not(in_state(BattlePhase::End))),
+            )
+            .add_systems(Update, sync_selected);
+    }
+}
+
+/// Battle is ended: vehicles stop (no more forces nor rotation targets)
+fn on_battle_end(phase: On<SetBattlePhase>, mut world: ResMut<World>) {
+    true_!(phase.phase() == BattlePhase::End, return);
+
+    for vehicles in world.vehicles.values_mut() {
+        for vehicle in vehicles.values_mut() {
+            vehicle.forces.clear();
+            vehicle.destination = None;
+            vehicle.chassis_target = None;
+            vehicle.turret_target = None;
+        }
     }
 }
 
