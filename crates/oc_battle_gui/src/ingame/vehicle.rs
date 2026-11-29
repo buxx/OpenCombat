@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 use oc_geo::region::WorldRegionIndex;
 use oc_network::{SquadMessage, ToServer};
 use oc_physics::update::bevy::Region;
@@ -23,7 +23,10 @@ use crate::{
         spawn::OwnSpawnZone,
     },
     network::output::ToServerEvent,
-    sprites::vehicle::VehicleSprites,
+    sprites::{
+        vehicle::VehicleSprites,
+        weapon::{MuzzleFlash, VehicleMuzzleFlash},
+    },
     states::{AppState, GameConfig, PointerIn},
     utils::{
         drag::{self, DragPlugin, Dragged, Dragging, Phantom},
@@ -94,6 +97,8 @@ const SHADOW_OFFSET: Vec2 = Vec2::new(3., -3.);
 const Z_CHASSIS_SHADOW: f32 = -0.005;
 const Z_TURRET_SHADOW: f32 = 0.005;
 const Z_TURRET: f32 = 0.01;
+/// Z of the muzzle flash relative to the turret
+const Z_MUZZLE_FLASH: f32 = 0.01;
 
 pub fn shadow_translation(chassis_rotation: Quat, z: f32) -> Vec3 {
     let offset = chassis_rotation.inverse() * SHADOW_OFFSET.extend(0.);
@@ -213,12 +218,23 @@ fn on_insert_vehicle(
                 Transform::from_translation(shadow_translation(chassis_rotation, Z_TURRET_SHADOW))
                     .with_rotation(rotation),
             ));
-            parent.spawn((
+            let mut turret = parent.spawn((
                 VehicleTurret,
                 TurretPart,
                 sprites.turret(mod_vehicle.row),
                 Transform::from_xyz(0., 0., Z_TURRET).with_rotation(rotation),
             ));
+            // Muzzle flash at barrel end (marker pixel position), displayed when firing
+            if let Some(muzzle) = sprites.muzzle(mod_vehicle.row) {
+                turret.with_child((
+                    VehicleMuzzleFlash(i),
+                    MuzzleFlash::vehicle(),
+                    sprites.muzzle_flash(),
+                    Anchor::BOTTOM_CENTER,
+                    Visibility::Hidden,
+                    Transform::from_xyz(muzzle.x, muzzle.y, Z_MUZZLE_FLASH),
+                ));
+            }
         });
     }
 

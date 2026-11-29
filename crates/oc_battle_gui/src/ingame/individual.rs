@@ -41,7 +41,7 @@ use crate::sprites::IntoAnimation;
 use crate::sprites::outline::IndividualOutline;
 use crate::sprites::soldier::{SoldierAnimationInfos, SoldierAnimations};
 use crate::sprites::weapon::{
-    FLASH_X, FLASH_Y, IndividualMuzzleFlash, IndividualWeapon, MuzzleFlashOf, WeaponAnimations,
+    FLASH_X, FLASH_Y, IndividualWeapon, MuzzleFlash, MuzzleFlashOf, WeaponAnimations,
 };
 use crate::states::{AppState, GameConfig, PointerIn};
 use crate::utils::drag::{self, Dragged, Dragging, Phantom};
@@ -356,7 +356,7 @@ pub fn on_insert_individual(
     ));
     let flash = commands
         .spawn((
-            IndividualMuzzleFlash::default(),
+            MuzzleFlash::default(),
             weapon_animations.flash_sprite(),
             Anchor::BOTTOM_CENTER,
             Visibility::Hidden,

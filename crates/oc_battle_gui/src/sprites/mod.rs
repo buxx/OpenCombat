@@ -29,6 +29,7 @@ impl Plugin for Animations {
         app.init_resource::<oc_utils::bevy::EntityMapping<weapon::MuzzleFlashOf>>()
             .add_observer(on_game_config_received)
             .add_observer(weapon::on_fire)
+            .add_observer(weapon::on_vehicle_fire)
             .add_systems(
                 Update,
                 (
@@ -40,6 +41,7 @@ impl Plugin for Animations {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn on_game_config_received(
     _: On<GameConfigReceived>,
     mut commands: Commands,
@@ -48,6 +50,7 @@ fn on_game_config_received(
     g: Res<GameConfig>,
     mut animations: ResMut<Assets<Animation>>,
     mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let_some!(files = &files.0, return);
     let_some!(g = &g.0, return);
@@ -80,6 +83,7 @@ fn on_game_config_received(
         &vehicles_png,
         vehicle_rows.unwrap_or(1),
         &assets,
+        &mut images,
         &mut atlas_layouts,
     ) {
         Ok(vehicles) => vehicles,
