@@ -23,6 +23,10 @@ pub struct State {
     pub first_right_press: Option<Vec2>,
     /// Right press moved enough to be considered as a map drag (and no more as a click)
     pub right_dragging: bool,
+    /// Window cursor position when left button was pressed
+    pub first_left_press_cursor: Option<Vec2>,
+    /// Left press (with ctrl) moved enough to be considered as a map drag (and no more as a click)
+    pub left_dragging: bool,
 }
 
 pub struct InputPlugin;
@@ -178,6 +182,14 @@ fn watch_clicks(
     if buttons.just_released(MouseButton::Right) {
         state.first_right_press = None;
         state.right_dragging = false;
+    }
+    if buttons.just_pressed(MouseButton::Left) {
+        state.first_left_press_cursor = window.cursor_position();
+        state.left_dragging = false;
+    }
+    if buttons.just_released(MouseButton::Left) {
+        state.first_left_press_cursor = None;
+        state.left_dragging = false;
     }
 }
 
