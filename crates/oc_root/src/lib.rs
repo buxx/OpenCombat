@@ -457,6 +457,12 @@ impl WorldConfig {
         IMMORTALITY.store(value, Ordering::Relaxed);
     }
 
+    /// Live speed, multiplied by ten (see [`WorldConfig::set_speed`])
+    #[cfg(feature = "debug")]
+    pub fn speed_raw() -> u32 {
+        SPEED_RAW.load(Ordering::Relaxed)
+    }
+
     #[cfg(feature = "debug")]
     pub fn set_speed(value: u32) {
         SPEED_RAW.store(value, Ordering::Relaxed);

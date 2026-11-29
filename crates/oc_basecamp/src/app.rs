@@ -3,7 +3,10 @@ use std::{path::PathBuf, process::Child};
 use eframe::egui;
 use oc_deployment::deployment::Deployment;
 use oc_game::Game;
-use oc_root::{DEFAULT_MOD, side::Side};
+use oc_root::{
+    DEFAULT_MOD,
+    side::{BySide, Side},
+};
 
 use crate::{
     about,
@@ -13,6 +16,7 @@ use crate::{
     minimap,
     mods::{self, ModInfo},
     page::Page,
+    launch::AiChoice,
     pages::PageContext,
     replays::Record,
 };
@@ -38,6 +42,8 @@ pub struct App {
     battle_process: Option<Child>,
     battle_args: Vec<String>,
     record: bool,
+    /// AI playing each side (debug feature)
+    ais: BySide<AiChoice>,
     records: Option<Vec<Record>>,
     replay_processes: Vec<Child>,
     errors: Vec<String>,
@@ -76,6 +82,7 @@ impl App {
             battle_process: None,
             battle_args: vec![],
             record: false,
+            ais: BySide::default(),
             records: None,
             replay_processes: vec![],
             loading: true,
@@ -222,6 +229,7 @@ impl App {
                 battle_process: &mut self.battle_process,
                 battle_args: &self.battle_args,
                 record: &mut self.record,
+                ais: &mut self.ais,
                 records: &mut self.records,
                 replay_processes: &mut self.replay_processes,
                 mods: &self.mods,

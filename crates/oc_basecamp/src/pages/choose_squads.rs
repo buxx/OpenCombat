@@ -59,6 +59,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
             });
         });
 
+    #[cfg(feature = "debug")]
+    let (player, scenario) = (*ctx.selected_side, ctx.selected().map(|(_, s)| s));
     let mut start = false;
     egui::Panel::bottom("choose_squads_actions").show(ui, |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -68,6 +70,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
                 .add_enabled(ready, button)
                 .on_disabled_hover_text("Choose at least one squad");
             start = response.clicked();
+            #[cfg(feature = "debug")]
+            ai_choices(ui, ctx.ais, player, scenario);
             ui.checkbox(ctx.record, "⟳ Replay")
                 .on_hover_text("Replay it later from the Replays page");
         });
@@ -113,6 +117,37 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
             *ctx.show_errors = true;
             None
         }
+    }
+}
+
+/// Debug lists to choose AI playing each side (shown right to left, so B before A)
+#[cfg(feature = "debug")]
+fn ai_choices(
+    ui: &mut egui::Ui,
+    ais: &mut oc_root::side::BySide<launch::AiChoice>,
+    player: Option<oc_root::side::Side>,
+    scenario: Option<&crate::battle::Scenario>,
+) {
+    use oc_root::side::Side;
+
+    for side in [Side::B, Side::A] {
+        let choice = ais.get_mut(side);
+        let text = |choice: launch::AiChoice| match (choice, player, scenario) {
+            (launch::AiChoice::Default, Some(player), Some(scenario)) => {
+                let resolved = choice.resolve(side, player, scenario);
+                let resolved = resolved.map_or("None", |kind| kind.label());
+                format!("Default ({resolved})")
+            }
+            _ => choice.label().to_string(),
+        };
+        egui::ComboBox::from_id_salt(("ai_choice", side))
+            .selected_text(text(*choice))
+            .show_ui(ui, |ui| {
+                for value in launch::AiChoice::all() {
+                    ui.selectable_value(choice, value, text(value));
+                }
+            });
+        ui.label(format!("Side {side:?} AI"));
     }
 }
 

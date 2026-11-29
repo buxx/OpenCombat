@@ -6617,6 +6617,7 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "image 0.25.10",
+ "oc_ai",
  "oc_battle",
  "oc_deployment",
  "oc_game",

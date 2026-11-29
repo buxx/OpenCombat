@@ -6,6 +6,7 @@ use std::{
 
 use std::collections::HashMap;
 
+use oc_ai::AiKind;
 use oc_battle::SquadPlace;
 use oc_deployment::deployment::{Deployment, individual::Status, weapon::Weapons};
 use oc_game::Game;
@@ -35,6 +36,46 @@ pub fn battle_deployment_file(side: Side) -> &'static str {
     match side {
         Side::A => "a_battle_deployment.yml",
         Side::B => "b_battle_deployment.yml",
+    }
+}
+
+/// Who plays a side in battle (can be changed with debug feature)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AiChoice {
+    /// Player plays its side, scenario AI plays the opposite one
+    #[default]
+    Default,
+    /// No AI plays the side
+    None,
+    /// AI with this behavior plays the side
+    Ai(AiKind),
+}
+
+impl AiChoice {
+    /// All choices
+    pub fn all() -> impl Iterator<Item = AiChoice> {
+        [AiChoice::Default, AiChoice::None]
+            .into_iter()
+            .chain(AiKind::ALL.into_iter().map(AiChoice::Ai))
+    }
+
+    /// Name displayed in choice list
+    pub fn label(self) -> &'static str {
+        match self {
+            AiChoice::Default => "Default",
+            AiChoice::None => "None",
+            AiChoice::Ai(kind) => kind.label(),
+        }
+    }
+
+    /// AI behavior playing `side`, if any (`player` plays its side, `scenario` gives the AI of
+    /// the opposite side by default)
+    pub fn resolve(self, side: Side, player: Side, scenario: &Scenario) -> Option<AiKind> {
+        match self {
+            AiChoice::Default => (side != player).then(|| scenario.side(side).ai),
+            AiChoice::None => None,
+            AiChoice::Ai(kind) => Some(kind),
+        }
     }
 }
 
@@ -116,7 +157,14 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
         Side::B => "b",
     };
     let side = letter(player);
-    let ai = letter(player.opposite());
+    let ais = [Side::A, Side::B]
+        .into_iter()
+        .filter_map(|side| {
+            let kind = ctx.ais.get(side).resolve(side, player, scenario)?;
+            Some([format!("--ai-{}", letter(side)), kind.arg_name().to_string()])
+        })
+        .flatten()
+        .collect::<Vec<_>>();
     let cwd = std::env::current_dir().map_err(|e| format!("Current folder: {e}"))?;
     let cache = oc_game::cache_dir(ctx.app_dir).join(SERVER_CACHE_FOLDER);
     let record = (*ctx.record)
@@ -147,8 +195,7 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
         )
         .arg("--cache")
         .arg(cache)
-        .args(["--ai", ai])
-        .args(["--ai-kind", scenario.side(player.opposite()).ai.arg_name()])
+        .args(ais)
         .arg(format!("--end=save-map-persist-to:{}", state.display()))
         // Gui assets are in the `assets` folder of current folder (like mods, maps, etc.)
         .env("BEVY_ASSET_ROOT", cwd);

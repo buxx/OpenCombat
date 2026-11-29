@@ -4,7 +4,7 @@ use eframe::egui;
 
 use oc_deployment::deployment::Deployment;
 use oc_game::Game;
-use oc_root::side::Side;
+use oc_root::side::{BySide, Side};
 
 pub mod battle;
 pub mod battle_finished;
@@ -20,6 +20,7 @@ pub mod solo;
 
 use crate::{
     battle::{Battle, Scenario},
+    launch::AiChoice,
     map::Map,
     mods::ModInfo,
     page::Page,
@@ -45,6 +46,8 @@ pub struct PageContext<'a> {
     pub battle_process: &'a mut Option<Child>,
     pub battle_args: &'a [String],
     pub record: &'a mut bool,
+    /// AI playing each side (debug feature)
+    pub ais: &'a mut BySide<AiChoice>,
     pub records: &'a mut Option<Vec<Record>>,
     pub replay_processes: &'a mut Vec<Child>,
 }

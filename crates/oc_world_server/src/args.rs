@@ -46,15 +46,32 @@ pub struct ServerArgs {
     /// Behavior of the AI (see `--ai`)
     #[clap(long, value_enum, default_value_t)]
     pub ai_kind: oc_ai::AiKind,
+    /// Side A played by the computer with given behavior (can be combined with `--ai-b`)
+    #[clap(long, value_enum, conflicts_with = "ai")]
+    pub ai_a: Option<oc_ai::AiKind>,
+    /// Side B played by the computer with given behavior (can be combined with `--ai-a`)
+    #[clap(long, value_enum, conflicts_with = "ai")]
+    pub ai_b: Option<oc_ai::AiKind>,
 }
 
 impl ServerArgs {
-    pub fn ai(&self) -> Option<crate::ai::AiConfig> {
-        self.ai.map(|side| crate::ai::AiConfig {
-            side,
-            kind: self.ai_kind,
-            placed: self.snapshot.places.iter().map(|(uuid, _)| *uuid).collect(),
-        })
+    /// AIs playing sides (from `--ai` and `--ai-kind`, or `--ai-a` and `--ai-b`)
+    pub fn ai(&self) -> Vec<crate::ai::AiConfig> {
+        let placed: Vec<_> = self.snapshot.places.iter().map(|(uuid, _)| *uuid).collect();
+        let sides = [
+            self.ai.map(|side| (side, self.ai_kind)),
+            self.ai_a.map(|kind| (Side::A, kind)),
+            self.ai_b.map(|kind| (Side::B, kind)),
+        ];
+        sides
+            .into_iter()
+            .flatten()
+            .map(|(side, kind)| crate::ai::AiConfig {
+                side,
+                kind,
+                placed: placed.clone(),
+            })
+            .collect()
     }
 }
 

@@ -442,6 +442,8 @@ build-for-basecamp:
     cargo build --release -p oc_basecamp -p oc_battle_gui --no-default-features
 build-for-basecamp-dev:
     cargo build -p oc_basecamp -p oc_battle_gui --no-default-features
+build-for-basecamp-dev-debug:
+    cargo build -p oc_basecamp -p oc_battle_gui --features debug --no-default-features
 
 # Debug basecamp starts the debug battle gui (target/debug)
 build-for-basecamp-debug:
