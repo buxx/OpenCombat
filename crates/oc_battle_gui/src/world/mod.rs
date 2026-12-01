@@ -585,10 +585,13 @@ fn on_world_resume(
         commands.trigger(GoToPoint(squad.position));
     }
 
-    commands.trigger(ShowSpawnZones(
-        event.0.spawns.a.clone(),
-        event.0.spawns.b.clone(),
-    ));
+    if matches!(event.0.phase, oc_root::battle::BattlePhase::Deployment) {
+        commands.trigger(ShowSpawnZones(
+            event.0.spawns.a.clone(),
+            event.0.spawns.b.clone(),
+        ));
+    }
+
     let phase_ = match event.0.phase {
         oc_root::battle::BattlePhase::Deployment => BattlePhase::Deployment,
         oc_root::battle::BattlePhase::Fight => BattlePhase::Fight,
