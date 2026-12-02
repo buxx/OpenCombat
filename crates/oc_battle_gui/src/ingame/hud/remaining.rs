@@ -31,6 +31,7 @@ pub fn on_update_remaining(event: On<UpdateRemaining>, mut remaining: ResMut<Rem
 
 pub fn tick_remaining(
     time: Res<Time>,
+    g: Res<crate::states::GameConfig>,
     mut remaining: ResMut<Remaining>,
     mut text: Single<&mut Text, With<RemainingText>>,
     mut timer: Local<Option<Timer>>,
@@ -44,8 +45,11 @@ pub fn tick_remaining(
         // Fresh server value: display it right now and restart the second
         timer.reset();
     } else {
-        remaining.left = Some(left.saturating_sub(time.delta()));
-        if !timer.tick(time.delta()).just_finished() {
+        // Anticipate at game speed (which can change live in debug)
+        let speed = g.0.as_ref().map(|g| g.w.speed()).unwrap_or(1.);
+        let delta = time.delta().mul_f32(speed);
+        remaining.left = Some(left.saturating_sub(delta));
+        if !timer.tick(delta).just_finished() {
             return;
         }
     }
