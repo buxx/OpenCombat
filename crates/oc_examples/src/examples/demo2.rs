@@ -153,7 +153,11 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Case::LoadBattle, None) => unreachable!("Battle loaded for LoadBattle case"),
     }
 
-    let ais = ais(&args, battle.as_ref().map(|(_, scenario)| scenario), &placed);
+    let ais = ais(
+        &args,
+        battle.as_ref().map(|(_, scenario)| scenario),
+        &placed,
+    );
     for ai in &ais {
         tracing::info!("Side {:?} played by {} AI", ai.side, ai.kind.label());
     }

@@ -12,11 +12,11 @@ use crate::{
     about,
     battle::{self, Battle},
     errors,
+    launch::AiChoice,
     map::{self, Map},
     minimap,
     mods::{self, ModInfo},
     page::Page,
-    launch::AiChoice,
     pages::PageContext,
     replays::Record,
 };

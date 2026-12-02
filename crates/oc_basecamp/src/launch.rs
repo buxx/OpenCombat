@@ -161,7 +161,10 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
         .into_iter()
         .filter_map(|side| {
             let kind = ctx.ais.get(side).resolve(side, player, scenario)?;
-            Some([format!("--ai-{}", letter(side)), kind.arg_name().to_string()])
+            Some([
+                format!("--ai-{}", letter(side)),
+                kind.arg_name().to_string(),
+            ])
         })
         .flatten()
         .collect::<Vec<_>>();
