@@ -1,5 +1,7 @@
 use derive_more::Constructor;
-use oc_individual::{Individual, IndividualIndex, Status, Update};
+use oc_individual::{
+    BodyGesture, Gesture, Individual, IndividualIndex, Status, Update, behavior::Behavior,
+};
 use oc_root::physics::Meters;
 use oc_world::World;
 
@@ -145,6 +147,31 @@ impl<'a> Processor<'a> {
             self.i,
             Update::SetStatus(status),
         ));
+
+        // Stunned infantry lies on the ground without moving (crew stays in its vehicle)
+        if individual.embarked.is_none() {
+            let direction = individual.gesture.direction();
+            let behavior = Behavior::Idle(direction);
+            let gesture = Gesture::body(BodyGesture::Prone(direction));
+            if individual.behavior != behavior {
+                updates.push(runner::update::Update::UpdateIndividual(
+                    self.i,
+                    Update::SetBehavior(behavior),
+                ));
+            }
+            if individual.gesture != gesture {
+                updates.push(runner::update::Update::UpdateIndividual(
+                    self.i,
+                    Update::SetGesture(gesture),
+                ));
+            }
+            if !individual.forces.is_empty() {
+                updates.push(runner::update::Update::UpdateIndividual(
+                    self.i,
+                    Update::SetForces(vec![]),
+                ));
+            }
+        }
     }
 
     fn suppress(&self, updates: &mut Vec<runner::update::Update>, individual: &Individual) {
