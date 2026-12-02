@@ -1,6 +1,11 @@
-use oc_individual::IndividualIndex;
+use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_individual::behavior::Behavior;
+use oc_individual::{HandsGesture, Individual, IndividualIndex};
+use oc_mod::Mod;
 use oc_projectile::ProjectileId;
-use oc_root::Client;
+use oc_root::{Client, WcfgFrom};
+use oc_utils::index::AtIndex;
+use oc_world::World;
 
 use crate::{individual::death::die, physics::Processor, runner::update::Update};
 
@@ -20,6 +25,13 @@ impl<'x, E: Client> Processor<'x, E> {
         tracing::trace!(name="physics-collision-gunshot", projectile=?projectile, individual=?i);
 
         if !individual.status.is_dead() {
+            // Hiding (and not aiming) individual can be saved by its cover
+            if fastrand::f32() < hiding_save(&world, self.ctx.state._mod(), individual) {
+                tracing::trace!(name="physics-collision-gunshot-saved", projectile=?projectile, individual=?i);
+                updates.push(Update::RemoveProjectile(projectile));
+                return updates;
+            }
+
             #[cfg(feature = "tracker")]
             {
                 self.ctx.tracker.take().push_individual(
@@ -44,4 +56,25 @@ impl<'x, E: Client> Processor<'x, E> {
 
         updates
     }
+}
+
+/// Chance for individual to be saved from projectile by the nature of its tile. Only applies
+/// when individual is hiding and not aiming (an aiming individual exposes himself).
+fn hiding_save(world: &World, mod_: &Mod, individual: &Individual) -> f32 {
+    if !matches!(individual.behavior, Behavior::Hide(_))
+        || matches!(individual.gesture.hands, HandsGesture::Aiming(_))
+    {
+        return 0.0;
+    }
+
+    let i = WorldTileIndex::from_(TileXy::from_(individual.position, &world.w), &world.w);
+    let Some(tile) = world.tile(i) else {
+        return 0.0;
+    };
+    let nature = match world.altered_tiles.at(i) {
+        Some(altered) => altered.nature,
+        None => tile.nature,
+    };
+
+    mod_.nature(nature).hiding_save
 }

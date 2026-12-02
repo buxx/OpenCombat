@@ -126,6 +126,8 @@ pub struct NatureRaw {
     pub destruction_alter: Option<String>,
     #[serde(default = "default_destruction_resistance")]
     pub destruction_resistance: f32,
+    #[serde(default = "default_hiding_save")]
+    pub hiding_save: f32,
     #[serde(default)]
     /// Names of the alterations (like debris)
     pub alters: Vec<String>,
@@ -157,6 +159,7 @@ impl From<NatureRaw> for Nature {
             impact: value.impact,
             destruction_alter: None,
             destruction_resistance: value.destruction_resistance,
+            hiding_save: value.hiding_save,
             alters: vec![],
             crater: value.crater,
         }
@@ -180,6 +183,9 @@ pub struct Nature {
     /// When explosion, alter tiles in destruction_rayon and destruction_resistance
     /// inferior to explosion destruction_force
     pub destruction_resistance: f32,
+    /// Chance (0.0 to 1.0) that a projectile hitting an individual hiding (and not aiming) on
+    /// this nature is stopped by cover instead of hitting him
+    pub hiding_save: f32,
     /// When AlternateTile exist, pick from its Nature `alters` values to GUI display,
     pub alters: Vec<Alter>,
     /// Kind of crater an explosion leaves on this nature
@@ -342,6 +348,10 @@ fn default_movement_factor() -> f32 {
 }
 
 fn default_destruction_resistance() -> f32 {
+    0.0
+}
+
+fn default_hiding_save() -> f32 {
     0.0
 }
 
