@@ -16,7 +16,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "Mauser G41",
@@ -32,7 +32,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     MachineGun((
         name: "Bren Mark2",
@@ -46,7 +46,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.5),
-        inaccuracy: 0.15,
+        inaccuracy: 0.25,
     )),
     MachineGun((
         name: "Mg34",
@@ -60,7 +60,7 @@
         velocity: MetersSeconds(400.0),
         reload: Seconds(3.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.18,
+        inaccuracy: 0.28,
     )),
     Rifle((
         name: "M1 Garand",
@@ -74,7 +74,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MosinNagantReload1.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "Lee-Enfield No.4 Mk I",
@@ -88,7 +88,7 @@
         reload: Seconds(2.5),
         reload_sound: Some("MosinNagantReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "Mosin-Nagant M1891/30",
@@ -102,7 +102,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MosinNagantReload3.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "M1 Carbine",
@@ -115,7 +115,7 @@
         velocity: MetersSeconds(275.0),
         reload: Seconds(2.0),
         aim: Seconds(2.0),
-        inaccuracy: 0.13,
+        inaccuracy: 0.23,
     )),
     Rifle((
         name: "Thompson M1A1",
@@ -170,7 +170,7 @@
         velocity: MetersSeconds(327.0),
         reload: Seconds(2.5),
         aim: Seconds(3.0),
-        inaccuracy: 0.14,
+        inaccuracy: 0.24,
     )),
     MachineGun((
         name: "Browning M1919A4",
@@ -183,7 +183,7 @@
         velocity: MetersSeconds(324.0),
         reload: Seconds(4.0),
         aim: Seconds(4.5),
-        inaccuracy: 0.16,
+        inaccuracy: 0.26,
     )),
     Rifle((
         name: "Karabiner 98k",
@@ -197,7 +197,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "Gewehr 43",
@@ -211,7 +211,7 @@
         reload: Seconds(2.5),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: 0.11,
+        inaccuracy: 0.21,
     )),
     Rifle((
         name: "MP 40",
@@ -239,7 +239,7 @@
         velocity: MetersSeconds(260.0),
         reload: Seconds(2.5),
         aim: Seconds(2.0),
-        inaccuracy: 0.15,
+        inaccuracy: 0.25,
     )),
     MachineGun((
         name: "Mg42",
@@ -252,7 +252,7 @@
         velocity: MetersSeconds(320.0),
         reload: Seconds(3.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.18,
+        inaccuracy: 0.28,
     )),
     Rifle((
         name: "Arisaka Type 99",
@@ -266,7 +266,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.1,
+        inaccuracy: 0.2,
     )),
     Rifle((
         name: "Carcano M91/38",
@@ -280,7 +280,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.11,
+        inaccuracy: 0.21,
     )),
     Rifle((
         name: "Beretta MAB 38A",
@@ -294,7 +294,7 @@
         velocity: MetersSeconds(160.0),
         reload: Seconds(2.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.19,
+        inaccuracy: 0.29,
     )),
     MachineGun((
         name: "Type 99 LMG",
@@ -307,6 +307,6 @@
         velocity: MetersSeconds(345.0),
         reload: Seconds(2.5),
         aim: Seconds(3.5),
-        inaccuracy: 0.15,
+        inaccuracy: 0.25,
     )),
 ]
