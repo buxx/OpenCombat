@@ -175,6 +175,9 @@ pub struct WorldConfig {
     /// To prevent problems due to "square 3d" (when gunner is close to the edge)
     #[getset(set_with = "pub")]
     ignore_firsts_physics_pixels: u8,
+    /// Vehicle as target opacity ignores obstacles in these last pixels before the target
+    #[getset(set_with = "pub")]
+    ignore_lasts_fire_opacity_pixels: u8,
     /// Consider individual proximity in this tile rayon
     #[getset(set_with = "pub")]
     proximity_individual_rayon: u64,
@@ -293,6 +296,7 @@ impl WorldConfig {
         let inaccuracy_down_factor = 0.25;
         let ignore_firsts_lov_tiles = 2;
         let ignore_firsts_physics_pixels = (geo_pixels_per_tile * 13).clamp(0, 255) as u8;
+        let ignore_lasts_fire_opacity_pixels = (geo_pixels_per_tile * 4).clamp(0, 255) as u8;
 
         let proximity_individual_rayon = 4;
         let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50));
@@ -361,6 +365,7 @@ impl WorldConfig {
             inaccuracy_down_factor,
             ignore_firsts_lov_tiles,
             ignore_firsts_physics_pixels,
+            ignore_lasts_fire_opacity_pixels,
             proximity_individual_rayon,
             proximity_projectile_fly_tick_increase_value,
             proximity_projectile_impact_tick_increase_value,

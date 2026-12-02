@@ -516,16 +516,19 @@ impl Processor<'_> {
         let ground = self.world.tile(tile).map_or(0., |tile| tile.z_pixels(w));
         let target = target.extend(ground);
         let velocity = self.world.mod_.shell(shell).inner().velocity;
-        let target = match self.fire_target_individual(individual, vehicle) {
+        let target_individual = self
+            .fire_target_individual(individual, vehicle)
+            .map(|i| self.world.individual(i));
+        let target = match target_individual {
             Some(target_) => {
-                let target_ = self.world.individual(target_);
                 // Anticipate movement if any
                 self.anticipate(individual, target_, from, target, velocity, Duration::ZERO)
             }
             None => target,
         };
+        let target_vehicle = target_individual.and_then(|i| i.embarked.map(|(v, _)| v));
         let direction = Vec3::from(target - from).normalize_or_zero();
-        let opacity = self.fire_opacity(from, target);
+        let opacity = self.fire_opacity(from, target, target_vehicle);
         let distance = Meters::from_pixels(from.distance(target), w);
         #[cfg(feature = "debug")]
         let spread = match WorldConfig::inaccuracy_spread_enabled() {
@@ -557,16 +560,56 @@ impl Processor<'_> {
         )
     }
 
-    /// Opacity between the gun (`from`) and the fire `target`, ignoring the vehicle itself
-    fn fire_opacity(&self, from: WorldVec3, target: WorldVec3) -> CumulatedOpacity {
+    /// End of the fire line to check for opacity: `target` itself, or, when there is a
+    /// `target_vehicle`, `target` moved back toward `from` by
+    /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity_pixels`]. `None` when the whole line is
+    /// within these ignored pixels (nothing to check).
+    fn fire_opacity_target(
+        &self,
+        from: WorldVec3,
+        target: WorldVec3,
+        target_vehicle: Option<VehicleIndex>,
+    ) -> Option<WorldVec3> {
+        if target_vehicle.is_none() {
+            return Some(target);
+        }
+
+        let ignored_pixels = self.world.w.ignore_lasts_fire_opacity_pixels() as f32;
+        if from.distance(target) <= ignored_pixels {
+            return None;
+        }
+
+        let shortening = Vec3::from(target - from).normalize_or_zero() * ignored_pixels;
+        Some(WorldVec3::new(
+            target.x - shortening.x,
+            target.y - shortening.y,
+            target.z - shortening.z,
+        ))
+    }
+
+    /// Opacity between the gun (`from`) and the fire `target`, ignoring the vehicle itself and the
+    /// `target_vehicle` (if any). When there is a `target_vehicle`, obstacles in the last
+    /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity_pixels`] before the target are ignored too: the
+    /// target individual is in (or near) a chassis, which is what the gunner really aims.
+    fn fire_opacity(
+        &self,
+        from: WorldVec3,
+        target: WorldVec3,
+        target_vehicle: Option<VehicleIndex>,
+    ) -> CumulatedOpacity {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
+        let Some(target) = self.fire_opacity_target(from, target, target_vehicle) else {
+            return CumulatedOpacity(0.);
+        };
+
         let ignore: Vec<_> = self
             .world
             .individual(self.i)
             .embarked
             .map(|(v, _)| v)
             .into_iter()
+            .chain(target_vehicle)
             .collect();
         let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
         let modifier = oc_lov::Modifier::None(false);
@@ -593,8 +636,10 @@ impl Processor<'_> {
             false => w.vehicle_moving_inaccuracy(),
         };
         let opacity_inaccuracy = opacity.inaccuracy(w, distance);
+        let base_inaccuracy = w.base_inaccuracy();
 
         tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i,
+            base_inaccuracy=base_inaccuracy,
             gunner_xp_inaccuracy=gunner_xp_inaccuracy,
             gunner_suppress_inaccuracy=gunner_suppress_inaccuracy,
             gun_inaccuracy=gun_inaccuracy,
@@ -604,7 +649,7 @@ impl Processor<'_> {
             opacity_inaccuracy=opacity_inaccuracy,
         );
 
-        w.base_inaccuracy()
+        base_inaccuracy
             + gunner_xp_inaccuracy
             + gunner_suppress_inaccuracy
             + gun_inaccuracy
@@ -1526,6 +1571,117 @@ mod tests {
         let inaccuracy = shell_inaccuracy_at(&world, CumulatedOpacity(0.), Meters(1000.));
 
         assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
+    }
+
+    /// Gun of `tank` (at 250,250, Tank1 height 2.5m)
+    const OPACITY_FROM: [f32; 3] = [250., 250., 12.5];
+    /// Fire target, on the ground 30m north of the gun
+    const OPACITY_TARGET: [f32; 3] = [250., 100., 0.];
+
+    /// Tank1 facing est (chassis width along y axis: 13.5 pixels) at `position`, side B
+    fn other_tank(w: &WorldConfig, position: [f32; 2]) -> Vehicle {
+        let mut vehicle = tank(w, Direction::EST);
+        vehicle.side = Side::B;
+        vehicle.position = WorldVec3::new(position[0], position[1], 0.);
+        vehicle
+    }
+
+    /// Fire opacity from `OPACITY_FROM` to `OPACITY_TARGET` computed by the gunner of the (first)
+    /// tank, `others` vehicles being indexed from 1
+    fn fire_opacity(
+        w: &WorldConfig,
+        others: Vec<Vehicle>,
+        target_vehicle: Option<VehicleIndex>,
+    ) -> CumulatedOpacity {
+        let crew = [(CrewRole::Gunner, vec![])];
+        let mut world = tank_world(w, tank(w, Direction::NORTH), &crew, vec![], vec![]);
+        world.vehicles.extend(others);
+        let indexes = Indexes::new(&world, &world.w);
+        let processor = Processor::new(&world, &indexes, IndividualIndex(0));
+        processor.fire_opacity(OPACITY_FROM.into(), OPACITY_TARGET.into(), target_vehicle)
+    }
+
+    #[test]
+    fn fire_opacity_target_vehicle_chassis_is_opaque_when_not_ignored() {
+        // Given: target in the chassis of a vehicle which is not given as target vehicle
+        let w = w().with_ignore_lasts_fire_opacity_pixels(0);
+        let others = vec![other_tank(&w, [250., 100.])];
+
+        // When
+        let opacity = fire_opacity(&w, others, None);
+
+        // Then
+        assert!(opacity.0 >= 1.0);
+    }
+
+    #[test]
+    fn fire_opacity_ignores_target_vehicle() {
+        // Given: target in the chassis of the target vehicle
+        let w = w().with_ignore_lasts_fire_opacity_pixels(0);
+        let others = vec![other_tank(&w, [250., 100.])];
+
+        // When
+        let opacity = fire_opacity(&w, others, Some(VehicleIndex(1)));
+
+        // Then: like without any vehicle
+        assert_eq!(opacity, fire_opacity(&w, vec![], None));
+    }
+
+    /// A target vehicle (index 2) out of the fire line, so only its presence matters
+    fn far_target_tank(w: &WorldConfig) -> Vehicle {
+        other_tank(w, [450., 450.])
+    }
+
+    #[test]
+    fn fire_opacity_ignores_obstacle_just_before_target_vehicle() {
+        // Given: a chassis (y 108.25..121.75) in the last 40 pixels before the target vehicle
+        let w = w().with_ignore_lasts_fire_opacity_pixels(40);
+        let others = vec![other_tank(&w, [250., 115.]), far_target_tank(&w)];
+
+        // When
+        let opacity = fire_opacity(&w, others, Some(VehicleIndex(2)));
+
+        // Then: like without any vehicle
+        assert_eq!(opacity, fire_opacity(&w, vec![], None));
+    }
+
+    #[test]
+    fn fire_opacity_keeps_obstacle_just_before_target_when_no_target_vehicle() {
+        // Given: a chassis (y 108.25..121.75) in the last 40 pixels before a non vehicle target
+        let w = w().with_ignore_lasts_fire_opacity_pixels(40);
+        let others = vec![other_tank(&w, [250., 115.])];
+
+        // When
+        let opacity = fire_opacity(&w, others, None);
+
+        // Then
+        assert!(opacity.0 >= 1.0);
+    }
+
+    #[test]
+    fn fire_opacity_keeps_obstacle_far_from_target_vehicle() {
+        // Given: a chassis (y 168.25..181.75) before the last 40 pixels before the target vehicle
+        let w = w().with_ignore_lasts_fire_opacity_pixels(40);
+        let others = vec![other_tank(&w, [250., 175.]), far_target_tank(&w)];
+
+        // When
+        let opacity = fire_opacity(&w, others, Some(VehicleIndex(2)));
+
+        // Then
+        assert!(opacity.0 >= 1.0);
+    }
+
+    #[test]
+    fn fire_opacity_zero_when_target_vehicle_inside_ignored_pixels() {
+        // Given: target vehicle closer than the ignored pixels, behind a chassis
+        let w = w().with_ignore_lasts_fire_opacity_pixels(255);
+        let others = vec![other_tank(&w, [250., 175.]), far_target_tank(&w)];
+
+        // When
+        let opacity = fire_opacity(&w, others, Some(VehicleIndex(2)));
+
+        // Then
+        assert_eq!(opacity, CumulatedOpacity(0.));
     }
 
     #[test]

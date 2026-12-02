@@ -113,6 +113,7 @@ live! {
         inaccuracy_down_factor: f32,
         ignore_firsts_lov_tiles: u8,
         ignore_firsts_physics_pixels: u8,
+        ignore_lasts_fire_opacity_pixels: u8,
         proximity_individual_rayon: u64,
         proximity_projectile_fly_tick_increase_value: (Meters, Suppress),
         proximity_projectile_impact_tick_increase_value: (Meters, Suppress),

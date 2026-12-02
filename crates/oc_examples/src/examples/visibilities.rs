@@ -99,6 +99,9 @@ const DESTRUCTION_SHELL: ShellIndex = ShellIndex(3); // "Destruction Only (10 me
 #[allow(unused)]
 const ALTERED_WALL_EXPLOSION_POSITION: [f32; 2] = [60., 78.];
 
+// FIXME BS NOW: Pour que les soldats qui se cachent soient vraiment mieux protégés que ceux qui tirent:
+//   - Ajouter aux tuiles une probabilité d'intercepter projectile quand hide
+//   - Cette probabilité disparait lorsque le projectile approche et que le individual est Aiming (car plus hide)
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;
 
