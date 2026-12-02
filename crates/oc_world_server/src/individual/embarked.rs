@@ -354,7 +354,7 @@ impl Processor<'_> {
     }
 
     /// Position where the gun must fire: the current order target or, when the order doesn't
-    /// concern fire (move, defend, idle), the natural target (see `natural_target`)
+    /// concern fire (move, defend, hide, idle), the natural target (see `natural_target`)
     fn fire_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<WorldVec2> {
         match individual.orders.first() {
             Some(Order::Suppress(position) | Order::Grenade(position) | Order::Smoke(position)) => {
@@ -367,7 +367,8 @@ impl Processor<'_> {
     }
 
     /// Individual targeted by the gun: the engage order target or, when the order doesn't concern
-    /// fire (move, defend, idle), the natural target (see `natural_target`)
+    /// fire (move, defend, hide, idle), the natural target (see `natural_target`). Unlike
+    /// infantry, a hiding vehicle engages visible enemies without distance limit.
     fn fire_target_individual(
         &self,
         individual: &Individual,
@@ -375,9 +376,10 @@ impl Processor<'_> {
     ) -> Option<IndividualIndex> {
         match individual.orders.first() {
             Some(Order::Engage(target)) => Some(*target),
-            Some(Order::Suppress(_) | Order::Grenade(_) | Order::Smoke(_) | Order::Hide(_)) => None,
+            Some(Order::Suppress(_) | Order::Grenade(_) | Order::Smoke(_)) => None,
             Some(
                 Order::Defend(_)
+                | Order::Hide(_)
                 | Order::Idle
                 | Order::MoveTo(_)
                 | Order::MoveFastTo(_)
@@ -443,7 +445,7 @@ impl Processor<'_> {
     ) -> Option<(WorldVec2, ShellIndex)> {
         if matches!(
             individual.orders.first(),
-            Some(Order::Grenade(_) | Order::Smoke(_) | Order::Hide(_))
+            Some(Order::Grenade(_) | Order::Smoke(_))
         ) {
             return None;
         }
@@ -1434,23 +1436,26 @@ mod tests {
     }
 
     #[test]
-    fn gunner_holds_fire_on_visible_enemy_when_hiding() {
-        // Given: loaded and aimed tank, enemy visible at south, gunner ordered to hide toward est
-        let w = w();
+    fn gunner_engages_far_visible_enemy_when_hiding() {
+        // Given: loaded and aimed tank facing south, enemy visible at south far beyond the
+        // infantry hide engage distance, gunner ordered to hide toward est
+        let w = w().with_individual_hide_engage_distance(Meters(10.));
         let mod_ = TestWorld::builder().build().make(&w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut vehicle = tank(&w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
         vehicle.aim_progress = 0.5;
         let enemy = WorldVec3::new(250., 400., 0.);
+        let distance = Meters::from_pixels(150., &w);
+        assert!(distance.0 > w.individual_hide_engage_distance().0 * 2.);
         let world =
             natural_target_world(&w, vehicle, vec![Order::Hide(Direction::EST)], enemy, true);
 
         // When
         let updates = step(&world, GUNNER);
 
-        // Then: turret on the chassis axis (south), no fire
+        // Then: turret on the enemy, shell fired
         assert_eq!(turret_target(&updates), Some(Some(Direction::SOUTH)));
-        assert_eq!(shell_fired(&updates), None);
+        assert!(shell_fired(&updates).is_some());
     }
 
     #[test]
