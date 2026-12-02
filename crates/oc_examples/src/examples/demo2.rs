@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use crate::{
     logging, run,
@@ -6,6 +6,7 @@ use crate::{
 };
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
+use oc_ai::AiKind;
 use oc_battle::{Battle, Scenario, SquadPlace};
 use oc_deployment::{
     deployment::{self, Deployment, Deployments, place::Placer},
@@ -19,6 +20,7 @@ use oc_root::{
     uuids::SquadUuid,
 };
 use oc_world::{place::PlaceName, spawn::SpawnZone, support::Supports};
+use oc_world_server::ai::AiConfig;
 use std::collections::HashMap;
 
 const MOD: &str = "mods/std1";
@@ -41,6 +43,20 @@ struct Args {
     /// Scenario file (like `battles/Orchard_battle/Allied_push.ron`), required by `load-battle`
     #[arg(long, required_if_eq("case", "load-battle"))]
     scenario_path: Option<PathBuf>,
+
+    /// Side A played by the computer, with given behavior (default: scenario one with
+    /// `load-battle`, else defensive)
+    #[arg(long, value_enum, value_name = "KIND", num_args = 0..=1)]
+    ai_a: Option<Option<AiKind>>,
+
+    /// Side B played by the computer, with given behavior (default: scenario one with
+    /// `load-battle`, else defensive)
+    #[arg(long, value_enum, value_name = "KIND", num_args = 0..=1)]
+    ai_b: Option<Option<AiKind>>,
+
+    /// Start fight automatically after given seconds (let AIs deploy their squads first)
+    #[arg(long, value_name = "SECONDS", num_args = 0..=1, default_missing_value = "5")]
+    auto_fight: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -106,6 +122,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut snapshot = utils::deployment_snapshot(w, map, tiles.clone(), supports, &deployments)?;
 
+    // Squads placed by scenario (AIs must not move them)
+    let mut placed = vec![];
     match (args.case, &battle) {
         (Case::Empty, _) => {}
         (Case::DeploySouthEst, _) => {
@@ -120,8 +138,10 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Case::LoadBattle, Some((_, scenario))) => {
             let places = utils::places(map)?;
             let default_orders = utils::hide_and_defend(args.side);
+            let assigned = scenario_places(&deployments, scenario, &places)?;
+            placed = assigned.iter().map(|(uuid, _)| *uuid).collect();
             let placer = Placer::new(places.values().copied().collect())
-                .with_assigned(scenario_places(&deployments, scenario, &places)?)
+                .with_assigned(assigned)
                 .with_orders(BySide::from_fn(|side| {
                     scenario.side(side).order.unwrap_or(default_orders[side])
                 }));
@@ -133,15 +153,40 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Case::LoadBattle, None) => unreachable!("Battle loaded for LoadBattle case"),
     }
 
+    let ais = ais(&args, battle.as_ref().map(|(_, scenario)| scenario), &placed);
+    for ai in &ais {
+        tracing::info!("Side {:?} played by {} AI", ai.side, ai.kind.label());
+    }
+
     run::Example::builder()
         .world(map_path)
         .mod_(PathBuf::from(MOD))
         .snapshot(utils::save_snapshot(&snapshot)?)
         .side(args.side)
+        .ais(ais)
+        .maybe_auto_fight(args.auto_fight.map(Duration::from_secs))
         .build()
         .run()?;
 
     Ok(())
+}
+
+/// AIs playing sides required by `--ai-a` and `--ai-b` (behavior defaults to scenario one)
+fn ais(args: &Args, scenario: Option<&Scenario>, placed: &[SquadUuid]) -> Vec<AiConfig> {
+    let requested = BySide::new(args.ai_a, args.ai_b);
+    [Side::A, Side::B]
+        .into_iter()
+        .filter_map(|side| {
+            let kind = requested[side]?
+                .or_else(|| scenario.map(|scenario| scenario.side(side).ai))
+                .unwrap_or_default();
+            Some(AiConfig {
+                side,
+                kind,
+                placed: placed.to_vec(),
+            })
+        })
+        .collect()
 }
 
 fn load_battle(args: &Args) -> anyhow::Result<(Battle, Scenario)> {
