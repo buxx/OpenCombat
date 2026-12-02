@@ -1,6 +1,7 @@
 [package]
 name = "enum_type_derive"
 version.workspace = true
+publish.workspace = true
 edition = "2021"
 
 [lints]

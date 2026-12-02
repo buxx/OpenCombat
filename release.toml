@@ -1,0 +1,14 @@
+# cargo-release configuration (https://github.com/crate-ci/cargo-release)
+# Usage: `cargo release patch|minor|major` (dry-run), add `--execute` to do it.
+# Pushing the `v*` tag triggers .github/workflows/release.yml.
+
+allow-branch = ["master"]
+# Crates are not published on crates.io (path dependencies, game binaries)
+publish = false
+# All workspace crates share `workspace.package.version`
+shared-version = true
+consolidate-commits = true
+pre-release-commit-message = "chore: release v{{version}}"
+tag-name = "v{{version}}"
+tag-message = "v{{version}}"
+push-remote = "origin"

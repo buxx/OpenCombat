@@ -35,3 +35,7 @@ bevy-inspector-egui = "0.38"
 bevy_egui = { workspace = true }
 # TODO: Uncomment when bevy_compute_readback is updated for Bevy 0.18
 # bevy_compute_readback = { version = "0.3" }
+
+# Vendored crate with its own version: not part of OpenCombat releases
+[package.metadata.release]
+release = false
