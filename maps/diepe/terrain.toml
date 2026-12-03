@@ -1,0 +1,25 @@
+# Configuration of `cargo run --release --bin terrain -- maps/diepe`
+# Rectangles are [x0, y0, x1, y1] in tiles (x1/y1 excluded).
+
+# Sample zones used to learn land cover colors/textures
+[samples]
+forest = [[200, 620, 340, 840], [400, 560, 680, 680], [520, 10, 680, 90], [20, 760, 110, 840], [560, 780, 690, 840]]
+wheat = [[5, 5, 90, 90], [5, 150, 80, 250], [440, 140, 560, 260], [100, 440, 170, 520], [5, 720, 60, 800], [20, 480, 60, 560]]
+crop = [[210, 5, 340, 80], [5, 310, 130, 410], [420, 430, 520, 500], [610, 280, 680, 320]]
+meadow = [[230, 450, 330, 540], [550, 100, 680, 120], [550, 440, 680, 520], [120, 560, 190, 590], [390, 30, 470, 80], [400, 100, 470, 180]]
+
+[roads]
+# Concrete pieces smaller than this become Dirt
+min_size = 100
+# Dirt tracks / garden walls wrongly detected as paved
+no_paved = [
+    [119, 0, 139, 25],
+    [326, 0, 376, 70],
+    [103, 89, 151, 118],
+    [326, 92, 360, 116],
+    [368, 356, 397, 369],
+    [53, 631, 70, 675],
+    [385, 335, 425, 425],
+]
+# Paved forest road (south)
+paved = [[290, 687, 350, 844]]
