@@ -360,10 +360,23 @@ impl Processor<'_> {
             Some(Order::Suppress(position) | Order::Grenade(position) | Order::Smoke(position)) => {
                 Some(*position)
             }
-            _ => self
-                .fire_target_individual(individual, vehicle)
-                .map(|i| WorldVec2::from(self.world.individual(i).position)),
+            _ => self.fire_target_individual(individual, vehicle).map(|i| {
+                match self.traced(individual, i) {
+                    // Target lost: fire on its last known position
+                    Some(trace) => trace.position,
+                    None => WorldVec2::from(self.world.individual(i).position),
+                }
+            }),
         }
+    }
+
+    /// Trace of `target` (lost by individual side), if it is not seen anymore
+    fn traced(
+        &self,
+        individual: &Individual,
+        target: IndividualIndex,
+    ) -> Option<oc_world::trace::IndividualTrace> {
+        self.world.traces[individual.side].get(target).copied()
     }
 
     /// Individual targeted by the gun: the engage order target or, when the order doesn't concern
@@ -518,8 +531,10 @@ impl Processor<'_> {
         let ground = self.world.tile(tile).map_or(0., |tile| tile.z_pixels(w));
         let target = target.extend(ground);
         let velocity = self.world.mod_.shell(shell).inner().velocity;
+        // Lost target (only its trace is known) movement can't be anticipated
         let target_individual = self
             .fire_target_individual(individual, vehicle)
+            .filter(|i| self.traced(individual, *i).is_none())
             .map(|i| self.world.individual(i));
         let target = match target_individual {
             Some(target_) => {

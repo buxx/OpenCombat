@@ -7,6 +7,7 @@ use oc_individual::{
 use oc_mod::grenade::GrenadeNature;
 use oc_root::geo::WorldVec2;
 use oc_utils::d2::Direction;
+use oc_world::trace::TargetIndividual;
 
 use super::{Processor, situation::Situation};
 
@@ -263,9 +264,16 @@ impl Processor<'_> {
             return Intent::Engage(target);
         }
 
+        // Target is not visible anymore but its trace is known: fire on its last known position
+        if let Some(trace) = self.world.traces[individual.side].get(target) {
+            tracing::trace!(name="individual-processor-resolve-engage-order-trace", i=?self.i, target=?target, trace=?trace);
+            return Intent::Suppress(trace.position);
+        }
+
         // Target is no more engageable: try to find another one
         match self.squad_target(individual) {
-            Some(other) => Intent::Engage(other),
+            Some(TargetIndividual::Visible(other)) => Intent::Engage(other),
+            Some(TargetIndividual::Trace(_, trace)) => Intent::Suppress(trace.position),
             None => {
                 // Use original target as direction
                 let target = self.world.individual(target);
@@ -276,8 +284,16 @@ impl Processor<'_> {
         }
     }
 
-    /// Nearest (from individual) target which is visible by at least one squad member and engageable.
-    fn squad_target(&self, individual: &Individual) -> Option<IndividualIndex> {
+    /// Nearest (from individual) target which is visible by at least one squad member and
+    /// engageable. When there is none, the nearest trace (of lost opposite individual) known by
+    /// individual side.
+    fn squad_target(&self, individual: &Individual) -> Option<TargetIndividual> {
+        self.squad_visible_target(individual)
+            .map(TargetIndividual::Visible)
+            .or_else(|| self.side_trace_target(individual))
+    }
+
+    fn squad_visible_target(&self, individual: &Individual) -> Option<IndividualIndex> {
         let squad = self.world.squad(self.index.individual_squad(self.i));
 
         squad
@@ -299,6 +315,23 @@ impl Processor<'_> {
             .map(|target| {
                 let target_ = self.world.individual(target);
                 (target, individual.position.distance(target_.position))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(target, _)| target)
+    }
+
+    /// Nearest (from individual) trace of lost opposite individual which can be targeted
+    fn side_trace_target(&self, individual: &Individual) -> Option<TargetIndividual> {
+        let reference: Vec2 = individual.position.into();
+        self.world.traces[individual.side]
+            .iter()
+            .filter(|(target, _)| {
+                let target = self.world.individual(*target);
+                target.status.is_target() && individual.can_target(target)
+            })
+            .map(|(target, trace)| {
+                let distance = reference.distance(trace.position.into());
+                (TargetIndividual::Trace(target, *trace), distance)
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(target, _)| target)

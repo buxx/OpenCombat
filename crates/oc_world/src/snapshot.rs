@@ -275,6 +275,7 @@ impl World {
             smoke_clouds: snapshot.smoke_clouds.into_iter().map(Into::into).collect(),
             navmesh,
             visibilities: Visibilities::empty(snapshot.individuals.len()),
+            traces: BySide::default(),
             individuals: snapshot.individuals,
             squads: snapshot.squads,
             vehicles: snapshot.vehicles,

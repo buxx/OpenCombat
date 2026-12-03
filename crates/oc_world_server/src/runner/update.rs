@@ -26,7 +26,7 @@ use oc_root::battle::BattlePhase;
 use oc_root::explosion::Explosion;
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
-use oc_root::side::BySide;
+use oc_root::side::{BySide, Side};
 use oc_root::{Client, WcfgFrom, WcfgInto, WorldConfig};
 use oc_world::crater::Crater;
 use oc_world::flag::Flags;
@@ -334,6 +334,7 @@ impl<E: Client> super::State<E> {
             for (i1, i2, visibility) in individuals.clone() {
                 *world.visibilities.at_mut(i1).at_mut(i2) = visibility;
             }
+            update_traces(&mut world, &individuals);
             individuals
         };
 
@@ -532,10 +533,49 @@ impl<E: Client> super::State<E> {
     }
 }
 
+/// Update sides traces of opposite individuals according to (new) visibilities: seen (and
+/// targetable) individuals lose their trace, lost ones become traces.
+fn update_traces(
+    world: &mut oc_world::World,
+    individuals: &[(IndividualIndex, IndividualIndex, Visibility)],
+) {
+    let now = Instant::now();
+    let mut seen: BySide<FxHashMap<IndividualIndex, WorldVec2>> = BySide::default();
+
+    for (i1, i2, visibility) in individuals {
+        if !visibility.visible {
+            continue;
+        }
+        let target = world.individual(*i2);
+        if !target.status.is_target() {
+            continue;
+        }
+        let side = world.individual(*i1).side;
+        seen[side].insert(*i2, target.position.into());
+    }
+
+    for (side, seen) in seen.into_iter() {
+        let traces = world.traces.get_mut(side);
+        traces.update(seen, now);
+    }
+
+    // Traces of individuals which can't be targeted anymore (like dead ones) are useless
+    for side in [Side::A, Side::B] {
+        let untargetable: Vec<IndividualIndex> = world.traces[side]
+            .iter()
+            .map(|(i, _)| i)
+            .filter(|i| !world.individual(*i).status.is_target())
+            .collect();
+        for i in untargetable {
+            world.traces.get_mut(side).forget(i);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ::tests::{individual::TestIndividual, world::TestWorld};
-    use oc_root::{ids::Ids, side::Side};
+    use oc_root::ids::Ids;
 
     use super::*;
     use crate::state::State;

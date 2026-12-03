@@ -9,7 +9,7 @@ use oc_root::{
     geo::WorldVec2,
     y::{V, Y},
 };
-use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some};
+use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -373,14 +373,15 @@ fn update_dragged_engage_sprites(
 fn follow_engage_targets(
     g: Res<GameConfig>,
     world: Res<crate::world::World>,
+    network: Res<crate::network::state::State>,
     cursor: Res<drag::Cursor>,
     mut markers: Query<(&PositionSquadOrder, &mut Transform)>,
 ) {
     let_some!(g = &g.0, return);
+    let_some!(identity = &network.identity, return);
+    let opposite = identity.side.opposite();
     // Dragged marker must not be moved under the cursor
-    if cursor.0.is_some() {
-        return;
-    }
+    true_!(cursor.0.is_some(), return);
 
     for (PositionSquadOrder(squad, index), mut transform) in &mut markers {
         let_some!(squad = world.squad(*squad), continue);
@@ -388,10 +389,12 @@ fn follow_engage_targets(
         let Order::Engage(target) = order else {
             continue;
         };
-        let_some!(target = world.individual(*target), continue);
+        // Visible target position, or its last seen position when lost (traced).
+        let position = world.target_position(*target, opposite);
+        let_some!(position = position, continue);
         let translation = Vec3::new(
-            target.position.x,
-            target.position.y.to_gui_y(&g.w),
+            position.x,
+            position.y.to_gui_y(&g.w),
             transform.translation.z,
         );
         if transform.translation != translation {

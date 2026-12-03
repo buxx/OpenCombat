@@ -40,6 +40,9 @@ use crate::states::GameConfig;
 use crate::utils::drag::Phantom;
 use crate::utils::hover::Hovered;
 
+/// World pixels around a trace (lost opposite individual) where cursor is considered as over it
+pub const TRACE_PICK_RADIUS: f32 = 10.;
+
 /// Marker which indicate order is pending (player prepare to give it)
 #[derive(Debug, Clone, Component)]
 pub struct PendingOrder;
@@ -330,6 +333,7 @@ pub fn on_click(
     let point = cursor_to!(point, camera, &g.w, WorldVec2);
     let target = engage_target(
         click.event_target(),
+        point,
         &world,
         identity.side.opposite(),
         &individuals,
@@ -393,19 +397,24 @@ pub fn on_click(
 }
 
 /// Individual to engage when cursor is over `entity`: an opposite (`side`) engageable individual,
-/// or a crew member of an opposite vehicle (its chassis act as its crew squad).
+/// or a crew member of an opposite vehicle (its chassis act as its crew squad). Else, the trace
+/// of a lost opposite individual near `point`.
 fn engage_target(
     entity: Entity,
+    point: WorldVec2,
     world: &crate::world::World,
     side: oc_root::side::Side,
     individuals: &Query<&IndividualIndex>,
     vehicles: &Query<&VehicleIndex>,
 ) -> Option<oc_individual::IndividualIndex> {
-    if let Ok(individual) = individuals.get(entity) {
-        return Some(individual.0).filter(|&i| world.engageable(i, side));
-    }
-    let vehicle = vehicles.get(entity).ok()?;
-    world.vehicle_engageable(vehicle.0, side)
+    let hovered = match individuals.get(entity) {
+        Ok(individual) => Some(individual.0).filter(|&i| world.engageable(i, side)),
+        Err(_) => vehicles
+            .get(entity)
+            .ok()
+            .and_then(|vehicle| world.vehicle_engageable(vehicle.0, side)),
+    };
+    hovered.or_else(|| world.trace_nearest(point, TRACE_PICK_RADIUS, side))
 }
 
 fn give_orders(
@@ -542,7 +551,11 @@ pub fn cursor_sprite(
     let rect = match order {
         OrderType::Grenade => SquadOrderSprite::Grenade,
         OrderType::Smoke => SquadOrderSprite::Smoke,
-        _ if opposite_hovered(&world, opposite, &individuals, &vehicles, &hover_map) => {
+        _ if opposite_hovered(&world, opposite, &individuals, &vehicles, &hover_map)
+            || world
+                .trace_nearest(point, TRACE_PICK_RADIUS, opposite)
+                .is_some() =>
+        {
             SquadOrderSprite::Engage
         }
         _ => SquadOrderSprite::Suppress,

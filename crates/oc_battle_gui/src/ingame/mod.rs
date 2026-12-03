@@ -22,6 +22,7 @@ use crate::{
         projectile::ProjectilePlugin,
         squad::SquadPlugin,
         tile::TilePlugin,
+        trace::TracePlugin,
         vehicle::VehiclePlugin,
         world::{
             on_adjust_minimap, on_despawn_world_map_background, on_spawn_minimap,
@@ -60,6 +61,7 @@ pub mod spawn;
 pub mod squad;
 pub mod state;
 pub mod tile;
+pub mod trace;
 pub mod vehicle;
 pub mod world;
 pub mod wreck;
@@ -174,6 +176,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(LovPlugin)
             .add_plugins(InteriorPlugin)
             .add_plugins(TilePlugin)
+            .add_plugins(TracePlugin)
             .init_resource::<DisplayPaths>()
             .add_observer(on_game_config_received)
             .add_observer(on_end_resume)

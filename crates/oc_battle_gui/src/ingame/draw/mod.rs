@@ -11,6 +11,7 @@ pub const Z_ALTERED_TILE: f32 = 0.25;
 pub const Z_INDIVIDUAL: f32 = 2.0;
 pub const Z_WRECK: f32 = 2.59;
 pub const Z_VEHICLE: f32 = 2.6;
+pub const Z_TRACE: f32 = 2.7;
 pub const Z_PROJECTILE: f32 = 3.0;
 pub const Z_DECOR: f32 = 3.5;
 pub const Z_EXPLOSION: f32 = 3.5;

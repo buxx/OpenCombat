@@ -39,6 +39,7 @@ use crate::{
     support::{PendingSupport, SupportType, Supports},
     tile::AlteredTile,
     tile::Tile,
+    trace::IndividualTraces,
     visibility::Visibilities,
     wreck::Wreck,
 };
@@ -65,6 +66,7 @@ pub mod spawn;
 pub mod support;
 pub mod terrain;
 pub mod tile;
+pub mod trace;
 pub mod utils;
 pub mod visibility;
 pub mod wreck;
@@ -91,6 +93,7 @@ pub struct World {
     pub smoke_clouds: Vec<SmokeCloud>,
     pub navmesh: polyanya::Mesh,
     pub visibilities: Visibilities,
+    pub traces: BySide<IndividualTraces>,
     pub individuals: Vec<Individual>,
     pub squads: Vec<Squad>,
     pub vehicles: Vec<Vehicle>,

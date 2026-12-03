@@ -1,5 +1,7 @@
 use bevy::prelude::*;
+use oc_root::geo::WorldVec2;
 use oc_utils::let_some;
+use std::time::Instant;
 
 use crate::{
     entity::individual::{IndividualIndex, Side},
@@ -63,7 +65,46 @@ pub fn on_update_visibilities(
     mut world: ResMut<crate::world::World>,
 ) {
     world.visibilities = Visibilities::from_visibilities(&event.0, &event.1);
+    update_traces(&mut world);
     commands.trigger(VisibilitiesUpdated);
+}
+
+/// Seen (and targetable) opposite individuals lose their trace, lost ones become traces
+fn update_traces(world: &mut crate::world::World) {
+    let seen: Vec<(oc_individual::IndividualIndex, WorldVec2)> = world
+        .visibilities
+        .individuals
+        .iter()
+        .filter_map(|i| match world.individual(*i) {
+            Some(individual) => individual
+                .status
+                .is_target()
+                .then(|| (*i, individual.position.into())),
+            // Individual is not known here (not listened region): keep its last seen position
+            None => world
+                .traces
+                .seen_position(*i)
+                .map(|position| (*i, position)),
+        })
+        .collect();
+
+    world.traces.update(seen, Instant::now());
+
+    // Traces of individuals known as not targetable anymore (like dead ones) are useless
+    let untargetable: Vec<oc_individual::IndividualIndex> = world
+        .traces
+        .iter()
+        .map(|(i, _)| i)
+        .filter(|i| {
+            world
+                .individual(*i)
+                .is_some_and(|individual| !individual.status.is_target())
+        })
+        .collect();
+
+    for i in untargetable {
+        world.traces.forget(i);
+    }
 }
 
 pub fn on_visibilities_updated(

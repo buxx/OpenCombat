@@ -23,6 +23,7 @@ use oc_world::{
     decor::Decor,
     support::SupportType,
     tile::{AlteredTile, Tile},
+    trace::{IndividualTraces, TargetIndividual},
     wreck::Wreck,
 };
 use rustc_hash::FxHashMap;
@@ -142,6 +143,8 @@ pub struct World {
     navmesh: polyanya::Mesh,
     // FIXME: something with index ? See usage
     pub visibilities: Visibilities,
+    /// Traces of opposite individuals seen then lost
+    pub traces: IndividualTraces,
 }
 
 impl World {
@@ -372,11 +375,56 @@ impl World {
         self.insert_individual(w, i, individual.clone());
     }
 
-    /// An individual can be engaged if it is of the given `side`, visible and matching status
+    /// An individual can be engaged if it is of the given `side`, matching status and visible
+    /// (or traced, see [`IndividualTraces`])
     pub fn engageable(&self, i: IndividualIndex, side: oc_root::side::Side) -> bool {
-        self.individual(i)
-            .is_some_and(|individual| individual.side == side && individual.status.is_target())
-            && self.individual_visible(i)
+        self.target(i, side).is_some()
+    }
+
+    /// Given individual as target if it is of the given `side`, matching status and visible or
+    /// traced (lost but recently seen)
+    pub fn target(
+        &self,
+        i: IndividualIndex,
+        side: oc_root::side::Side,
+    ) -> Option<TargetIndividual> {
+        let individual = self.individual(i);
+        let targetable = |indiv: &Individual| indiv.side == side && indiv.status.is_target();
+
+        if self.individual_visible(i) && individual.is_some_and(targetable) {
+            return Some(TargetIndividual::Visible(i));
+        }
+
+        // Traced individual may be unknown (in a not listened region)
+        let trace = self.traces.get(i)?;
+        individual
+            .is_none_or(targetable)
+            .then_some(TargetIndividual::Trace(i, *trace))
+    }
+
+    /// Position of given individual as a target: its position if visible, its last seen
+    /// position if traced
+    pub fn target_position(
+        &self,
+        i: IndividualIndex,
+        side: oc_root::side::Side,
+    ) -> Option<WorldVec2> {
+        match self.target(i, side)? {
+            TargetIndividual::Visible(i) => self.individual(i).map(|i| i.position.into()),
+            TargetIndividual::Trace(_, trace) => Some(trace.position),
+        }
+    }
+
+    /// Nearest trace of `side` engageable individual within `radius` of `point`
+    pub fn trace_nearest(
+        &self,
+        point: WorldVec2,
+        radius: f32,
+        side: oc_root::side::Side,
+    ) -> Option<IndividualIndex> {
+        self.traces
+            .nearest(point, radius, |i| self.engageable(i, side))
+            .map(|(i, _)| i)
     }
 
     /// Crew member of vehicle `i` to engage when targeting this vehicle (its chassis act as its
@@ -403,25 +451,32 @@ impl World {
             .copied()
     }
 
-    /// Closest engageable individual of `side` within `radius` of `point`
+    /// Closest engageable individual of `side` within `radius` of `point`. Traced individuals
+    /// are considered at their last seen position.
     pub fn individual_nearest(
         &self,
         point: WorldVec2,
         radius: f32,
         side: oc_root::side::Side,
     ) -> Option<IndividualIndex> {
-        let distance = |individual: &Individual| {
-            let (dx, dy) = (
-                individual.position.x - point.x,
-                individual.position.y - point.y,
-            );
+        let distance = |position: WorldVec2| {
+            let (dx, dy) = (position.x - point.x, position.y - point.y);
             dx * dx + dy * dy
         };
 
-        self.individuals
+        let visibles = self
+            .individuals
             .values()
             .flat_map(|tiles| tiles.values().flatten())
-            .map(|(i, individual)| (*i, distance(individual)))
+            .filter(|(i, _)| self.individual_visible(*i))
+            .map(|(i, individual)| (*i, distance(individual.position.into())));
+        let traces = self
+            .traces
+            .iter()
+            .map(|(i, trace)| (i, distance(trace.position)));
+
+        visibles
+            .chain(traces)
             // In the allowed radius to be considered as near
             .filter(|&(_, d)| d <= radius * radius)
             .filter(|&(i, _)| self.engageable(i, side))

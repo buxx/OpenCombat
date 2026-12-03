@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use oc_individual::Status;
 use oc_root::geo::WorldVec2;
 use oc_utils::{every, let_some};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const MINIMAP_SIZE: f32 = HUD_HEIGHT - 2. * GAP;
 const MARKER_SIZE: f32 = 4.;
@@ -163,6 +163,7 @@ fn opposite_squad_points(
     see_all: bool,
 ) -> Vec<(WorldVec2, Color)> {
     let mut points = vec![];
+    let now = Instant::now();
 
     for (_, squad) in world.side_squads(side) {
         let visible = squad
@@ -172,6 +173,19 @@ fn opposite_squad_points(
         if visible {
             let_some!(leader = world.individual(squad.leader()), continue);
             points.push((leader.position.into(), SQUAD_MARKER_COLOR_OPPOSITE));
+            continue;
+        }
+
+        // Squad not visible anymore: show its most recent member trace, fading with time
+        let trace = squad
+            .members
+            .iter()
+            .filter_map(|i| world.traces.get(*i))
+            .max_by_key(|trace| trace.last);
+        if let Some(trace) = trace {
+            let alpha = trace.freshness(now);
+            let color = SQUAD_MARKER_COLOR_OPPOSITE.with_alpha(alpha);
+            points.push((trace.position, color));
         }
     }
 

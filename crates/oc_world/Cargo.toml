@@ -30,6 +30,7 @@ uuid.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 rustc-hash.workspace = true
 anyhow.workspace = true
 clap.workspace = true
