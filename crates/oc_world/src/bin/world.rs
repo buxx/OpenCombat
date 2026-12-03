@@ -28,6 +28,10 @@ pub struct Args {
     #[clap(long)]
     pub snapshot: Option<PathBuf>,
 
+    /// Background used only when map initialized to initialize map parameters like sizes
+    #[clap(long)]
+    pub background: Option<PathBuf>,
+
     /// World width in tiles (required if initializing new world)
     #[clap(long)]
     pub width: Option<u64>,
@@ -308,7 +312,7 @@ fn world(
     };
 
     let widthpx = width * tile_size;
-    let heightpx = width * tile_size;
+    let heightpx = height * tile_size;
 
     replace!(world, "{{width}}", &width.to_string());
     replace!(world, "{{height}}", &height.to_string());
@@ -351,11 +355,63 @@ fn world(
 }
 
 fn background(args: &Args, path: &PathBuf) -> Result<(u64, u64), anyhow::Error> {
+    if let Some(source) = &args.background {
+        if std::fs::exists(path).context(format!("Test if {} exists", path.display()))? {
+            tracing::info!(
+                "{} already exists, ignore --background {}",
+                path.display(),
+                source.display()
+            );
+        } else {
+            // Decode the whole image first to fail early on a truncated/corrupted file
+            let image =
+                ::image::open(source).context(format!("Open background {}", source.display()))?;
+            if source
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+            {
+                tracing::info!(
+                    "Copy background ({} -> {})",
+                    source.display(),
+                    path.display()
+                );
+                std::fs::copy(source, path).context(format!(
+                    "Copy {} to {}",
+                    source.display(),
+                    path.display()
+                ))?;
+            } else {
+                tracing::info!(
+                    "Convert background ({} -> {})",
+                    source.display(),
+                    path.display()
+                );
+                image
+                    .save(path)
+                    .context(format!("Write {}", path.display()))?;
+            }
+        }
+    }
+
     let (width, height) = match std::fs::exists(path)
         .context(format!("Test if {} exists", path.display()))?
     {
         true => {
-            let (width, height) = image::get_png_dimensions(path).unwrap(); // TODO
+            let (width, height) = image::get_png_dimensions(path)
+                .map_err(|e| anyhow::anyhow!("Read {} dimensions: {e}", path.display()))?;
+
+            if !(width as u64).is_multiple_of(args.tile_size) {
+                anyhow::bail!(
+                    "Background width ({width}px) is not divisible by tile size ({})",
+                    args.tile_size
+                );
+            }
+            if !(height as u64).is_multiple_of(args.tile_size) {
+                anyhow::bail!(
+                    "Background height ({height}px) is not divisible by tile size ({})",
+                    args.tile_size
+                );
+            }
 
             if let Some(width_) = args.width {
                 if width_ * args.tile_size != width as u64 {
@@ -363,20 +419,12 @@ fn background(args: &Args, path: &PathBuf) -> Result<(u64, u64), anyhow::Error> 
                         "You provide --width and/or --height parameters but one or both are different from current background.png size"
                     );
                 }
-
-                if !(width as u64).is_multiple_of(args.tile_size) {
-                    anyhow::bail!("Background width is not divisible by given tile size");
-                }
             }
             if let Some(height_) = args.height {
                 if height_ * args.tile_size != height as u64 {
                     anyhow::bail!(
                         "You provide --width and/or --height parameters but one or both are different from current background.png size"
                     );
-                }
-
-                if !(height as u64).is_multiple_of(args.tile_size) {
-                    anyhow::bail!("Background widheightth is not divisible by given tile size");
                 }
             }
 
