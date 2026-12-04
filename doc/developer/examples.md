@@ -28,7 +28,7 @@ Add `--test` to run a scenario as automated test (window closes with success/fai
 | Example | Command | Content |
 |---|---|---|
 | ai-fight | `cargo run --bin oc_example --features debug -- ai-fight` | AI versus AI battle, gui only observes |
-| demo2 | `cargo run --bin oc_example --features debug -- demo2` | Battle on `demo2` map |
+| battle | `cargo run --bin oc_example --features debug -- battle --battle-path battles/Diepe/Diepe.ron --scenario-path battles/Diepe/Diepe1.ron` | Battle on the battle file map |
 | minidblue | `just example-minidblue` | Battle on `minidblue` map |
 | world1 | `just example-world1` | Battle on `world1` map |
 | engaging | `just example-engaging <scenario>` | Target choice, suppression, hiding |
