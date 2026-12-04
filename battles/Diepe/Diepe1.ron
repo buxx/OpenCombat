@@ -10,6 +10,7 @@
     "SouthWestCorner",
     "SouthEstCorner",
     "WoodsEnd",
+    "SouthRoad",
   ],
   b_start_spawn_zones: [
     "TheTrenches",
