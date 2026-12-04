@@ -1779,89 +1779,201 @@
    <polygon points="0,0 -64.9944,276.772 -14.9944,426.772 -5.9046,476.764 210.006,476.772 585.006,326.772 785.006,101.772 585.006,51.7722 185.006,11.7722"/>
   </object>
  </objectgroup>
- <objectgroup id="4" name="interiors_zones" visible="0">
+ <objectgroup id="4" name="interiors_zones">
   <object id="21" x="883.333" y="836.667">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -23.3333,160 80.6667,174.667 104,14"/>
   </object>
   <object id="22" x="972" y="1170.67">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="1,-2.75 -22.9167,161.25 -128.417,149.167 -107.833,-18.3333"/>
   </object>
   <object id="23" x="686" y="1244">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -5.33333,102 -171.333,92.6667 -166.667,-11.3333"/>
   </object>
   <object id="24" x="1001.33" y="1588">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -22,161.333 -128.667,148.833 -106.75,-16.4167"/>
   </object>
   <object id="25" x="83.3333" y="3203.33">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 104,7.33333 95.3333,132 -10,124"/>
   </object>
   <object id="26" x="98.6667" y="3466.67">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 163.333,0 162.667,102.667 -1.33333,103.333"/>
   </object>
   <object id="27" x="1418" y="518">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 106,14 90,139 -16,125"/>
   </object>
   <object id="28" x="1344" y="1157">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -18,103 103.5,126.25 124,21"/>
   </object>
   <object id="29" x="1091" y="1257">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 126,23 107,130 -18,106"/>
   </object>
   <object id="30" x="1157" y="1640">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -15.3333,106.667 106.667,126.667 124,20"/>
   </object>
   <object id="31" x="1187" y="2924">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -14,107 112,124 125,18"/>
   </object>
   <object id="32" x="1657" y="2962">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 1,109 129,109 128,-1"/>
   </object>
   <object id="33" x="3159" y="3888">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -105,-14 -86,-182 22,-170"/>
   </object>
   <object id="34" x="2023" y="2675">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 29,-104 153,-66 122,37"/>
   </object>
   <object id="35" x="1942" y="2171">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -104,-28 -70,-151 36,-121"/>
   </object>
   <object id="36" x="2004" y="1962">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -123,-29 -100,-134 25,-103"/>
   </object>
   <object id="37" x="1966" y="1679">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 48,-98 163,-41 115,56"/>
   </object>
   <object id="38" x="2129" y="1768">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 42,-100 197,-37 156,61"/>
   </object>
   <object id="39" x="2536" y="1718">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 49,-97 198,-19 150,76"/>
   </object>
   <object id="40" x="1697" y="1424">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="-0.545455,3.81818 -1.54545,-85.4545 75.6364,-86.3636 76,-106 108,-106 106.636,3.09091"/>
   </object>
   <object id="41" x="2190" y="1422">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="1.375,9.875 3,-105 125.875,-109 126,7"/>
   </object>
   <object id="42" x="1839" y="1170">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 33,-108 196,-56 162,46"/>
   </object>
   <object id="43" x="2478" y="1159">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 24,-109 186,-73 163,34"/>
   </object>
   <object id="44" x="2673" y="1533">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 51,-102 168,-41 117,54"/>
   </object>
   <object id="45" x="2964" y="1573">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -63,85 38,161 103,73"/>
   </object>
   <object id="46" x="3179" y="1712">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -63,87 70,183 136,97"/>
   </object>
   <object id="47" x="3103" y="2298">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 51,-100 197,-20 150,76"/>
   </object>
   <object id="48" x="3417" y="2320">
+   <properties>
+    <property name="DESTRUCTION_RESISTANCE" type="float" value="0.25"/>
+    <property name="PENETRATION_PROTECT" type="float" value="0.25"/>
+   </properties>
    <polygon points="0,0 -55,93 38,147 39,22"/>
   </object>
  </objectgroup>
