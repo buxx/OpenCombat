@@ -3,7 +3,6 @@ use std::path::Path;
 use eframe::egui;
 
 use oc_game::Game;
-use oc_root::side::Side;
 
 use crate::{
     battle::{Battle, Scenario},
@@ -285,15 +284,7 @@ fn games_section(
     let mut any = false;
     for game in scenario_games {
         any = true;
-        let Game::Battle(battle_game) = game;
-        let modified = battle_game.modified.with_timezone(&chrono::Local);
-        let side = mod_info
-            .map(|m| match battle_game.side {
-                Side::A => m.a_name.clone(),
-                Side::B => m.b_name.clone(),
-            })
-            .unwrap_or_else(|| battle_game.side.letter().to_string());
-        let label = format!("{} ({side})", modified.format("%Y-%m-%d %H:%M"));
+        let label = game::label(game, mod_info);
         if ui
             .add(egui::Button::selectable(false, label))
             .on_hover_text("Continue this game")

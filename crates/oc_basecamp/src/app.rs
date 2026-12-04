@@ -155,14 +155,24 @@ impl App {
     fn breadcrumbs(&mut self, ui: &mut egui::Ui) {
         let path = self.page.path();
         let last = path.len() - 1;
+        // Once a game is created/opened, its name replaces "New Battle"
+        let game_label = self.current_game.as_ref().map(|game| {
+            let Game::Battle(battle_game) = game;
+            let mod_info = self.mods.iter().find(|m| m.name == battle_game.mod_name);
+            crate::game::label(game, mod_info)
+        });
         for (i, page) in path.iter().enumerate() {
+            let title = match (page, &game_label) {
+                (Page::NewBattle, Some(label)) if i != last => label.as_str(),
+                _ => page.title(),
+            };
             if i == last {
-                ui.strong(page.title());
+                ui.strong(title);
             } else if self.page == Page::BattleInProgress {
-                ui.label(page.title());
+                ui.label(title);
                 ui.label(">");
             } else {
-                if ui.link(page.title()).clicked() {
+                if ui.link(title).clicked() {
                     if *page == Page::Replays {
                         self.records = None;
                     }

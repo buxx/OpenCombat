@@ -19,6 +19,19 @@ use crate::{
 /// Game minimap (spawn zones owned by each side), in game folder
 const MINIMAP_FILE: &str = "minimap.png";
 
+/// Game display name: last modification date and player side name
+pub fn label(game: &Game, mod_info: Option<&ModInfo>) -> String {
+    let Game::Battle(battle_game) = game;
+    let modified = battle_game.modified.with_timezone(&chrono::Local);
+    let side = mod_info
+        .map(|m| match battle_game.side {
+            Side::A => m.a_name.clone(),
+            Side::B => m.b_name.clone(),
+        })
+        .unwrap_or_else(|| battle_game.side.letter().to_string());
+    format!("{} ({side})", modified.format("%Y-%m-%d %H:%M"))
+}
+
 pub fn minimap_path(app_dir: &Path, game: &Game) -> PathBuf {
     game.dir(app_dir).join(MINIMAP_FILE)
 }
