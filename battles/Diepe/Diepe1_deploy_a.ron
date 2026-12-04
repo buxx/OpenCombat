@@ -1,0 +1,99 @@
+(
+  squads: [
+    Custom(
+      count: 15,
+      label: "Rifle squad",
+      illustration: "UsRifleSquad",
+      individuals: [
+        (
+          count: 1,
+          illustration: "M1Garand",
+          xp: (160, 30),
+          weapons: (
+            main: Some("M1 Garand"),
+            grenades: ["Frag grenade", "Frag grenade", "Smoke grenade"],
+          ),
+          magazines: [(count: 10, name: "Garand8x")],
+        ),
+        (
+          count: 1,
+          illustration: "BarM1918A2",
+          xp: (169, 20),
+          weapons: (
+            main: Some("BAR M1918A2"),
+            grenades: ["Frag grenade"],
+          ),
+          magazines: [(count: 12, name: "BAR20x")],
+        ),
+        (
+          count: 4,
+          illustration: "M1Garand",
+          xp: (149, 40),
+          weapons: (
+            main: Some("M1 Garand"),
+            grenades: ["Frag grenade", "Frag grenade"],
+          ),
+          magazines: [(count: 10, name: "Garand8x")],
+        ),
+      ],
+    ),
+    Custom(
+      count: 4,
+      label: "LMG squad",
+      illustration: "UsMgSquad",
+      individuals: [
+        (
+          count: 1,
+          illustration: "M1Carbine",
+          xp: (150, 30),
+          weapons: (
+            main: Some("M1 Carbine"),
+            grenades: ["Frag grenade", "Frag grenade"],
+          ),
+          magazines: [(count: 6, name: "M1Carbine15x")],
+        ),
+        (
+          count: 1,
+          illustration: "BrowningM1919A4",
+          xp: (169, 20),
+          weapons: (
+            main: Some("Browning M1919A4"),
+            grenades: [],
+          ),
+          magazines: [(count: 4, name: "M1919_250x")],
+        ),
+        (
+          count: 3,
+          illustration: "M1Carbine",
+          xp: (121, 30),
+          weapons: (
+            main: Some("M1 Carbine"),
+            grenades: ["Frag grenade", "Frag grenade"],
+          ),
+          magazines: [(count: 6, name: "M1Carbine15x")],
+        ),
+      ],
+    ),
+    Custom(
+      count: 2,
+      label: "M4 Sherman",
+      illustration: "M4Sherman",
+      vehicle: Some("M4 Sherman"),
+      shells: [
+        (name: "AP 75mm", count: 30),
+        (name: "HE 75mm", count: 40),
+      ],
+      individuals: [
+        (
+          count: 3,
+          illustration: "default",
+          xp: (140, 30),
+          weapons: (
+            main: None,
+          ),
+          magazines: [],
+        ),
+      ],
+    ),
+  ],
+)

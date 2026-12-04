@@ -52,4 +52,5 @@
  <layer id="2" name="decor" width="{{decor_width}}" height="{{decor_height}}">
   <data encoding="csv">{{decor}}</data>
  </layer>
+ <objectgroup id="6" name="places"></objectgroup>
 </map>

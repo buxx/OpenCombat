@@ -1,5 +1,5 @@
 pub mod ai_fight;
-pub mod demo2;
+pub mod battle;
 pub mod engaging;
 pub mod height;
 pub mod individual_behaviors;
