@@ -204,7 +204,7 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
         .env("BEVY_ASSET_ROOT", cwd);
 
     if state.is_file() {
-        command.arg("--persisted-map").arg(&state);
+        command.arg("--persisted").arg(&state);
     }
 
     if let Some(record) = record {
