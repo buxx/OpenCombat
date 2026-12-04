@@ -20,6 +20,7 @@
     "NorthWestCorner",
     "NorthRoad",
     "NorthEstCorner",
+    "CenterNeighborhood",
   ],
   a_default: [
     "Rifle squad",
