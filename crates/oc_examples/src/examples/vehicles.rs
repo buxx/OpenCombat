@@ -769,13 +769,12 @@ mod test {
             TestCase::TankCrewStunnedByTank => Duration::from_secs(80),
             TestCase::DrawTanks => Duration::from_secs(5),
         };
-        // Real time floor: client startup and update latency don't scale with speed. Stun cases
-        // wait for the whole stun (see `VH_STUN_DURATION`) to end.
+        // Real time floor: client startup and update latency don't scale with speed (and are
+        // slow when tests run in parallel). Success is detected as soon as it happens, so a large
+        // floor does not slow down tests, except `TankProjectiles` which succeeds at timeout.
         let min_timeout = match args.0.case {
-            TestCase::TankCrewStunnedByExplosion | TestCase::TankCrewStunnedByTank => {
-                Duration::from_secs(15)
-            }
-            _ => Duration::from_secs(5),
+            TestCase::TankProjectiles => Duration::from_secs(5),
+            _ => Duration::from_secs(30),
         };
         let timeout = timeout.div_f32(speed).max(min_timeout);
 

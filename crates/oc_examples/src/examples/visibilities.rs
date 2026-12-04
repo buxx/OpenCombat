@@ -188,7 +188,9 @@ fn squads(
         | TestCase::Hidden
         | TestCase::AlteredWall => vec![],
         TestCase::Discover => vec![Order::MoveFastTo(WorldVec2::new(250., 110.))],
-        TestCase::MoveThenEnemyVisible => vec![Order::MoveTo(WorldVec2::new(250., 100.))],
+        // Enemy is visible from about y=124 to y=152 (whatever gestures). Destination is in the
+        // middle of it, because when fast, individual can stop some pixels after destination.
+        TestCase::MoveThenEnemyVisible => vec![Order::MoveTo(WorldVec2::new(250., 140.))],
         TestCase::EnnemyVisibleAfterShot => vec![],
     };
     let ennemy_orders = match args.case {

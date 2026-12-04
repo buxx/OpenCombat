@@ -270,7 +270,9 @@ fn squads(
             squad(
                 individuals,
                 &[0, 1],
-                vec![Order::MoveFastTo(WorldVec2::new(395., 68.))],
+                // Hidden enemies are visible from about x=388 to x=395 (not at x=397). Destination
+                // is in the middle of it, because when fast, individual can stop some pixels after.
+                vec![Order::MoveFastTo(WorldVec2::new(391., 68.))],
             ),
             squad(individuals, &[2, 3], vec![Order::Hide(Direction::WEST)]),
         ],
