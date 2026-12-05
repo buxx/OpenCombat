@@ -96,7 +96,8 @@ fn base(app_dir: &Path, battle: &Battle) -> Result<RgbaImage, String> {
         let source = Path::new(MAPS_FOLDER).join(battle.map()).join(MINIMAP_FILE);
         let image =
             image::open(&source).map_err(|e| format!("Open '{}': {e}", source.display()))?;
-        let image = letterbox(&image);
+        let map_size = MapZones::read(battle)?.size_pixels;
+        let image = letterbox(&image, map_size);
         save(&image, &battle_path)?;
         return Ok(image);
     }
@@ -106,12 +107,10 @@ fn base(app_dir: &Path, battle: &Battle) -> Result<RgbaImage, String> {
         .to_rgba8())
 }
 
-/// Square `SIZE` image with `source` resized inside it, keeping its ratio (black on empty parts)
-fn letterbox(source: &image::DynamicImage) -> RgbaImage {
-    let (x, y, width, height) = content_rect(
-        (SIZE, SIZE),
-        (source.width() as f32, source.height() as f32),
-    );
+/// Square `SIZE` image with `source` resized inside it to the map ratio (black on empty parts).
+/// Source minimap may be distorted (eg. squared), so map pixels size gives the real ratio.
+fn letterbox(source: &image::DynamicImage, map_size: (f32, f32)) -> RgbaImage {
+    let (x, y, width, height) = content_rect((SIZE, SIZE), map_size);
     let resized = source
         .resize_exact(width, height, FilterType::Triangle)
         .to_rgba8();
@@ -239,8 +238,14 @@ mod tests {
 
     #[test]
     fn content_rect_keeps_ratio() {
-        assert_eq!(content_rect((1024, 1024), (2000., 1000.)), (0, 256, 1024, 512));
-        assert_eq!(content_rect((1024, 1024), (500., 1000.)), (256, 0, 512, 1024));
+        assert_eq!(
+            content_rect((1024, 1024), (2000., 1000.)),
+            (0, 256, 1024, 512)
+        );
+        assert_eq!(
+            content_rect((1024, 1024), (500., 1000.)),
+            (256, 0, 512, 1024)
+        );
         assert_eq!(content_rect((1024, 1024), (800., 800.)), (0, 0, 1024, 1024));
     }
 }

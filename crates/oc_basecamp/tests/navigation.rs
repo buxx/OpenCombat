@@ -133,7 +133,11 @@ fn click_on_selected_scenario_unselect_it() {
     assert!(harness.query_by_label("Select a scenario").is_none());
 
     // Scenario name is both in list and in header: first one is the list item
-    harness.get_all_by_label("Scenario 1").next().unwrap().click();
+    harness
+        .get_all_by_label("Scenario 1")
+        .next()
+        .unwrap()
+        .click();
     harness.run_ok();
     harness.get_by_label("Select a scenario");
 }
