@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use image::{Rgba, RgbaImage, imageops::FilterType};
 use oc_game::folder_name;
-use oc_root::{SPAWN_ZONE_NONE_OPACITY, side::Side};
+use oc_root::side::Side;
+
 use oc_world::{
     reader::MapReader,
     spawn::{SpawnZone, SpawnZoneName},
@@ -13,6 +14,7 @@ use crate::{
     mods::ModInfo,
 };
 
+const SPAWN_ZONE_OPACITY: f32 = 0.4;
 const MINIMAPS_FOLDER: &str = "minimaps";
 const MINIMAP_FILE: &str = "minimap.png";
 const SIZE: u32 = 1024;
@@ -226,8 +228,7 @@ fn fill_zone(image: &mut RgbaImage, zone: &SpawnZone, map_size: (f32, f32), colo
 
 fn blend(pixel: &mut Rgba<u8>, color: [u8; 3]) {
     for (channel, color) in pixel.0.iter_mut().zip(color) {
-        let mixed = *channel as f32 * (1. - SPAWN_ZONE_NONE_OPACITY)
-            + color as f32 * SPAWN_ZONE_NONE_OPACITY;
+        let mixed = *channel as f32 * (1. - SPAWN_ZONE_OPACITY) + color as f32 * SPAWN_ZONE_OPACITY;
         *channel = mixed.round() as u8;
     }
 }
