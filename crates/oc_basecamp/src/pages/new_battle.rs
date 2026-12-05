@@ -1,7 +1,7 @@
 use eframe::egui;
 use oc_root::side::Side;
 
-use crate::page::Page;
+use crate::{game, page::Page};
 
 use super::PageContext;
 
@@ -27,7 +27,15 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     ui.label("todo");
     ui.add_space(8.0);
 
-    if ui.button("Start").clicked() {
+    let mut start = false;
+    ui.horizontal(|ui| {
+        let placeholder = game::default_name(chrono::Utc::now());
+        ui.add(egui::TextEdit::singleline(ctx.game_name).hint_text(placeholder))
+            .on_hover_text("Game name");
+        start = ui.button("Start").clicked();
+    });
+
+    if start {
         // Game is created when player choose its side
         *ctx.current_game = None;
         return Some(Page::PrepareBattle);

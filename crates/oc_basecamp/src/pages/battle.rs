@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use eframe::egui;
 
 use oc_game::Game;
@@ -67,22 +65,26 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
                         ui.strong(battle.name());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             compatibility(ui, &errors);
-                            map_view::button(
-                                ui,
-                                "battle",
-                                &minimap::battle_path(ctx.app_dir, battle),
-                            );
                         });
                     });
 
                     ui.separator();
+
+                    // Scenario map (with its spawn zones) when selected, else battle map
+                    let map_path = ctx
+                        .selected_scenario
+                        .and_then(|i| battle.scenarios().get(i))
+                        .map(|scenario| {
+                            minimap::scenario_path(ctx.app_dir, battle, scenario, ctx.selected_mod)
+                        })
+                        .unwrap_or_else(|| minimap::battle_path(ctx.app_dir, battle));
+                    map_view::right_panel(ui, "battle", &map_path);
 
                     ui.label(battle.description());
 
                     ui.add_space(8.0);
                     next = scenarios(
                         ui,
-                        ctx.app_dir,
                         battle,
                         ctx.selected_scenario,
                         ctx.games,
@@ -97,13 +99,16 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         });
 
     match next? {
-        Action::Go(page) => Some(page),
+        Action::NewGame => {
+            ctx.game_name.clear();
+            Some(Page::NewBattle)
+        }
         Action::Open(game) => open(ctx, game),
     }
 }
 
 enum Action {
-    Go(Page),
+    NewGame,
     Open(Game),
 }
 
@@ -193,7 +198,6 @@ fn compatibility(ui: &mut egui::Ui, errors: &[String]) {
 
 fn scenarios(
     ui: &mut egui::Ui,
-    app_dir: &Path,
     battle: &Battle,
     selected: &mut Option<usize>,
     games: &[Game],
@@ -216,7 +220,7 @@ fn scenarios(
                         .selectable_label(*selected == Some(i), scenario.name())
                         .clicked()
                     {
-                        *selected = Some(i);
+                        *selected = if *selected == Some(i) { None } else { Some(i) };
                     }
                 }
             });
@@ -231,11 +235,6 @@ fn scenarios(
                     ui.horizontal(|ui| {
                         ui.set_min_height(HEADER_HEIGHT);
                         ui.strong(scenario.name());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let path =
-                                minimap::scenario_path(app_dir, battle, scenario, selected_mod);
-                            map_view::button(ui, "scenario", &path);
-                        });
                     });
 
                     ui.separator();
@@ -268,7 +267,7 @@ fn games_section(
         ui.strong("Games");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("New game").clicked() {
-                next = Some(Action::Go(Page::NewBattle));
+                next = Some(Action::NewGame);
             }
         });
     });

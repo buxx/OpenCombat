@@ -19,30 +19,42 @@ use crate::{
 /// Game minimap (spawn zones owned by each side), in game folder
 const MINIMAP_FILE: &str = "minimap.png";
 
-/// Game display name: last modification date and player side name
+/// Game display name: its name (or, if none, last modification date) and player side name
 pub fn label(game: &Game, mod_info: Option<&ModInfo>) -> String {
     let Game::Battle(battle_game) = game;
-    let modified = battle_game.modified.with_timezone(&chrono::Local);
+    let name = battle_game
+        .name
+        .clone()
+        .unwrap_or_else(|| default_name(battle_game.modified));
     let side = mod_info
         .map(|m| match battle_game.side {
             Side::A => m.a_name.clone(),
             Side::B => m.b_name.clone(),
         })
         .unwrap_or_else(|| battle_game.side.letter().to_string());
-    format!("{} ({side})", modified.format("%Y-%m-%d %H:%M"))
+    format!("{name} ({side})")
+}
+
+/// Name displayed when game has no name: its last modification date
+pub fn default_name(modified: chrono::DateTime<chrono::Utc>) -> String {
+    modified
+        .with_timezone(&chrono::Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
 }
 
 pub fn minimap_path(app_dir: &Path, game: &Game) -> PathBuf {
     game.dir(app_dir).join(MINIMAP_FILE)
 }
 
-/// Create the game (played with `side`) with its side A and B deployments files and its minimap
+/// Create the game (played with `side`, named `name` if not blank) with its side A and B deployments files and its minimap
 pub fn create(
     app_dir: &Path,
     battle: &Battle,
     scenario: &Scenario,
     mod_: &ModInfo,
     side: Side,
+    name: &str,
 ) -> Result<Game, String> {
     let mod_name = &mod_.name;
     let loaded = Mod::load(&Path::new(MODS_FOLDER).join(mod_name), None)
@@ -60,12 +72,13 @@ pub fn create(
         deployments.push((file, yaml));
     }
 
-    let game = Game::Battle(BattleGame::new(
-        mod_name,
-        battle.name(),
-        scenario.name(),
-        side,
-    ));
+    let game = Game::Battle(
+        BattleGame::new(mod_name, battle.name(), scenario.name(), side).with_name(
+            Some(name.trim())
+                .filter(|n| !n.is_empty())
+                .map(String::from),
+        ),
+    );
     let game_path = game.save(app_dir).map_err(|e| e.to_string())?;
     let dir = game_path.parent().ok_or("Invalid game path")?;
     let files = write_deployments(dir, deployments).and_then(|_| {

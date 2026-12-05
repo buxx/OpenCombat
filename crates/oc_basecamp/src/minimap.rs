@@ -96,9 +96,7 @@ fn base(app_dir: &Path, battle: &Battle) -> Result<RgbaImage, String> {
         let source = Path::new(MAPS_FOLDER).join(battle.map()).join(MINIMAP_FILE);
         let image =
             image::open(&source).map_err(|e| format!("Open '{}': {e}", source.display()))?;
-        let image = image
-            .resize_exact(SIZE, SIZE, FilterType::Triangle)
-            .to_rgba8();
+        let image = letterbox(&image);
         save(&image, &battle_path)?;
         return Ok(image);
     }
@@ -106,6 +104,33 @@ fn base(app_dir: &Path, battle: &Battle) -> Result<RgbaImage, String> {
     Ok(image::open(&battle_path)
         .map_err(|e| format!("Open '{}': {e}", battle_path.display()))?
         .to_rgba8())
+}
+
+/// Square `SIZE` image with `source` resized inside it, keeping its ratio (black on empty parts)
+fn letterbox(source: &image::DynamicImage) -> RgbaImage {
+    let (x, y, width, height) = content_rect(
+        (SIZE, SIZE),
+        (source.width() as f32, source.height() as f32),
+    );
+    let resized = source
+        .resize_exact(width, height, FilterType::Triangle)
+        .to_rgba8();
+    let mut image = RgbaImage::from_pixel(SIZE, SIZE, Rgba([0, 0, 0, 255]));
+    image::imageops::overlay(&mut image, &resized, x as i64, y as i64);
+    image
+}
+
+/// Rect (x, y, width, height) of content of `content_size` ratio centered in `canvas`
+fn content_rect(canvas: (u32, u32), content_size: (f32, f32)) -> (u32, u32, u32, u32) {
+    let scale = (canvas.0 as f32 / content_size.0).min(canvas.1 as f32 / content_size.1);
+    let width = ((content_size.0 * scale).round() as u32).clamp(1, canvas.0);
+    let height = ((content_size.1 * scale).round() as u32).clamp(1, canvas.1);
+    (
+        (canvas.0 - width) / 2,
+        (canvas.1 - height) / 2,
+        width,
+        height,
+    )
 }
 
 struct MapZones {
@@ -148,11 +173,19 @@ fn save(image: &RgbaImage, path: &Path) -> Result<(), String> {
 
 // WARNING: AI generated
 /// Fill the zone polygon (even-odd rule), blended with the image with the spawn zone opacity.
-/// Zone points are in map pixels, scaled to the image size.
+/// Zone points are in map pixels, scaled to the (letterboxed) map rect in the image.
 fn fill_zone(image: &mut RgbaImage, zone: &SpawnZone, map_size: (f32, f32), color: [u8; 3]) {
     let (width, height) = image.dimensions();
-    let (sx, sy) = (width as f32 / map_size.0, height as f32 / map_size.1);
-    let points: Vec<(f32, f32)> = zone.points.iter().map(|p| (p.x * sx, p.y * sy)).collect();
+    let (ox, oy, content_width, content_height) = content_rect((width, height), map_size);
+    let (sx, sy) = (
+        content_width as f32 / map_size.0,
+        content_height as f32 / map_size.1,
+    );
+    let points: Vec<(f32, f32)> = zone
+        .points
+        .iter()
+        .map(|p| (ox as f32 + p.x * sx, oy as f32 + p.y * sy))
+        .collect();
     if points.len() < 3 {
         return;
     }
@@ -197,5 +230,17 @@ fn blend(pixel: &mut Rgba<u8>, color: [u8; 3]) {
         let mixed = *channel as f32 * (1. - SPAWN_ZONE_NONE_OPACITY)
             + color as f32 * SPAWN_ZONE_NONE_OPACITY;
         *channel = mixed.round() as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_rect_keeps_ratio() {
+        assert_eq!(content_rect((1024, 1024), (2000., 1000.)), (0, 256, 1024, 512));
+        assert_eq!(content_rect((1024, 1024), (500., 1000.)), (256, 0, 512, 1024));
+        assert_eq!(content_rect((1024, 1024), (800., 800.)), (0, 0, 1024, 1024));
     }
 }

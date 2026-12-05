@@ -35,6 +35,7 @@ pub struct PageContext<'a> {
     pub selected_scenario: &'a mut Option<usize>,
     pub games: &'a mut Vec<Game>,
     pub current_game: &'a mut Option<Game>,
+    pub game_name: &'a mut String,
     pub errors: &'a mut Vec<String>,
     pub show_errors: &'a mut bool,
     pub show_all_battles: &'a mut bool,

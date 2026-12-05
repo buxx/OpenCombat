@@ -6,6 +6,10 @@ use crate::{game, map_view, minimap, page::Page};
 use super::PageContext;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
+    if ctx.current_game.is_some() {
+        return Some(Page::ChooseSquads);
+    }
+
     let Some((battle, scenario)) = ctx.selected() else {
         ui.label("No scenario selected");
         return None;
@@ -46,7 +50,7 @@ fn prepare_battle(
     let result = ctx
         .selected_mod_info()
         .ok_or_else(|| format!("Mod '{}' not found", ctx.selected_mod))
-        .and_then(|mod_| game::create(ctx.app_dir, battle, scenario, mod_, side))
+        .and_then(|mod_| game::create(ctx.app_dir, battle, scenario, mod_, side, ctx.game_name))
         .and_then(|created| {
             ctx.games.insert(0, created.clone());
             game::open(ctx, scenario, created)

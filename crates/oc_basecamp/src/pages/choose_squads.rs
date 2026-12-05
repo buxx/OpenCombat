@@ -34,10 +34,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         .resizable(true)
         .default_size(220.0)
         .show(ui, |ui| {
-            map_view::button(ui, "choose_squads", &map_path);
-
-            ui.separator();
-
             ui.strong("Squads");
 
             ui.separator();
@@ -65,7 +61,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     egui::Panel::bottom("choose_squads_actions").show(ui, |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let ready = ctx.squad_slots.iter().any(Option::is_some);
-            let button = egui::Button::new(egui::RichText::new("Start battle").size(20.0));
+            let text = if fights > 0 {
+                "Continue battle"
+            } else {
+                "Start battle"
+            };
+            let button = egui::Button::new(egui::RichText::new(text).size(20.0));
             let response = ui
                 .add_enabled(ready, button)
                 .on_disabled_hover_text("Choose at least one squad");
@@ -80,6 +81,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     egui::CentralPanel::default().show(ui, |ui| {
         ui.label(format!("Fights played: {fights}"));
         ui.separator();
+
+        map_view::right_panel(ui, "choose_squads", &map_path);
 
         ui.strong("Slots");
         ui.separator();

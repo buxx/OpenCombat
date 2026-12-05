@@ -38,23 +38,14 @@ impl Page {
             Page::Solo | Page::Multiplayer | Page::Replays => vec![Page::Home, *self],
             Page::Campaign | Page::Battle => vec![Page::Home, Page::Solo, *self],
             Page::NewBattle => vec![Page::Home, Page::Solo, Page::Battle, *self],
-            Page::PrepareBattle => {
+            Page::PrepareBattle | Page::ChooseSquads | Page::BattleFinished => {
                 vec![Page::Home, Page::Solo, Page::Battle, Page::NewBattle, *self]
             }
-            Page::ChooseSquads | Page::BattleFinished => vec![
-                Page::Home,
-                Page::Solo,
-                Page::Battle,
-                Page::NewBattle,
-                Page::PrepareBattle,
-                *self,
-            ],
             Page::BattleInProgress => vec![
                 Page::Home,
                 Page::Solo,
                 Page::Battle,
                 Page::NewBattle,
-                Page::PrepareBattle,
                 Page::ChooseSquads,
                 *self,
             ],

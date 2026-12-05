@@ -34,6 +34,9 @@ pub enum Game {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleGame {
     pub id: Uuid,
+    /// Name given by player (displayed name is generated when none)
+    #[serde(default)]
+    pub name: Option<String>,
     pub mod_name: String,
     pub battle_name: String,
     pub scenario_name: String,
@@ -80,6 +83,7 @@ impl BattleGame {
         let now = Utc::now();
         Self {
             id: Uuid::new_v4(),
+            name: None,
             mod_name: mod_name.into(),
             battle_name: battle_name.into(),
             scenario_name: scenario_name.into(),
@@ -88,6 +92,11 @@ impl BattleGame {
             modified: now,
             status: BattleStatus::Fresh,
         }
+    }
+
+    pub fn with_name(mut self, name: Option<String>) -> Self {
+        self.name = name;
+        self
     }
 
     /// Update status after a fight from flags owners (`None` when owned by nobody or both
