@@ -21,6 +21,7 @@ use oc_world::{
 
 use crate::{
     battle::{MAPS_FOLDER, Scenario},
+    deaths::{Dead, Deaths},
     mods::MODS_FOLDER,
     pages::{PageContext, new_battle},
     replays,
@@ -292,7 +293,7 @@ pub fn load_deployment(dir: &Path, side: Side) -> Result<Deployment, String> {
     Deployment::from_file(&path).map_err(|e| format!("{e:#}"))
 }
 
-/// Update side A and B deployments files and game status with world state
+/// Update side A and B deployments files, game deaths file and game status with world state
 pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Result<(), String> {
     let dir = game.dir(app_dir);
     let Game::Battle(battle) = game;
@@ -300,6 +301,7 @@ pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Resu
         .map_err(|e| format!("Load mod '{}': {e}", battle.mod_name))?;
     let states: HashMap<_, &IndividualState> =
         state.individuals.iter().map(|i| (i.uuid, i)).collect();
+    let mut deaths = Deaths::load(&dir)?;
 
     for side in [Side::A, Side::B] {
         let mut deployment = load_deployment(&dir, side)?;
@@ -311,9 +313,14 @@ pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Resu
                     individual.weapons = weapons(&mod_, &state.weapons);
                 }
             }
-            squad
-                .individuals
-                .retain(|individual| individual.status != Status::Dead);
+            let (dead, alive) = std::mem::take(&mut squad.individuals)
+                .into_iter()
+                .partition(|individual| individual.status == Status::Dead);
+            squad.individuals = alive;
+            deaths.0[side].extend(dead.into_iter().map(|individual| Dead {
+                squad: squad.label.clone(),
+                individual,
+            }));
         }
         // Squads where all individuals are dead
         deployment
@@ -322,6 +329,7 @@ pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Resu
 
         write_deployment(&dir.join(new_battle::deployment_file(side)), &deployment)?;
     }
+    deaths.save(&dir)?;
 
     battle.update_status(state.flags.iter().map(|(_, ownership)| match ownership {
         Ownership::A => Some(Side::A),

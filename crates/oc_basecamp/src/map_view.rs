@@ -29,13 +29,20 @@ pub fn button(ui: &mut egui::Ui, id_salt: &str, path: &Path) {
 
 const PANEL_DEFAULT_WIDTH: f32 = 350.;
 
-pub fn right_panel(ui: &mut egui::Ui, id_salt: &str, path: &Path) {
+/// Right panel showing map image, with `below` contents under it
+pub fn right_panel(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    path: &Path,
+    below: impl FnOnce(&mut egui::Ui),
+) {
     egui::Panel::right(egui::Id::new(("map_view_panel", id_salt)))
         .resizable(true)
         .default_size(PANEL_DEFAULT_WIDTH)
         .show(ui, |ui| {
             let image = egui::Image::new(uri(path)).max_width(ui.available_width());
             ui.add(image);
+            below(ui);
         });
 }
 

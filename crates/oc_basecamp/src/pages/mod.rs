@@ -44,6 +44,7 @@ pub struct PageContext<'a> {
     pub selected_side: &'a mut Option<Side>,
     pub deployment: &'a mut Option<Deployment>,
     pub squad_slots: &'a mut Vec<Option<usize>>,
+    pub deaths: &'a mut BySide<usize>,
     pub battle_process: &'a mut Option<Child>,
     pub battle_args: &'a [String],
     pub record: &'a mut bool,

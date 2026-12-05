@@ -78,7 +78,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
                             minimap::scenario_path(ctx.app_dir, battle, scenario, ctx.selected_mod)
                         })
                         .unwrap_or_else(|| minimap::battle_path(ctx.app_dir, battle));
-                    map_view::right_panel(ui, "battle", &map_path);
+
+                    map_view::right_panel(ui, "battle", &map_path, |_| {});
 
                     ui.label(battle.description());
 

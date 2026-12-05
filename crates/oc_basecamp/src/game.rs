@@ -10,6 +10,7 @@ use oc_world::snapshot::State;
 
 use crate::{
     battle::{Battle, Scenario},
+    deaths::Deaths,
     launch::{self, WORLD_STATE_FILE},
     minimap,
     mods::{MODS_FOLDER, ModInfo},
@@ -108,11 +109,13 @@ fn write_deployments(dir: &Path, deployments: Vec<(&str, String)>) -> Result<(),
     Ok(())
 }
 
-/// Make `game` the current game: load its player side deployment and fill default slots
+/// Make `game` the current game: load its player side deployment and deaths, fill default slots
 pub fn open(ctx: &mut PageContext, scenario: &Scenario, game: Game) -> Result<(), String> {
     let Game::Battle(battle_game) = &game;
     let side = battle_game.side;
-    let deployment = launch::load_deployment(&game.dir(ctx.app_dir), side)?;
+    let dir = game.dir(ctx.app_dir);
+    let deployment = launch::load_deployment(&dir, side)?;
+    *ctx.deaths = Deaths::load(&dir)?.counts();
 
     let scenario_side = scenario.side(side);
     let (count, defaults) = (scenario_side.squad_count, &scenario_side.default);

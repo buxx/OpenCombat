@@ -1,6 +1,7 @@
 mod about;
 pub mod app;
 mod battle;
+mod deaths;
 mod errors;
 mod game;
 mod launch;

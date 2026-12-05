@@ -22,6 +22,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     }
     let fights = battle_game.status.fights();
     let map_path = game::minimap_path(ctx.app_dir, current);
+    let mod_info = ctx.selected_mod_info();
 
     // Label and soldiers count of each squad
     let squads: Vec<(&str, usize)> = deployment
@@ -82,7 +83,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         ui.label(format!("Fights played: {fights}"));
         ui.separator();
 
-        map_view::right_panel(ui, "choose_squads", &map_path);
+        map_view::right_panel(ui, "choose_squads", &map_path, |ui| {
+            deaths(ui, *ctx.deaths, mod_info);
+        });
 
         ui.strong("Slots");
         ui.separator();
@@ -151,6 +154,28 @@ fn ai_choices(
                 }
             });
         ui.label(format!("Side {side:?} AI"));
+    }
+}
+
+/// Dead individuals count of each side (named by mod when known)
+fn deaths(
+    ui: &mut egui::Ui,
+    deaths: oc_root::side::BySide<usize>,
+    mod_info: Option<&crate::mods::ModInfo>,
+) {
+    use oc_root::side::Side;
+
+    ui.add_space(4.0);
+    ui.strong("Deaths");
+    for (side, count) in deaths {
+        let name = mod_info.map_or_else(
+            || side.letter().to_string(),
+            |m| match side {
+                Side::A => m.a_name.clone(),
+                Side::B => m.b_name.clone(),
+            },
+        );
+        ui.label(format!("{name}: {count}"));
     }
 }
 
