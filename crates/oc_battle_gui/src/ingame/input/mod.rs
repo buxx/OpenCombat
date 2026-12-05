@@ -92,8 +92,7 @@ impl Plugin for InputPlugin {
                 (left_click::select::area,)
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::Battle))
-                    .run_if(in_state(LeftClickModeType::Select))
-                    .run_if(in_state(PointerIn::Battle)),
+                    .run_if(in_state(LeftClickModeType::Select)),
             )
             .add_systems(
                 Update,

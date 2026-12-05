@@ -12,7 +12,7 @@ use crate::entity::individual::IndividualIndex;
 use crate::ingame::squad::menu::contextual;
 use crate::ingame::state::{Selection, State};
 use crate::menu::contextual::close::CloseContextMenu;
-use crate::states::GameConfig;
+use crate::states::{GameConfig, PointerIn};
 use crate::utils::selected::Selected;
 use crate::world::World;
 
@@ -43,12 +43,13 @@ pub fn area(
     mut query: Query<(&IndividualIndex, &Position, &mut Selected)>,
     world: Res<crate::world::World>,
     mapping: Res<EntityMapping<oc_individual::IndividualIndex>>,
+    pointer: Res<bevy::state::state::State<PointerIn>>,
     mut commands: Commands,
 ) {
     let_some!(g = &g.0, return);
 
-    // Area start to exist from left click
-    if buttons.pressed(MouseButton::Left) {
+    // Area start to exist from left click, only if click started in battle zone
+    if buttons.just_pressed(MouseButton::Left) && **pointer == PointerIn::Battle {
         // Save the original position only if it's first time we press left click
         if state.first_left_press.is_none() {
             let_some!(position = window.cursor_position(), return);
@@ -64,11 +65,17 @@ pub fn area(
         let start_ = ScreenVec2::from_(start, &g.w);
         let start_ = Vec2::new(start_.x, start_.y);
 
-        let_some!(end = window.cursor_position(), return);
-        let end = Vec2::new(end.x, end.y);
-        let (camera, transform) = *camera;
-        let end = camera.viewport_to_world_2d(transform, end);
-        let_ok!(end = end, return);
+        // Cursor may be out of window or unprojectable: abort area if click is released
+        let end = window.cursor_position().and_then(|end| {
+            let (camera, transform) = *camera;
+            camera.viewport_to_world_2d(transform, end).ok()
+        });
+        let_some!(end = end, {
+            if buttons.just_released(MouseButton::Left) {
+                state.first_left_press = None;
+            }
+            return;
+        });
         let end_ = WorldVec2::from_(end, &g.w);
 
         let size = (end - start_).abs();
