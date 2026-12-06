@@ -256,6 +256,7 @@ impl Mod {
             aim_duration: raw.aim_duration,
             inaccuracy: raw.inaccuracy,
             penetration_resistance: raw.penetration_resistance,
+            fire_sounds: self.find_sound_indexes(&raw.fire_sounds)?,
         })
     }
 
@@ -558,6 +559,7 @@ mod tests {
             assert!(mod_.pick_impact_sound(kind).is_some());
         }
         assert!(mod_.weapons.iter().all(|w| w.reload_sound().is_some()));
+        assert!(mod_.vehicles.iter().all(|v| v.pick_fire_sound().is_some()));
     }
 
     #[test]

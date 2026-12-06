@@ -46,6 +46,13 @@ Weapon shot sounds (freesound.org:
 - CarcanoFire (stand-in, Tikka 6.5x55) : "Tikka M65_1.wav" and "Tikka M65_2.wav" by fastson, CC BY 3.0 -- https://freesound.org/s/399066/ and https://freesound.org/s/399065/
 - MAB38Fire, MAB38x3 (stand-in, MP5 9mm) : "[SEMI-RAW] MP5 Shoot (5) Single.wav" by smill.and.welson (source footage: American Sub Gunner, used with permission), CC BY 4.0 -- https://freesound.org/s/698869/
 
+Vehicle gun shot sounds (freesound.org, split into single shots, pitch variations, loudness normalized):
+
+- CannonAFire1-3 (Tiger I), CannonAHeavyFire1-3 (Tiger II, pitched down) : "Artillery Gunfire" by qubodup, CC0 -- https://freesound.org/s/239137/
+- CannonBFire1-3 (M4 Sherman, Cromwell) : "cannon.mp3" by Kneeling, CC0 -- https://freesound.org/s/448002/
+- CannonCFire1-3 (T-34-85, Panzer IV) : "Cannon explosion sound 4" by SamsterBirdies, CC0 -- https://freesound.org/s/621003/
+- CannonDFire1-3 (Panther) : "Tank Explosion" by unfa, CC0 -- https://freesound.org/s/231765/
+
 Illustrations (Wikimedia Commons, cropped and resized):
 
 - Individuals:

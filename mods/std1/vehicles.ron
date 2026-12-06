@@ -14,6 +14,7 @@
         inaccuracy: 0.2,
         penetration_resistance: 0.5,
         compatible_shell: ["AP 75mm", "HE 75mm"],
+        fire_sounds: ["CannonBFire1.ogg", "CannonBFire2.ogg", "CannonBFire3.ogg"],
     ),
     (
         name: "Tiger II Ausf. B",
@@ -29,6 +30,7 @@
         inaccuracy: 0.2,
         penetration_resistance: 0.6,
         compatible_shell: ["AP 75mm", "HE 75mm"],
+        fire_sounds: ["CannonAHeavyFire1.ogg", "CannonAHeavyFire2.ogg", "CannonAHeavyFire3.ogg"],
     ),
     // Allied
     (
@@ -45,6 +47,7 @@
         inaccuracy: 0.22,
         penetration_resistance: 0.55,
         compatible_shell: ["AP 85mm BR-365", "HE 85mm O-365"],
+        fire_sounds: ["CannonCFire1.ogg", "CannonCFire2.ogg", "CannonCFire3.ogg"],
     ),
     (
         name: "Cromwell Mk IV",
@@ -60,6 +63,7 @@
         inaccuracy: 0.2,
         penetration_resistance: 0.45,
         compatible_shell: ["AP 75mm", "HE 75mm"],
+        fire_sounds: ["CannonBFire1.ogg", "CannonBFire2.ogg", "CannonBFire3.ogg"],
     ),
     // Axis
     (
@@ -76,6 +80,7 @@
         inaccuracy: 0.15,
         penetration_resistance: 0.5,
         compatible_shell: ["AP 75mm Pzgr.39", "HE 75mm Sprgr.34"],
+        fire_sounds: ["CannonCFire1.ogg", "CannonCFire2.ogg", "CannonCFire3.ogg"],
     ),
     (
         name: "Panther Ausf. G",
@@ -91,6 +96,7 @@
         inaccuracy: 0.13,
         penetration_resistance: 0.75,
         compatible_shell: ["AP 75mm Pzgr.39/42", "HE 75mm Sprgr.42"],
+        fire_sounds: ["CannonDFire1.ogg", "CannonDFire2.ogg", "CannonDFire3.ogg"],
     ),
     (
         name: "Tiger I",
@@ -106,5 +112,6 @@
         inaccuracy: 0.12,
         penetration_resistance: 0.8,
         compatible_shell: ["AP 88mm Pzgr.39", "HE 88mm Sprgr. L/4.5"],
+        fire_sounds: ["CannonAFire1.ogg", "CannonAFire2.ogg", "CannonAFire3.ogg"],
     ),
 ]

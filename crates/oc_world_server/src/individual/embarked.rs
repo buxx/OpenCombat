@@ -289,11 +289,10 @@ impl Processor<'_> {
         match self.fire_solution(individual, vehicle) {
             Some((target, shell)) => match self.aim(vehicle) {
                 Ok(()) => {
-                    let (vehicle_updates, projectile) =
-                        self.fire(individual, vehicle, target, shell);
+                    let (vehicle_updates, fired) = self.fire(individual, vehicle, target, shell);
                     updates.extend(vehicle_updates);
                     updates.push(oc_vehicle::Update::SetAimProgress(0.));
-                    others.push(projectile);
+                    others.extend(fired);
                 }
                 Err(progress) => updates.push(oc_vehicle::Update::SetAimProgress(progress)),
             },
@@ -502,15 +501,16 @@ impl Processor<'_> {
             .max_by(|a, b| score(*a).total_cmp(&score(*b)))
     }
 
-    /// Fire `shell` to `target`: consume the shell, empty the gun and spawn the shell projectile.
-    /// Shell direction deviates from the target according to [`Self::shell_inaccuracy`].
+    /// Fire `shell` to `target`: consume the shell, empty the gun, spawn the shell projectile and
+    /// play the vehicle gun shot sound. Shell direction deviates from the target according to
+    /// [`Self::shell_inaccuracy`].
     fn fire(
         &self,
         individual: &Individual,
         vehicle: &Vehicle,
         target: WorldVec2,
         shell: ShellIndex,
-    ) -> (Vec<oc_vehicle::Update>, runner::update::Update) {
+    ) -> (Vec<oc_vehicle::Update>, Vec<runner::update::Update>) {
         let w = &self.world.w;
         let shells = vehicle
             .shells
@@ -568,12 +568,22 @@ impl Processor<'_> {
         ));
         tracing::debug!(name="individual-step-embarked-fire", i=?self.i, from=?from, target=?target, shell=?shell);
 
+        let mut others = vec![runner::update::Update::InsertProjectile(projectile)];
+        if let Some(sound) = type_.pick_fire_sound() {
+            others.push(runner::update::Update::PlaySoundWithGeo(
+                sound,
+                from,
+                individual.region(),
+                oc_physics::fx::SoundBus::Fire,
+            ));
+        }
+
         (
             vec![
                 oc_vehicle::Update::SetReloadProgress(0.),
                 oc_vehicle::Update::SetShells(shells),
             ],
-            runner::update::Update::InsertProjectile(projectile),
+            others,
         )
     }
 

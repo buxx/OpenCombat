@@ -400,6 +400,7 @@ mod tests {
             inaccuracy: 0.,
             penetration_resistance: 1.,
             compatible_shell: vec![],
+            fire_sounds: vec![],
         }
     }
 

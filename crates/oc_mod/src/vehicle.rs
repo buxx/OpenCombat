@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::{
     indexed::{ArchivedDebug, Indexed, read_ron},
     shell::ShellIndex,
+    sound::SoundIndex,
 };
 
 pub const VEHICLES_RON: &str = "vehicles.ron";
@@ -29,7 +30,7 @@ pub enum CrewRole {
 
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, PartialEq)]
-pub struct Vehicle<S: ArchivedDebug = ShellIndex>
+pub struct Vehicle<S: ArchivedDebug = ShellIndex, N: ArchivedDebug = Vec<SoundIndex>>
 where
     Vec<S>: ArchivedDebug,
 {
@@ -58,9 +59,19 @@ where
     pub penetration_resistance: f32,
     /// Shells this vehicle can fire
     pub compatible_shell: Vec<S>,
+    /// Gun shot sounds (one picked randomly at each shot)
+    #[serde(default)]
+    pub fire_sounds: N,
 }
 
-pub type VehicleRaw = Vehicle<String>;
+/// Vehicle as written in vehicles.ron (shells and sounds referenced by name)
+pub type VehicleRaw = Vehicle<String, Vec<String>>;
+
+impl Vehicle {
+    pub fn pick_fire_sound(&self) -> Option<SoundIndex> {
+        crate::sound::pick(&self.fire_sounds)
+    }
+}
 
 pub fn load(path: &Path) -> Result<Vec<VehicleRaw>, Error> {
     let vehicles: Vec<VehicleRaw> = read_ron::<_, Error>(path, VEHICLES_RON)?;
