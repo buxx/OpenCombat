@@ -58,6 +58,11 @@ enum Case {
     OnTheTopExplosionNotProtected,
     /// Squad of three individuals inside a bunker survives a salvo of explosions near it
     NearExplosionProtectedInBunker,
+    /// Individual in a trench (meadow1 map) survives a penetrating explosion outside the trench
+    TrenchOutsideExplosionProtected,
+    /// Individual in a trench (meadow1 map) dies of an explosion inside the trench whose penetration
+    /// force is superior to the trench penetration resistance
+    TrenchInsideExplosionNotProtected,
 }
 
 impl Case {
@@ -70,7 +75,36 @@ impl Case {
                 | Case::OnTheTopExplosionNotProtectedBecauseBroken
                 | Case::OutsideExplosionNotProtected
                 | Case::NearExplosionProtectedInBunker
+                | Case::TrenchOutsideExplosionProtected
+                | Case::TrenchInsideExplosionNotProtected
         )
+    }
+
+    fn is_trench(&self) -> bool {
+        matches!(
+            self,
+            Case::TrenchOutsideExplosionProtected | Case::TrenchInsideExplosionNotProtected
+        )
+    }
+
+    fn map(&self) -> PathBuf {
+        if self.is_trench() {
+            PathBuf::from("maps/meadow1")
+        } else {
+            PathBuf::from("maps/minidblue")
+        }
+    }
+
+    /// Where to center the camera
+    fn camera(&self) -> [f32; 2] {
+        if self.is_trench() {
+            [340., 35.]
+        } else if self.is_explosion() {
+            [220., 350.]
+        } else {
+            // The house
+            [885., 50.]
+        }
     }
 
     fn individual_positions(&self) -> Vec<[f32; 2]> {
@@ -80,6 +114,10 @@ impl Case {
             | Case::OutsideExplosionNotProtected => vec![[111., 192.]],
             Case::NearExplosionProtectedInBunker => {
                 vec![[167.5, 357.5], [158., 351.], [178., 364.]]
+            }
+            // On a trench tile of meadow1 map
+            Case::TrenchOutsideExplosionProtected | Case::TrenchInsideExplosionNotProtected => {
+                vec![[332.5, 27.5]]
             }
             _ => vec![[185., 344.]],
         }
@@ -115,6 +153,15 @@ impl Case {
                     )
                 })
                 .collect(),
+            // On a grass tile, near the trench: penetration force is irrelevant outside
+            Case::TrenchOutsideExplosionProtected => {
+                vec![(Duration::ZERO, EXPLOSION_PROTECTED_SHELL, [312.5, 32.5])]
+            }
+            // On another trench tile: shell penetration force (0.5) is superior to trench
+            // penetration resistance (0.0)
+            Case::TrenchInsideExplosionNotProtected => {
+                vec![(Duration::ZERO, EXPLOSION_PROTECTED_SHELL, [352.5, 22.5])]
+            }
             Case::Enter | Case::Out => unreachable!(),
         }
     }
@@ -135,13 +182,15 @@ impl Case {
             Case::OnTheTopExplosionNotProtected
                 | Case::OnTheTopExplosionNotProtectedBecauseBroken
                 | Case::OutsideExplosionNotProtected
+                | Case::TrenchInsideExplosionNotProtected
         )
     }
 }
 
 /// "5/38 shell"
 const NAVAL_SHELL: ShellIndex = ShellIndex(0);
-/// "Kill & Stun only (no shrapnel & 0.1 destruction force)": walls resist
+/// "Kill & Stun only (no shrapnel & 0.1 destruction force)": walls resist. Penetration force is 0.5
+/// (penetrates trench)
 const EXPLOSION_PROTECTED_SHELL: ShellIndex = ShellIndex(2);
 /// "Kill & Stun only (no shrapnel & 1.0 destruction force)": walls do not resist
 const EXPLOSION_NOT_PROTECTED_SHELL: ShellIndex = ShellIndex(4);
@@ -156,7 +205,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     logging::setup_logging()?;
 
-    let map = PathBuf::from("maps/minidblue");
+    let map = args.case.map();
     let loaded = Loaded::new(&args.mod_, &map)?;
     let speed = loaded.w.speed();
     let w = loaded
@@ -192,7 +241,9 @@ fn individuals(w: &WorldConfig, tiles: &[Tile], args: &Args) -> Vec<oc_individua
         | Case::OnTheTopExplosionNotProtected
         | Case::OnTheTopExplosionNotProtectedBecauseBroken
         | Case::OutsideExplosionNotProtected
-        | Case::NearExplosionProtectedInBunker => args.case.individual_positions(),
+        | Case::NearExplosionProtectedInBunker
+        | Case::TrenchOutsideExplosionProtected
+        | Case::TrenchInsideExplosionNotProtected => args.case.individual_positions(),
     };
     positions
         .into_iter()
@@ -223,7 +274,9 @@ fn squads(
         | Case::OnTheTopExplosionNotProtected
         | Case::OnTheTopExplosionNotProtectedBecauseBroken
         | Case::OutsideExplosionNotProtected
-        | Case::NearExplosionProtectedInBunker => vec![
+        | Case::NearExplosionProtectedInBunker
+        | Case::TrenchOutsideExplosionProtected
+        | Case::TrenchInsideExplosionNotProtected => vec![
             TestSquad::builder()
                 .position(individuals.first().unwrap().position.into())
                 .members(
@@ -240,27 +293,12 @@ fn squads(
 fn install(app: &mut bevy::app::App) {
     let args = Args::parse_from(crate::args());
 
-    match args.case {
-        Case::Enter
-        | Case::Out
-        | Case::OutsideExplosionProtected
-        | Case::OnTheTopExplosionProtected
-        | Case::OnTheTopExplosionNotProtected
-        | Case::OnTheTopExplosionNotProtectedBecauseBroken
-        | Case::OutsideExplosionNotProtected
-        | Case::NearExplosionProtectedInBunker => {
-            // Center screen on the house
-            app.add_observer(|_: On<GameConfigReceived>, mut commands: Commands| {
-                commands.trigger(CenterCameraOn(WorldVec2::new(885., 50.)));
-            });
-        }
-    }
+    let camera = WorldVec2::from(args.case.camera());
+    app.add_observer(move |_: On<GameConfigReceived>, mut commands: Commands| {
+        commands.trigger(CenterCameraOn(camera));
+    });
 
     if args.case.is_explosion() {
-        app.add_observer(|_: On<GameConfigReceived>, mut commands: Commands| {
-            commands.trigger(CenterCameraOn(WorldVec2::new(220., 350.)));
-        });
-
         #[cfg(feature = "debug")]
         app.init_resource::<Fired>()
             .add_systems(Update, fire_explosion);

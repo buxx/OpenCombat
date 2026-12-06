@@ -164,6 +164,8 @@ test-e2e speed="" jobs="4":
         test-interiors-on-the-top-explosion-not-protected-because-broken
         test-interiors-on-the-top-explosion-not-protected
         test-interiors-near-explosion-protected-in-bunker
+        test-interiors-trench-outside-explosion-protected
+        test-interiors-trench-inside-explosion-not-protected
         test-world-support
         test-world-end-time
         test-world-end-morale
@@ -412,6 +414,12 @@ test-interiors-on-the-top-explosion-not-protected:
 
 test-interiors-near-explosion-protected-in-bunker:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors near-explosion-protected-in-bunker --test
+
+test-interiors-trench-outside-explosion-protected:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors trench-outside-explosion-protected --test
+
+test-interiors-trench-inside-explosion-not-protected:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors trench-inside-explosion-not-protected --test
 
 test-world-support:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- world support --test
