@@ -4,7 +4,3 @@
 - Battle end : la map n'était pas à jour (click View map)
 - Ajouter des bruits de soldats pour l'ambiance (paroles)
 - Ajouter bruit char qui roule / maneauvre
-
-- dieppe : - murret
-          - tranché
-          - barbelets
