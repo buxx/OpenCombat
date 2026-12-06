@@ -20,9 +20,12 @@ const STATUS_STUNNED_BG: Color = Color::srgba(1.0, 0.55, 0.0, 0.3);
 const STATUS_DEAD_BG: Color = Color::srgb(0.5, 0., 0.);
 pub const HOVER_COLOR: Color = Color::srgb(0.6, 0.8, 1.0);
 const ROW_HEIGHT: f32 = 32.;
-const COLUMNS_WIDTH: f32 = 200.;
+const COLUMNS_WIDTH: f32 = 320.;
 const INDIVIDUAL_ICON_WIDTH: f32 = 30.;
 const INDIVIDUAL_ICON_HEIGHT: f32 = 30.;
+const WEAPON_NAME_MAX_CHARS: usize = 14;
+const AMMO_COLUMN_WIDTH: f32 = 60.;
+const WEAPONS_COLUMN_WIDTH: f32 = 85.;
 
 #[derive(Component, Default, Clone)]
 pub struct SquadDetails;
@@ -76,14 +79,17 @@ fn row(
     let rounds = rounds_label(&g.mod_, world, individual);
     let status_color = status_color(individual.status);
     let grenades = grenades_label(&g.mod_, individual);
+    let primary_name = weapon_name(&g.mod_, individual.weapons.primary.as_ref());
+    let anti_tank_name = weapon_name(&g.mod_, individual.weapons.anti_tank.as_ref());
 
     bsn! {
         Node {
             width: percent(100),
             height: px(ROW_HEIGHT),
             flex_shrink: 0.,
-            justify_content: JustifyContent::SpaceBetween,
+            justify_content: JustifyContent::Start,
             align_items: AlignItems::Start,
+            column_gap: px(4),
             padding: UiRect::horizontal(px(2)),
         }
         BackgroundColor(ROW_BG)
@@ -124,19 +130,38 @@ fn row(
                 Pickable::IGNORE
             ]
             --
-            // Ammunition count
-            Node { flex_direction: FlexDirection::Column }
+            // Ammunition count and weapons
+            Node { flex_direction: FlexDirection::Row, column_gap: px(4), margin: UiRect::left(Val::Auto) }
             Pickable::IGNORE
             Children [
-                IndividualRoundsText(i)
-                Text(rounds)
-                TextFont { font_size: px(10) }
+                // Ammunition count
+                Node { width: px(AMMO_COLUMN_WIDTH), flex_shrink: 0., flex_direction: FlexDirection::Column }
                 Pickable::IGNORE
+                Children [
+                    IndividualRoundsText(i)
+                    Text(rounds)
+                    TextFont { font_size: px(10) }
+                    Pickable::IGNORE
+                    --
+                    IndividualGrenadesText(i)
+                    Text(grenades)
+                    TextFont { font_size: px(10) }
+                    Pickable::IGNORE
+                ]
                 --
-                IndividualGrenadesText(i)
-                Text(grenades)
-                TextFont { font_size: px(10) }
+                // Weapons
+                Node { width: px(WEAPONS_COLUMN_WIDTH), flex_shrink: 0., flex_direction: FlexDirection::Column }
                 Pickable::IGNORE
+                Children [
+                    Text(primary_name)
+                    TextFont { font_size: px(10) }
+                    Pickable::IGNORE
+                    --
+                    Text(anti_tank_name)
+                    TextFont { font_size: px(10) }
+                    TextColor(Color::srgb(1.0, 0.75, 0.3))
+                    Pickable::IGNORE
+                ]
             ]
         ]
     }
@@ -252,6 +277,22 @@ fn grenades_label(mod_: &Mod, individual: &Individual) -> String {
         }
     }
     format!("gr. {frag} sm. {smoke}")
+}
+
+fn weapon_name(mod_: &Mod, weapon: Option<&oc_individual::Weapon>) -> String {
+    weapon
+        .map(|w| truncate(mod_.weapon(w.i).name(), WEAPON_NAME_MAX_CHARS))
+        .unwrap_or_default()
+}
+
+fn truncate(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        return value.to_string();
+    }
+    let mut cut: String = value.chars().take(max - 1).collect();
+    cut = cut.trim_end().to_string();
+    cut.push('.');
+    cut
 }
 
 fn on_hover(
