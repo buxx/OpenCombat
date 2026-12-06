@@ -1,0 +1,6 @@
+(
+  name: "Dieppe",
+  description: "todo",
+  map: "dieppe",
+  scenarios: ["Dieppe1.ron"],
+)

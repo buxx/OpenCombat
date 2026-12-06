@@ -5,7 +5,7 @@
 - Ajouter des bruits de soldats pour l'ambiance (paroles)
 - Ajouter bruit char qui roule / maneauvre
 
-- diepe : - murret
+- dieppe : - murret
           - tranché
           - barbelets
 

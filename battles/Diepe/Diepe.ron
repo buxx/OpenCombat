@@ -1,6 +1,0 @@
-(
-  name: "Diepe",
-  description: "todo",
-  map: "diepe",
-  scenarios: ["Diepe1.ron"],
-)

@@ -1,4 +1,4 @@
-# Configuration of `cargo run --release --bin terrain -- maps/diepe`
+# Configuration of `cargo run --release --bin terrain -- maps/dieppe`
 # Rectangles are [x0, y0, x1, y1] in tiles (x1/y1 excluded).
 
 # Sample zones used to learn land cover colors/textures

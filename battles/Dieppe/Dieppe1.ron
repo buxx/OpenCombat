@@ -1,9 +1,9 @@
 #![enable(implicit_some)]
 (
-  name: "Diepe1",
+  name: "Dieppe1",
   description: "todo",
-  deploy_a: "Diepe1_deploy_a.ron",
-  deploy_b: "Diepe1_deploy_b.ron",
+  deploy_a: "Dieppe1_deploy_a.ron",
+  deploy_b: "Dieppe1_deploy_b.ron",
   a_squad_count: 11,
   b_squad_count: 8,
   a_start_spawn_zones: [
