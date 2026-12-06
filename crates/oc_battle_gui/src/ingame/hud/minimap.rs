@@ -30,25 +30,43 @@ pub struct MinimapMarker;
 #[derive(Component, Default, Clone)]
 pub struct MinimapViewport;
 
+/// Minimap size (in hud pixels) fitting the map ratio into the `MINIMAP_SIZE` square
+fn map_size(g: &oc_network::GameConfig) -> Vec2 {
+    let world = Vec2::new(
+        g.w.world_width_pixels() as f32,
+        g.w.world_height_pixels() as f32,
+    );
+    world * (MINIMAP_SIZE / world.max_element())
+}
+
 pub fn minimap() -> impl Scene {
     bsn! {
-        Minimap
         Node {
             width: px(MINIMAP_SIZE),
             height: px(MINIMAP_SIZE),
             flex_shrink: 0.,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
         }
         BackgroundColor(Color::BLACK)
-        on(on_press)
-        on(on_drag)
         Children [
-            MinimapViewport
+            Minimap
             Node {
-                position_type: PositionType::Absolute,
-                border: UiRect::all(px(1)),
+                width: px(MINIMAP_SIZE),
+                height: px(MINIMAP_SIZE),
+                flex_shrink: 0.,
             }
-            BorderColor::all(VIEWPORT_COLOR)
-            Pickable::IGNORE
+            on(on_press)
+            on(on_drag)
+            Children [
+                MinimapViewport
+                Node {
+                    position_type: PositionType::Absolute,
+                    border: UiRect::all(px(1)),
+                }
+                BorderColor::all(VIEWPORT_COLOR)
+                Pickable::IGNORE
+            ]
         ]
     }
 }
@@ -95,14 +113,22 @@ fn go_to(
 
 pub fn load_image(
     mut commands: Commands,
-    slot: Single<Entity, (With<Minimap>, Without<ImageNode>)>,
+    mut slot: Single<(Entity, &mut Node), (With<Minimap>, Without<ImageNode>)>,
     assets: Res<AssetServer>,
     files: Res<GuiFiles>,
+    g: Res<GameConfig>,
 ) {
     let_some!(files = &files.0, return);
-    commands.entity(*slot).insert(ImageNode::new(
-        assets.load(files.asset(oc_root::files::File::HudMinimap)),
-    ));
+    let_some!(g = &g.0, return);
+    let size = map_size(g);
+    let (entity, node) = &mut *slot;
+    node.width = px(size.x);
+    node.height = px(size.y);
+    // Hud minimap image is generated as a square: stretch it back to the map ratio
+    commands.entity(*entity).insert(
+        ImageNode::new(assets.load(files.asset(oc_root::files::File::HudMinimap)))
+            .with_mode(NodeImageMode::Stretch),
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -122,6 +148,7 @@ pub fn update_squad_markers(
     let_some!(identity = &network.identity, return);
     let world_width = g.w.world_width_pixels() as f32;
     let world_height = g.w.world_height_pixels() as f32;
+    let size = map_size(g);
     let mut points: Vec<(WorldVec2, Color)> = vec![];
 
     // TODO: bevy 0.20: use https://docs.rs/bevy/0.20.0/bevy/ecs/system/command/fn.despawn_all.html
@@ -134,8 +161,8 @@ pub fn update_squad_markers(
     points.extend(opposite_squad_points(world, identity.side.opposite(), all));
 
     for (position, color) in points {
-        let x = (position.x / world_width).clamp(0., 1.) * MINIMAP_SIZE;
-        let y = (position.y / world_height).clamp(0., 1.) * MINIMAP_SIZE;
+        let x = (position.x / world_width).clamp(0., 1.) * size.x;
+        let y = (position.y / world_height).clamp(0., 1.) * size.y;
         commands
             .spawn_scene(marker(x, y, color))
             .insert(ChildOf(*minimap));
@@ -224,14 +251,15 @@ pub fn update_viewport(
         g.w.world_width_pixels() as f32,
         g.w.world_height_pixels() as f32,
     );
+    let map = map_size(g);
     let size = window.size();
     let center = Vec2::new(transform.translation.x, world.y - transform.translation.y);
-    let top_left = (center - size / 2.) / world * MINIMAP_SIZE;
-    let size = (size / world * MINIMAP_SIZE).min(Vec2::splat(MINIMAP_SIZE));
+    let top_left = (center - size / 2.) / world * map;
+    let size = (size / world * map).min(map);
     let left = top_left.x.max(0.);
     let top = top_left.y.max(0.);
-    let width = size.x.min(MINIMAP_SIZE - left);
-    let height = size.y.min(MINIMAP_SIZE - top);
+    let width = size.x.min(map.x - left);
+    let height = size.y.min(map.y - top);
 
     viewport.left = px(left);
     viewport.top = px(top);
