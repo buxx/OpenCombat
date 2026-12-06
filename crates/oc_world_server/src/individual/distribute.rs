@@ -343,13 +343,13 @@ impl Processor<'_> {
             visibility(w, at, from, to, modifier).visible
         };
 
-        // Opacity of the tile under a position
-        let opacity_at = |position: Vec2| -> f32 {
+        // Cover (opacity, hiding opacity bonus and hiding save) of the tile under a position
+        let cover_at = |position: Vec2| -> f32 {
             let xy = oc_geo::tile::TileXy::from_([position.x, position.y], w);
             let index = oc_geo::tile::WorldTileIndex::from_(xy, w);
             self.world
                 .tile(index)
-                .map(|t| mod_.nature(t.nature).opacity)
+                .map(|t| mod_.nature(t.nature).hiding_cover())
                 .unwrap_or(0.0)
         };
 
@@ -364,7 +364,7 @@ impl Processor<'_> {
 
         for index in 0..occupied.len() {
             let original = occupied[index];
-            // Best opacity first (cover), then nearest (offsets are sorted by distance)
+            // Best cover first, then nearest (offsets are sorted by distance)
             let mut candidates: Vec<(f32, Vec2)> = offsets
                 .iter()
                 .map(|(dx, dy)| original + Vec2::new(*dx as f32, *dy as f32) * tile_px)
@@ -375,7 +375,7 @@ impl Processor<'_> {
                             .enumerate()
                             .all(|(i, o)| i == index || o.distance(*c) >= tile_px)
                 })
-                .map(|c| (opacity_at(c), c))
+                .map(|c| (cover_at(c), c))
                 .collect();
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
             occupied[index] = candidates

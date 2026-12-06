@@ -662,7 +662,8 @@ fn squad_fits(world: &World, side: Side, position: WorldVec2, angle: Angle, coun
     .all(|p| zones.iter().any(|z| z.contains(p)))
 }
 
-/// Mean opacity (0.0 to 1.0) of tiles around position
+/// Mean cover (0.0 to 1.0) of tiles around position. Tile cover is its opacity, hiding opacity
+/// bonus and hiding save (see [`oc_mod::nature::Nature::hiding_cover`]), bounded to 1.0.
 fn cover(world: &World, position: WorldVec2) -> f32 {
     let w = &world.w;
     let tile = w.geo_pixels_per_tile() as f32;
@@ -675,7 +676,7 @@ fn cover(world: &World, position: WorldVec2) -> f32 {
         })
         .filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x < w.world_width() as f32 * tile)
         .filter_map(|p| world.tile(WorldTileIndex::from_(p, w)))
-        .map(|t| world.mod_.nature(t.nature).opacity)
+        .map(|t| world.mod_.nature(t.nature).hiding_cover().min(1.0))
         .collect();
 
     if opacities.is_empty() {

@@ -251,6 +251,10 @@ impl Traversability {
 }
 
 impl Nature {
+    pub fn hiding_cover(&self) -> f32 {
+        self.opacity + self.hiding_opacity_bonus + self.hiding_save
+    }
+
     pub fn opacity(&self, w: &WorldConfig, z: f32) -> Opacity {
         // Negative means "in the ground"
         if z < 0.0 {
