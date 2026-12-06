@@ -38,7 +38,10 @@ type MoveIntent = fn(WorldVec2, MovePath) -> Intent;
 impl Processor<'_> {
     /// Decide the individual's intent for this tick. Will be influenced by situation.
     pub fn decide(&self, situation: &Situation) -> Intent {
-        let individual = self.world.individual(self.i);
+        self.decide_for(self.world.individual(self.i), situation)
+    }
+
+    pub fn decide_for(&self, individual: &Individual, situation: &Situation) -> Intent {
         let order = individual.orders.first();
 
         let intent = match individual.can_follow_orders() {

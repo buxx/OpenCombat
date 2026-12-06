@@ -119,7 +119,8 @@ pub enum Update {
     SetStatus(Status),
     SetIntent(Intent),
     Accomplished,
-    MoveStepAccomplished,
+    /// Path step (given point) reached: it is removed from the move intent path
+    MoveStepAccomplished(WorldVec2),
     SetWeapons(Weapons),
     SetSuppress(Suppress),
     SetMagazines(Vec<MagazineIndex>),
@@ -163,7 +164,7 @@ impl Individual {
                     self.orders.remove(0);
                 }
             }
-            Update::MoveStepAccomplished => self.intent.move_step_accomplished(),
+            Update::MoveStepAccomplished(step) => self.intent.move_step_accomplished(*step),
             Update::SetWeapons(weapons) => self.weapons = weapons.clone(),
             Update::SetSuppress(suppress) => self.suppress = *suppress,
             Update::SetMagazines(magazines) => self.magazines = magazines.clone(),

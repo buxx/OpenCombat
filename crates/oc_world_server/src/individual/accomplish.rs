@@ -139,7 +139,7 @@ impl Processor<'_> {
                 };
 
                 if next.almost_equal(individual.position, PATH_STEP_TOLERANCE) {
-                    let update = Update::MoveStepAccomplished;
+                    let update = Update::MoveStepAccomplished(*next);
                     let update = runner::update::Update::UpdateIndividual(self.i, update);
                     updates.get_or_insert(vec![]).push(update);
                 }

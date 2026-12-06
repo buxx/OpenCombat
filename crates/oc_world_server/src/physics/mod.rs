@@ -344,8 +344,11 @@ impl<'x, E: Client> Processor<'x, E> {
                     }
                     //
                 }
-                // No more consequences than no more forces
-                Event::WantStop(_, _) => {}
+                Event::WantStop(id, _) => {
+                    if let ObjectId::Individual(i) = id {
+                        updates.push(crate::runner::update::Update::StepIndividual(i));
+                    }
+                }
             }
         }
 

@@ -72,10 +72,27 @@ impl<'a> Processor<'a> {
 
         let situation = &self.situation(individual);
 
-        if let Some(updates) = self.accomplished(situation) {
-            tracing::trace!(name = "individual-step-accomplished-updates", i=?self.i, updates=?updates);
-            return updates;
-        }
+        // When only a path step is reached, individual continues to the next one in the same step
+        // (instead of waiting next tick): following computations use it with the reached step
+        // removed, as it will be in world once updates applied.
+        let stepped;
+        let individual = match self.accomplished(situation) {
+            Some(accomplished) => {
+                tracing::trace!(name = "individual-step-accomplished-updates", i=?self.i, updates=?accomplished);
+                let [
+                    runner::update::Update::UpdateIndividual(_, Update::MoveStepAccomplished(step)),
+                ] = accomplished.as_slice()
+                else {
+                    return accomplished;
+                };
+                let mut individual = individual.clone();
+                individual.intent.move_step_accomplished(*step);
+                updates.extend(accomplished);
+                stepped = individual;
+                &stepped
+            }
+            None => individual,
+        };
 
         let distribute = self.distribute();
 
@@ -87,8 +104,8 @@ impl<'a> Processor<'a> {
             return updates;
         }
 
-        let intent = self.decide(situation);
-        let behavior = self.act(situation, &intent);
+        let intent = self.decide_for(individual, situation);
+        let behavior = self.act(individual, situation, &intent);
         let (gesture, updates_) = self.gesture(individual, situation, &behavior);
         let forces = self.forces(individual, &behavior, &intent);
         #[cfg(feature = "battle_instrument")]

@@ -115,6 +115,7 @@ test-e2e speed="" jobs="4":
         test-individual-behaviors-move-fast-straight-ahead-obstacle1
         test-individual-behaviors-move-fast-straight-ahead2
         test-individual-behaviors-move-fast-straight-ahead-obstacle2
+        test-individual-behaviors-move-fast-straight-ahead-chicane1
         test-individual-behaviors-stunned
         test-individual-behaviors-throw-grenade
         test-individual-behaviors-throw-grenade-multiple
@@ -267,6 +268,9 @@ test-individual-behaviors-move-fast-straight-ahead2:
 
 test-individual-behaviors-move-fast-straight-ahead-obstacle2:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- individual-behaviors move-fast-straight-ahead-obstacle --test --individual-count 2
+
+test-individual-behaviors-move-fast-straight-ahead-chicane1:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- individual-behaviors move-fast-straight-ahead-chicane --test --individual-count 1
 
 test-individual-behaviors-stunned:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- individual-behaviors stunned --test --individual-count 1

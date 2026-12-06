@@ -13,9 +13,12 @@ use super::{Processor, situation::Situation};
 
 impl Processor<'_> {
     // TODO: Ex. idle -> Behavior::TakingCover when under fire
-    pub fn act(&self, _situation: &Situation, intent: &Intent) -> Behavior {
-        let individual = self.world.individual(self.i);
-
+    pub fn act(
+        &self,
+        individual: &Individual,
+        _situation: &Situation,
+        intent: &Intent,
+    ) -> Behavior {
         let behavior = match intent {
             Intent::Idle(direction) => Behavior::Idle(*direction),
             Intent::MoveTo(_, path) => self.move_behavior(individual, path, "move", Behavior::Walk),

@@ -113,10 +113,10 @@ individual_update_events! {
         SetWeapons(oc_individual::Weapons) => SetWeaponsEvent;
         SetSuppress(oc_root::behavior::Suppress) => SetSuppressEvent;
         SetMagazines(Vec<MagazineIndex>) => SetMagazinesEvent;
+        MoveStepAccomplished(oc_root::geo::WorldVec2) => MoveStepAccomplishedEvent;
     }
     signals {
         Accomplished => AccomplishedEvent;
-        MoveStepAccomplished => MoveStepAccomplishedEvent;
     }
 }
 
@@ -633,7 +633,7 @@ fn on_move_step_accomplished_event(
     let_ok!(mut intent = query.get_mut(*entity), return);
     tracing::trace!(name = "update-individual-move-step-accomplished", i=?accomplished.0);
 
-    intent.0.move_step_accomplished();
+    intent.0.move_step_accomplished(accomplished.1);
 }
 
 fn on_accomplished_event(

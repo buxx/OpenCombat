@@ -72,9 +72,11 @@ impl Intent {
         }
     }
 
-    pub fn move_step_accomplished(&mut self) {
+    /// Remove `step` from path if it is its first point. Applying it twice (individual stepped
+    /// twice from the same state, by its tick and after a physics stop) doesn't remove next step.
+    pub fn move_step_accomplished(&mut self, step: WorldVec2) {
         if let Some(path) = self.path_mut()
-            && !path.is_empty()
+            && path.first() == Some(&step)
         {
             path.remove(0);
         }
@@ -133,18 +135,22 @@ mod tests {
 
     #[test]
     fn move_step_accomplished() {
+        let step = WorldVec2::new(1., 1.);
         let target = WorldVec2::new(2., 2.);
-        let path = MovePath(vec![WorldVec2::new(1., 1.), target]);
+        let path = MovePath(vec![step, target]);
         let mut intent = Intent::MoveTo(target, path);
 
-        intent.move_step_accomplished();
+        intent.move_step_accomplished(step);
         assert_eq!(intent.path().map(|(_, p)| p.0.clone()), Some(vec![target]));
-        intent.move_step_accomplished();
-        intent.move_step_accomplished(); // Empty path: nothing happens
+        // Same step accomplished twice: next step is kept
+        intent.move_step_accomplished(step);
+        assert_eq!(intent.path().map(|(_, p)| p.0.clone()), Some(vec![target]));
+        intent.move_step_accomplished(target);
+        intent.move_step_accomplished(target); // Empty path: nothing happens
         assert_eq!(intent.path().map(|(_, p)| p.0.len()), Some(0));
 
         let mut idle = Intent::Idle(Direction::default());
-        idle.move_step_accomplished();
+        idle.move_step_accomplished(step);
         assert!(idle.path_mut().is_none());
     }
 }

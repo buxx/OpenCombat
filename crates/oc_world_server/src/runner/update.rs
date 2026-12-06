@@ -48,6 +48,8 @@ pub enum Update {
     InsertProjectile(Projectile),
     RemoveProjectile(ProjectileId),
     UpdateIndividual(IndividualIndex, oc_individual::Update),
+    /// Step individual now (out of its tick), like when it is stopped by physics on a path step
+    StepIndividual(IndividualIndex),
     /// Visibilities on opposite individuals and vehicles
     UpdateVisibilities(
         Vec<(IndividualIndex, IndividualIndex, Visibility)>,
@@ -154,6 +156,15 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             #[cfg(feature = "tracker")]
             ctx.tracker.take().push_individual(i, &update);
             state.update_individual(i, update)
+        }
+        Update::StepIndividual(i) => {
+            let updates = {
+                let world = state.world();
+                let indexes = state.indexes();
+                crate::individual::Processor::new(&world, &indexes, i).step()
+            };
+            update_all(ctx, updates);
+            vec![]
         }
         Update::UpdateVisibilities(individuals, vehicles) => {
             state.update_visibilities(individuals, vehicles)

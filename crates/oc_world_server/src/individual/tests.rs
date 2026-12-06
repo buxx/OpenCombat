@@ -983,3 +983,49 @@ fn test_move_fast_order_path_is_straight() {
     };
     assert_eq!(path.0, vec![target]);
 }
+
+#[test]
+fn test_path_step_reached_continues_to_next_step() {
+    // Given: individual on the first step of its path (as stopped there by physics)
+    let w = WorldConfig::new(40, 40).with_geo_pixels_per_tile(5);
+    let step = WorldVec2::new(27.5, 102.5);
+    let next = WorldVec2::new(77.5, 102.5);
+    let target = WorldVec2::new(77.5, 152.5);
+    let position = WorldVec3::new(step.x, step.y, 0.);
+    let mut world = hedge_world(&w, position, vec![Order::MoveFastTo(target)]);
+    let path = oc_individual::behavior::MovePath(vec![step, next, target]);
+    world.individual_mut(IndividualIndex(0)).intent = Intent::MoveFastTo(target, path);
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+
+    // When
+    let updates = processor.step();
+
+    // Then: step is accomplished, and individual already runs to the next step
+    assert!(
+        updates.contains(&Update::UpdateIndividual(
+            IndividualIndex(0),
+            oc_individual::Update::MoveStepAccomplished(step),
+        )),
+        "updates: {updates:?}"
+    );
+    let forces = updates.iter().find_map(|u| match u {
+        Update::UpdateIndividual(_, oc_individual::Update::SetForces(forces)) => Some(forces),
+        _ => None,
+    });
+    let Some([oc_physics::Force::Translation(direction, _)]) = forces.map(|f| f.as_slice()) else {
+        panic!("unexpected forces in {updates:?}");
+    };
+    assert!(
+        direction.x > 0.99 && direction.y.abs() < 0.01,
+        "{direction:?}"
+    );
+    // Intent path is not sent again (client removes the step itself)
+    assert!(
+        !updates.iter().any(|u| matches!(
+            u,
+            Update::UpdateIndividual(_, oc_individual::Update::SetIntent(_))
+        )),
+        "updates: {updates:?}"
+    );
+}

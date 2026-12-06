@@ -39,6 +39,7 @@ enum TestCase {
     MoveStraightAheadObstacle,
     MoveFastStraightAhead,
     MoveFastStraightAheadObstacle,
+    MoveFastStraightAheadChicane,
     Stunned,
     /// Throw grenade on a target in range
     ThrowGrenade,
@@ -92,6 +93,9 @@ const MSA_POS2: [f32; 2] = [210., 150.];
 const MSAO_LEADER_POS: [f32; 2] = [160., 415.];
 const MSAO_POS1: [f32; 2] = [235., 415.];
 const MSAO_POS2: [f32; 2] = [250., 415.];
+
+const MFSAC_LEADER_POS: [f32; 2] = [11., 152.];
+const MFSAC_POS: [f32; 2] = [54., 152.];
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     logging::setup_logging()?;
@@ -158,6 +162,9 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ],
             )]
         }
+        TestCase::MoveFastStraightAheadChicane => {
+            vec![(MFSAC_LEADER_POS, vec![Order::MoveFastTo(MFSAC_POS.into())])]
+        }
     };
 
     let enemies = match args.case {
@@ -195,7 +202,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     TestCase::MoveStraightAhead
                     | TestCase::MoveStraightAheadObstacle
                     | TestCase::MoveFastStraightAhead
-                    | TestCase::MoveFastStraightAheadObstacle => {
+                    | TestCase::MoveFastStraightAheadObstacle
+                    | TestCase::MoveFastStraightAheadChicane => {
                         let tracker = tracker.take();
 
                         for i in 0..count as u64 {
@@ -249,7 +257,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                             TestCase::MoveStraightAhead
                             | TestCase::MoveStraightAheadObstacle
                             | TestCase::MoveFastStraightAhead
-                            | TestCase::MoveFastStraightAheadObstacle => {
+                            | TestCase::MoveFastStraightAheadObstacle
+                            | TestCase::MoveFastStraightAheadChicane => {
                                 app.init_resource::<Tracking>()
                                     .add_observer(on_move_step_accomplished_event)
                                     .add_observer(on_accomplished_event);
@@ -319,6 +328,8 @@ fn end_when_success_or_timeout(
         TestCase::MoveStraightAheadObstacle => Duration::from_secs(50),
         TestCase::MoveFastStraightAhead => Duration::from_secs(30),
         TestCase::MoveFastStraightAheadObstacle => Duration::from_secs(40),
+        // Around 30 meters to run (2.7 m/s): a few seconds of margin only, to detect stops
+        TestCase::MoveFastStraightAheadChicane => Duration::from_secs(16),
     };
     let speed = w.speed();
     // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
@@ -352,10 +363,15 @@ fn end_when_success_or_timeout(
             TestCase::MoveStraightAhead
             | TestCase::MoveStraightAheadObstacle
             | TestCase::MoveFastStraightAhead
-            | TestCase::MoveFastStraightAheadObstacle => {
+            | TestCase::MoveFastStraightAheadObstacle
+            | TestCase::MoveFastStraightAheadChicane => {
                 {
-                    // Leader accomplish its two orders; members' orders are replaced by the
+                    // Leader accomplish its orders; members' orders are replaced by the
                     // leader's current one, so they must accomplish at least one.
+                    let orders = match args.0.case {
+                        TestCase::MoveFastStraightAheadChicane => 1,
+                        _ => 2,
+                    };
                     let accomplished = |i: u64| {
                         tracking
                             .accomplished
@@ -363,7 +379,7 @@ fn end_when_success_or_timeout(
                             .filter(|e| ***e == oc_individual::IndividualIndex(i))
                             .count()
                     };
-                    (accomplished(0) >= 2
+                    (accomplished(0) >= orders
                         && (1..args.0.individual_count as u64).all(|i| accomplished(i) >= 1))
                     .then(Instant::now)
                 }
