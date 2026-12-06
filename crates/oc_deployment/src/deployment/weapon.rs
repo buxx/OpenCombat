@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 pub struct Weapons {
     pub main: Option<String>,
     #[serde(default)]
+    pub anti_tank: Option<String>,
+    #[serde(default)]
     pub grenades: Vec<String>,
 }
 
@@ -11,6 +13,7 @@ impl Weapons {
     pub fn empty() -> Weapons {
         Weapons {
             main: None,
+            anti_tank: None,
             grenades: vec![],
         }
     }

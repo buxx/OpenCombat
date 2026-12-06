@@ -72,4 +72,89 @@
       ),
     ],
   ),
+  // US anti-tank team: bazooka gunner and his assistant, 1944.
+  (
+    label: "Bazooka team",
+    illustration: "UsRifleSquad",
+    individuals: [
+      (
+        count: 1,
+        illustration: "M1Carbine",
+        xp: (150, 30),
+        weapons: (
+          main: Some("M1 Carbine"),
+          anti_tank: Some("M1A1 Bazooka"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 4, name: "M1Carbine15x"), (count: 6, name: "M6A3 rocket")],
+      ),
+      (
+        count: 1,
+        illustration: "M1Garand",
+        xp: (140, 30),
+        weapons: (
+          main: Some("M1 Garand"),
+          grenades: ["Frag grenade", "Smoke grenade"],
+        ),
+        magazines: [(count: 6, name: "Garand8x")],
+      ),
+    ],
+  ),
+  // British PIAT team, Normandy 1944.
+  (
+    label: "PIAT team",
+    illustration: "BrenMark2Squad",
+    individuals: [
+      (
+        count: 1,
+        illustration: "LeeEnfieldNo4",
+        xp: (150, 30),
+        weapons: (
+          main: Some("Lee-Enfield No.4 Mk I"),
+          anti_tank: Some("PIAT"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 3, name: "LeeEnfield10x"), (count: 4, name: "PIAT bomb")],
+      ),
+      (
+        count: 1,
+        illustration: "StenMkII",
+        xp: (140, 30),
+        weapons: (
+          main: Some("Sten Mk II"),
+          grenades: ["Frag grenade", "Smoke grenade"],
+        ),
+        magazines: [(count: 5, name: "Sten32x")],
+      ),
+    ],
+  ),
+  // German tank hunters: Panzerschreck crew and a Panzerfaust carrier, 1944.
+  (
+    label: "Panzerschreck team",
+    illustration: "GermanRifleSquad",
+    individuals: [
+      (
+        count: 1,
+        illustration: "Kar98k",
+        xp: (150, 30),
+        weapons: (
+          main: Some("Karabiner 98k"),
+          anti_tank: Some("Panzerschreck RPzB 54"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 6, name: "Mauser5x"), (count: 5, name: "RPzB Gr. 4322 rocket")],
+      ),
+      (
+        count: 1,
+        illustration: "Kar98k",
+        xp: (140, 30),
+        weapons: (
+          main: Some("Karabiner 98k"),
+          anti_tank: Some("Panzerfaust 60"),
+          grenades: ["Frag grenade", "Smoke grenade"],
+        ),
+        magazines: [(count: 8, name: "Mauser5x"), (count: 2, name: "Panzerfaust 60")],
+      ),
+    ],
+  ),
 ]

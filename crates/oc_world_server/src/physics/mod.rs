@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::runner::update::Update as Update_;
+use crate::runner::update::{ExplosionOrigin, Update as Update__};
 use derive_more::Constructor;
 use oc_geo::{
     Geo, UpdateGeo,
@@ -10,6 +11,7 @@ use oc_geo::{
 use oc_individual::IndividualIndex;
 pub use oc_physics::effect::Effect;
 use oc_physics::{Event, Force, Physic, TickProgress, UpdatePhysic, update::Update};
+use oc_projectile::Projectile;
 use oc_projectile::ProjectileId;
 use oc_root::{Client, WcfgInto, WorldConfig, geo::WorldVec3};
 use oc_utils::collections::WithIds;
@@ -47,17 +49,56 @@ impl<'x, E: Client> Processor<'x, E> {
         self.track_subject_effects(&subject_effects);
 
         let (projectile_upds, projectile_events) = self.step_for(i, |w| w.projectiles().with_ids());
+        let stepped_projectiles: Vec<ProjectileId> =
+            projectile_upds.iter().map(|(id, _)| *id).collect();
         let projectile_effects = self.write(projectile_upds);
 
         self.apply(subject_effects);
         self.apply(projectile_effects);
 
         let mut updates = vec![];
+        updates.extend(self.shells_out_of_range(&stepped_projectiles, &projectile_events));
         updates.extend(self.react(subject_events));
         updates.extend(self.react(projectile_events));
         updates.extend(self.step_vehicles(i));
 
         updates
+    }
+
+    /// Shells among `projectiles` (just stepped) which flew more than their range explode on the
+    /// ground (where they are). Shells which collided during this step are ignored (they explode
+    /// by collision).
+    fn shells_out_of_range(
+        &self,
+        projectiles: &[ProjectileId],
+        events: &[Event<ObjectId>],
+    ) -> Vec<crate::runner::update::Update> {
+        let state = &self.ctx.state;
+        let world = state.world();
+        let collided = |id: &ProjectileId| {
+            events.iter().any(|event| {
+                matches!(event, Event::Collision(ObjectId::Projectile(id_), _, _) if id_ == id)
+            })
+        };
+
+        projectiles
+            .iter()
+            .filter_map(|id| match world.projectile(id) {
+                Some(Projectile::Shell(shell)) if shell.out_of_range(&state.w) && !collided(id) => {
+                    Some((*id, shell))
+                }
+                _ => None,
+            })
+            .flat_map(|(id, shell)| {
+                tracing::debug!(name="physics-shell-out-of-range", projectile=?id, position=?shell.position);
+                let explosion = state._mod().shell(shell.shell).inner().clone().into();
+                let position = oc_root::geo::WorldVec2::from(shell.position);
+                [
+                    Update__::SpawnExplosion(explosion, position, ExplosionOrigin::Shell(shell.shell)),
+                    Update__::RemoveProjectile(id),
+                ]
+            })
+            .collect()
     }
 
     /// Vehicles physics (see [`crate::vehicle::step`]) of the chunk `i`

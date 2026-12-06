@@ -101,4 +101,28 @@
         capacity: 30,
         accept: ["7,7x58"]
     )),
+    // Anti-tank rounds, loaded one by one
+    // Allied
+    Round((
+        name: "M6A3 rocket",
+        capacity: 1,
+        accept: ["60mm rocket"]
+    )),
+    Round((
+        name: "PIAT bomb",
+        capacity: 1,
+        accept: ["83mm PIAT bomb"]
+    )),
+    // Axis
+    Round((
+        name: "RPzB Gr. 4322 rocket",
+        capacity: 1,
+        accept: ["88mm rocket"]
+    )),
+    // Panzerfaust is a disposable launcher: a "round" is a whole new launcher
+    Round((
+        name: "Panzerfaust 60",
+        capacity: 1,
+        accept: ["149mm Panzerfaust warhead"]
+    )),
 ]

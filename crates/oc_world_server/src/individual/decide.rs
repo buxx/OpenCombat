@@ -340,7 +340,7 @@ impl Processor<'_> {
             })
             .filter(|target| {
                 let target = self.world.individual(*target);
-                target.status.is_target() && individual.can_target(target)
+                target.status.is_target() && self.can_target(individual, target)
             })
             .map(|target| {
                 let target_ = self.world.individual(target);
@@ -357,7 +357,7 @@ impl Processor<'_> {
             .iter()
             .filter(|(target, _)| {
                 let target = self.world.individual(*target);
-                target.status.is_target() && individual.can_target(target)
+                target.status.is_target() && self.can_target(individual, target)
             })
             .map(|(target, trace)| {
                 let distance = reference.distance(trace.position.into());

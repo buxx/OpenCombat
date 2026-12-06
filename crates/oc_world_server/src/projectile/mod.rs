@@ -6,6 +6,7 @@ use oc_physics::Force;
 use oc_projectile::{
     Projectile,
     bullet::Bullet,
+    shell::Shell,
     spawn::{SpawnProjectile, SpawnProjectiles},
 };
 use oc_root::WorldConfig;
@@ -34,6 +35,15 @@ impl<'a, 'b> Builder<'a, 'b> {
                 self.spawn.side,
                 forces,
                 self.spawn.shooter,
+                self.w,
+            )),
+            oc_mod::ammunition::Ammunition::Warhead(warhead) => Projectile::Shell(Shell::new(
+                warhead.shell(),
+                from,
+                self.spawn.side,
+                forces,
+                self.spawn.shooter,
+                weapon.range(),
                 self.w,
             )),
         }

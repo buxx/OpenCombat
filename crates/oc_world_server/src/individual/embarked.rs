@@ -564,6 +564,7 @@ impl Processor<'_> {
             vehicle.side,
             forces,
             Some(self.i),
+            None,
             w,
         ));
         tracing::debug!(name="individual-step-embarked-fire", i=?self.i, from=?from, target=?target, shell=?shell);

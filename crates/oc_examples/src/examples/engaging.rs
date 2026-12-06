@@ -26,6 +26,7 @@ use oc_battle_gui::{
         input::projectile::InsertProjectileEvent,
     },
     states::Game,
+    world::World,
 };
 use oc_individual::order::Order;
 #[cfg(feature = "test")]
@@ -39,7 +40,12 @@ use oc_root::{
 use oc_utils::d2::Direction;
 #[cfg(feature = "test")]
 use oc_utils::{let_some, true_};
-use tests::individual::TestIndividual;
+use oc_vehicle::{Vehicle, VehicleIndex};
+use tests::{
+    individual::TestIndividual,
+    squad::TestSquad,
+    weapons::{TestWeapon, TestWeapons},
+};
 
 const SUPPRESS_FIRE_MAGAZINES: usize = 2;
 
@@ -72,6 +78,8 @@ impl Args {
             TestCase::Suppressed | TestCase::SuppressFire => Duration::from_secs(45),
             TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => Duration::from_secs(30),
             TestCase::EngageWhileRunning => Duration::from_secs(45),
+            // Aim (with xp and prone factors), rocket flight
+            TestCase::EngageTankWithAntiTank => Duration::from_secs(30),
         }
     }
 }
@@ -89,7 +97,19 @@ enum TestCase {
     MoveToHidingThenDiscover,
     /// Squad of two soldiers running and firing on an (unarmed) enemy
     EngageWhileRunning,
+    /// Soldier owning a rifle and an anti-tank weapon (bazooka) engages an enemy tank: he must use
+    /// the anti-tank weapon (rifle can't target the tank crew) and destroy the tank
+    EngageTankWithAntiTank,
 }
+
+/// Soldier armed with a rifle and an anti-tank weapon (std1 mod)
+const AT_RIFLE: &str = "M1 Garand";
+const AT_WEAPON: &str = "M1A1 Bazooka";
+const AT_ROUND: &str = "M6A3 rocket";
+const AT_SOLDIER: [f32; 3] = [250., 350., 0.];
+/// Enemy tank (without shells, to not fire back) at 40m (200px) of the soldier
+const AT_TANK_TYPE: &str = "M4 Sherman";
+const AT_TANK: [f32; 2] = [250., 150.];
 
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;
@@ -106,15 +126,19 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::Suppressed
         | TestCase::SuppressFire
         | TestCase::EngageWhileRunning => PathBuf::from("mods/tests1"),
-        TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => PathBuf::from("mods/std1"),
+        TestCase::MoveToHiding
+        | TestCase::MoveToHidingThenDiscover
+        | TestCase::EngageTankWithAntiTank => PathBuf::from("mods/std1"),
     };
     let map = PathBuf::from("maps/meadow1");
+    let loaded = Loaded::new(&mod_, &map)?;
+    let tiles = loaded.tiles(&loaded.w)?;
     let Loaded {
         mod_: mod__,
         map: map_,
         w,
         ..
-    } = Loaded::new(&mod_, &map)?;
+    } = loaded;
     let w = w.with_visibilities_tick(Frequency::new(2.0)); // To ensure one shot and test it
 
     // For som cases, apply perfect accuracy
@@ -131,7 +155,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::EngageOneByOne
         | TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover
-        | TestCase::EngageWhileRunning => w,
+        | TestCase::EngageWhileRunning
+        | TestCase::EngageTankWithAntiTank => w,
         TestCase::FarMachineGun
         | TestCase::Suppressed
         | TestCase::SuppressFire
@@ -151,7 +176,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::Hedge
         | TestCase::SuppressFire
         | TestCase::MoveToHiding
-        | TestCase::MoveToHidingThenDiscover => {}
+        | TestCase::MoveToHidingThenDiscover
+        | TestCase::EngageTankWithAntiTank => {}
         // Immortal to let each soldier fire on the enemy (first hit would kill it)
         TestCase::Suppressed | TestCase::EngageWhileRunning => {
             WorldConfig::set_immortality(true);
@@ -160,7 +186,10 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     let individuals = individuals(&w, &mod__, &args);
     let squads = squads(&individuals, &args);
-    let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
+    let vehicles = vehicles(&w, &mod__, &tiles, &args);
+    let snapshot = SnapshotBuilder::fight(map_, individuals, squads)
+        .with_vehicles(vehicles)
+        .build(w, &mod__)?;
 
     let example = run::Example::builder()
         .world(map)
@@ -239,6 +268,55 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
             armed(Side::A, [100., 265., 0.], "Weapon3"),
             soldier(w, Side::B, [300., 150., 0.]),
         ],
+        TestCase::EngageTankWithAntiTank => {
+            let round = mod_.magazine_from_name(AT_ROUND).unwrap().index();
+            let weapons = TestWeapons::builder()
+                .primary(TestWeapon::filled(mod_, AT_RIFLE).make())
+                .anti_tank(TestWeapon::filled(mod_, AT_WEAPON).make())
+                .build()
+                .make();
+            let soldier_ = TestIndividual::builder()
+                .side(Side::A)
+                .position(WorldVec3::from(AT_SOLDIER))
+                .weapons(weapons)
+                .magazines(vec![round; 2])
+                .build()
+                .make(w);
+            // Full crew of the tank
+            let crew = mod_
+                .vehicle_from_name(AT_TANK_TYPE)
+                .unwrap()
+                .crew
+                .iter()
+                .map(|role| {
+                    soldier(w, Side::B, [AT_TANK[0], AT_TANK[1], 0.])
+                        .with_embarked(Some((VehicleIndex(0), *role)))
+                });
+            std::iter::once(soldier_).chain(crew).collect()
+        }
+    }
+}
+
+fn vehicles(
+    w: &WorldConfig,
+    mod_: &oc_mod::Mod,
+    tiles: &[oc_world::tile::Tile],
+    args: &Args,
+) -> Vec<Vehicle> {
+    match args.case {
+        TestCase::EngageTankWithAntiTank => {
+            let type_ = mod_.vehicle_from_name(AT_TANK_TYPE).unwrap();
+            vec![Vehicle::new(
+                Side::B,
+                type_.index(),
+                oc_mod::illustration::IllustrationIndex(0),
+                utils::on_ground(w, tiles, WorldVec2::from(AT_TANK)),
+                vec![],
+                Direction::SOUTH,
+                Some(Direction::SOUTH),
+            )]
+        }
+        _ => vec![],
     }
 }
 
@@ -295,6 +373,21 @@ fn squads(
             ),
             squad(individuals, &[2], vec![]),
         ],
+        TestCase::EngageTankWithAntiTank => {
+            let crew: Vec<_> = (1..individuals.len() as u64)
+                .map(oc_individual::IndividualIndex)
+                .collect();
+            vec![
+                squad(individuals, &[0], vec![]),
+                TestSquad::builder()
+                    .side(Side::B)
+                    .position(WorldVec2::from(AT_TANK))
+                    .members(crew)
+                    .orders(vec![])
+                    .build()
+                    .make(),
+            ]
+        }
     }
 }
 
@@ -343,7 +436,8 @@ fn install(app: &mut bevy::app::App) {
         | TestCase::MoveToHidingThenDiscover
         | TestCase::SuppressFire
         | TestCase::Hedge
-        | TestCase::EngageWhileRunning => {
+        | TestCase::EngageWhileRunning
+        | TestCase::EngageTankWithAntiTank => {
             #[cfg(feature = "test")]
             app.add_systems(Update, (tracking,))
                 .add_observer(on_spawn_projectile)
@@ -414,6 +508,7 @@ fn tracking(
     mut state: ResMut<State>,
     query: Query<(&IndividualIndex, &Status, &Gesture, &Visibility)>,
     w: Res<Wcfg>,
+    world: Res<World>,
 ) {
     let_some!(w = &w.0, return);
     let speed = w.speed();
@@ -527,6 +622,9 @@ fn tracking(
                 .iter()
                 .any(|(i, _)| *i == oc_individual::IndividualIndex(shooter))
         }),
+        TestCase::EngageTankWithAntiTank => world
+            .vehicle(VehicleIndex(0))
+            .is_some_and(|vehicle| vehicle.destroyed),
     } {
         if state.success.is_none() {
             state.success = Some(Instant::now());

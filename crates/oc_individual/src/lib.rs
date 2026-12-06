@@ -374,10 +374,10 @@ impl Individual {
         }
     }
 
-    /// True if individual owns a weapon able to fire on vehicles
-    // FIXME: no anti-vehicle weapon exists for now
+    /// True if individual owns a weapon able to fire on vehicles (its ammunition and range are
+    /// not considered here, as they require the mod)
     pub fn anti_vehicle(&self) -> bool {
-        false
+        self.weapons.anti_tank.is_some()
     }
 
     /// True if individual can fire on `target`: individuals embarked in a vehicle are protected
@@ -678,13 +678,22 @@ impl Gesture {
 #[derive(Debug, PartialEq, Constructor, Clone, Default)]
 pub struct Weapons {
     pub primary: Option<Weapon>,
+    pub anti_tank: Option<Weapon>,
     pub grenades: Vec<GrenadeIndex>,
 }
 
 impl Weapons {
+    pub fn get(&self, kind: &WeaponKind) -> Option<&Weapon> {
+        match kind {
+            WeaponKind::Primary => self.primary.as_ref(),
+            WeaponKind::AntiTank => self.anti_tank.as_ref(),
+        }
+    }
+
     pub fn get_mut(&mut self, kind: &WeaponKind) -> Option<&mut Weapon> {
         match kind {
             WeaponKind::Primary => self.primary.as_mut(),
+            WeaponKind::AntiTank => self.anti_tank.as_mut(),
         }
     }
 }
@@ -701,6 +710,7 @@ pub struct Weapon {
 #[derive(Debug, PartialEq, Clone)]
 pub enum WeaponKind {
     Primary,
+    AntiTank,
 }
 
 #[oc_derive::archivable]

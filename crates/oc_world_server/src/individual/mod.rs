@@ -216,7 +216,7 @@ impl<'a> Processor<'a> {
             .filter(|&(_i, v)| v.visible)
             .filter(|&(i, _v)| {
                 let target = self.world.individual(IndividualIndex::from(i));
-                target.status.is_target() && individual.can_target(target)
+                target.status.is_target() && self.can_target(individual, target)
             })
             .map(|(i, v)| {
                 let target = IndividualIndex::from(i);

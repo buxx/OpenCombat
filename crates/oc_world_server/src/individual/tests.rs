@@ -361,6 +361,7 @@ fn test_engage_aiming_finished() {
                     filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                     filled_count: 4
                 }),
+                anti_tank: None,
                 grenades: vec![],
             })
         )
@@ -399,6 +400,7 @@ fn test_engage_reload_finished() {
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                         filled_count: 5
                     }),
+                    anti_tank: None,
                     grenades: vec![],
                 })
             ),
@@ -487,6 +489,7 @@ fn test_engage_reload_finished_uses_compatible_magazine_only() {
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                         filled_count: 5
                     }),
+                    anti_tank: None,
                     grenades: vec![],
                 })
             ),
@@ -841,6 +844,7 @@ fn test_grenade_aiming_finished_throws() {
     // The explosion grenade is consumed, not the smoke one
     let weapons = Weapons {
         primary: None,
+        anti_tank: None,
         grenades: vec![SMOKE_GRENADE],
     };
     assert!(updates.contains(&Update::UpdateIndividual(

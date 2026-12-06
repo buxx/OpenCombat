@@ -313,18 +313,46 @@ impl Processor<'_> {
             + opacity_inaccuracy
     }
 
+    /// Weapon adapted to `target`: anti-tank weapon against an individual embarked in a vehicle,
+    /// primary weapon against others.
     pub fn weapon<'w>(
         &self,
         individual: &'w Individual,
-        _target: &'w Individual,
+        target: &'w Individual,
     ) -> Option<(WeaponKind, &'w oc_individual::Weapon)> {
         // TODO: several things can change (knife when contact, secondary weapon when no more bullet on primary, etc)
         // TODO: choose of this weapon must imply it can be reloaded, else, choose another
-        individual
-            .weapons
-            .primary
-            .as_ref()
-            .map(|w| (WeaponKind::Primary, w))
+        match target.embarked {
+            Some(_) => self
+                .anti_tank_weapon(individual, target)
+                .map(|w| (WeaponKind::AntiTank, w)),
+            None => individual
+                .weapons
+                .primary
+                .as_ref()
+                .map(|w| (WeaponKind::Primary, w)),
+        }
+    }
+
+    /// Individual anti-tank weapon, if it can fire (filled or reloadable) on `target` (in its
+    /// range)
+    pub fn anti_tank_weapon<'w>(
+        &self,
+        individual: &'w Individual,
+        target: &Individual,
+    ) -> Option<&'w oc_individual::Weapon> {
+        let weapon = individual.weapons.anti_tank.as_ref()?;
+        let type_ = self.world.mod_.weapon(weapon.i);
+        let distance = individual.position.distance(target.position);
+        let distance = Meters::from_pixels(distance, &self.world.w);
+
+        (type_.in_range(distance) && self.can_reload(individual, weapon)).then_some(weapon)
+    }
+
+    /// True if `individual` can fire on `target`: individuals embarked in a vehicle are protected
+    /// by it, they can only be targeted with an anti-tank weapon able to fire on it.
+    pub fn can_target(&self, individual: &Individual, target: &Individual) -> bool {
+        target.embarked.is_none() || self.anti_tank_weapon(individual, target).is_some()
     }
 
     pub fn primary_weapon<'w>(

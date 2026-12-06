@@ -84,6 +84,22 @@ impl Intent {
 }
 
 impl Behavior {
+    /// Individual fired on by this behavior (if any)
+    pub fn target(&self) -> Option<IndividualIndex> {
+        match self {
+            Behavior::Walk(_, target) | Behavior::Run(_, target) | Behavior::Crawl(_, target) => {
+                *target
+            }
+            Behavior::Engage(target) => Some(*target),
+            Behavior::Idle(_)
+            | Behavior::Defend(_)
+            | Behavior::Hide(_)
+            | Behavior::Suppress(_)
+            | Behavior::Grenade(_)
+            | Behavior::Smoke(_) => None,
+        }
+    }
+
     pub fn nominal_speed(&self, w: &WorldConfig) -> MetersSeconds {
         match self {
             Behavior::Idle(_)

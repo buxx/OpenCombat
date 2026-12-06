@@ -123,6 +123,7 @@ fn individual(
         .with_gesture(Gesture::body(BodyGesture::StandUp(DIRECTION)))
         .with_weapons(Weapons {
             primary: None,
+            anti_tank: None,
             grenades: grenades.to_vec(),
         })
 }

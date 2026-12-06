@@ -45,4 +45,27 @@
         name: "65x52Carcano",
         model: "6,5x52",
     )),
+    // Anti-tank warheads (explosion properties in shells.ron)
+    // Allied
+    Warhead((
+        name: "M6A3",
+        model: "60mm rocket",
+        shell: "HEAT 60mm M6A3 rocket",
+    )),
+    Warhead((
+        name: "PIAT bomb HE/AT",
+        model: "83mm PIAT bomb",
+        shell: "HEAT 83mm PIAT bomb",
+    )),
+    // Axis
+    Warhead((
+        name: "RPzB Gr. 4322",
+        model: "88mm rocket",
+        shell: "HEAT 88mm RPzB Gr. 4322 rocket",
+    )),
+    Warhead((
+        name: "Panzerfaust 60 warhead",
+        model: "149mm Panzerfaust warhead",
+        shell: "HEAT 149mm Panzerfaust 60 warhead",
+    )),
 ]

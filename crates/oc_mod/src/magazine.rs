@@ -16,30 +16,33 @@ pub type IndexedMagazine = Indexed<MagazineIndex, Magazine>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Magazine {
     Cartridge(Cartridge),
+    /// Single round loaded one by one in the weapon (anti-tank rocket, bomb, etc.)
+    Round(Cartridge),
 }
 
 impl Magazine {
     pub fn name(&self) -> &str {
         match self {
-            Magazine::Cartridge(cartridge) => &cartridge.name,
+            Magazine::Cartridge(cartridge) | Magazine::Round(cartridge) => &cartridge.name,
         }
     }
 
     pub fn is_type(&self, type_: MagazineType) -> bool {
         match self {
             Magazine::Cartridge(_) => matches!(type_, MagazineType::Cartridge),
+            Magazine::Round(_) => matches!(type_, MagazineType::Round),
         }
     }
 
     pub fn capacity(&self) -> u16 {
         match self {
-            Magazine::Cartridge(cartridge) => cartridge.capacity,
+            Magazine::Cartridge(cartridge) | Magazine::Round(cartridge) => cartridge.capacity,
         }
     }
 
     pub fn accept(&self) -> &Vec<String> {
         match self {
-            Magazine::Cartridge(cartridge) => &cartridge.accept,
+            Magazine::Cartridge(cartridge) | Magazine::Round(cartridge) => &cartridge.accept,
         }
     }
 }
@@ -48,12 +51,14 @@ impl Magazine {
 pub enum MagazineType {
     #[default]
     Cartridge,
+    Round,
 }
 
 impl MagazineType {
     pub fn name(&self) -> &str {
         match self {
             MagazineType::Cartridge => "Cartridge",
+            MagazineType::Round => "Round",
         }
     }
 }

@@ -101,11 +101,12 @@ impl Mod {
         mod_.alter_natures = nature::alter_natures(&mod_.natures)?;
         mod_.sounds = sound::load(path)?;
         mod_.sound_groups = mod_.resolve_sound_groups()?;
-        mod_.ammunitions = ammunition::load(path)?;
+        // Shells before ammunitions: warheads reference them
+        mod_.shells = shell::load(path, &mod_)?;
+        mod_.ammunitions = ammunition::load(path, &mod_)?;
         mod_.magazines = magazine::load(path)?;
         mod_.weapons = weapons::load(path, &mod_)?;
         mod_.illustrations = illustration::load(path)?;
-        mod_.shells = shell::load(path, &mod_)?;
         mod_.grenades = grenade::load(path, &mod_)?;
         mod_.supports = support::load(path)?
             .into_iter()
@@ -596,5 +597,62 @@ mod tests {
         .collect();
         assert_eq!(tank.compatible_shell, shells);
         assert!(mod_.vehicle_from_name("Unknown").is_err());
+    }
+
+    #[test]
+    fn std1_anti_tank_weapons() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/std1");
+        let mod_ = Mod::load(&path, None).unwrap();
+
+        for (name, type_, range, shell) in [
+            (
+                "M1A1 Bazooka",
+                weapons::WeaponType::RocketLauncher,
+                370.,
+                "HEAT 60mm M6A3 rocket",
+            ),
+            (
+                "PIAT",
+                weapons::WeaponType::SpigotMortar,
+                320.,
+                "HEAT 83mm PIAT bomb",
+            ),
+            (
+                "Panzerschreck RPzB 54",
+                weapons::WeaponType::RocketLauncher,
+                180.,
+                "HEAT 88mm RPzB Gr. 4322 rocket",
+            ),
+            (
+                "Panzerfaust 60",
+                weapons::WeaponType::RecoillessLauncher,
+                60.,
+                "HEAT 149mm Panzerfaust 60 warhead",
+            ),
+        ] {
+            let weapon = mod_.weapon_from_name(name).unwrap();
+            assert!(weapon.is_type(type_), "{name}");
+            assert!(weapon.is_anti_tank(), "{name}");
+            assert_eq!(weapon.range(), Some(Meters(range)), "{name}");
+            assert!(weapon.in_range(Meters(range)), "{name}");
+            assert!(!weapon.in_range(Meters(range + 1.)), "{name}");
+
+            let shell = mod_.shell_from_name(shell).unwrap();
+            let ammunition = weapon.ammunitions().first().unwrap();
+            assert_eq!(ammunition.shell(), Some(shell.index()), "{name}");
+            // Penetrates at least medium tanks (heavy tanks resist to ~100mm penetration)
+            let sherman = mod_.vehicle_from_name("M4 Sherman").unwrap();
+            assert!(
+                shell.penetration_force >= sherman.penetration_resistance,
+                "{name}"
+            );
+            assert_eq!(weapon.magazines().len(), 1, "{name}");
+            assert_eq!(weapon.magazines()[0].capacity(), 1, "{name}");
+        }
+
+        // Rifles are not anti-tank and have no range limit
+        let rifle = mod_.weapon_from_name("M1 Garand").unwrap();
+        assert!(!rifle.is_anti_tank());
+        assert!(rifle.in_range(Meters(10_000.)));
     }
 }

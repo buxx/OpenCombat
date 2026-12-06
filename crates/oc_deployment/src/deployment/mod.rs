@@ -356,22 +356,28 @@ impl Deployments {
             )
             .with_xp(Xp(individual_.xp));
 
-        // Magazine inserted in the weapon is no longer carried
-        let mut inserted = None;
-        if let Some(weapon) = &individual_.weapons.main {
-            let weapon = mod_.weapon_from_name(weapon)?;
+        // Magazines inserted in the weapons are no longer carried
+        let mut inserted = vec![];
+        let mut fill = |name: &String| -> Result<Weapon, anyhow::Error> {
+            let weapon = mod_.weapon_from_name(name)?;
             let (filled, filled_count) =
                 self.fill_weapon(mod_, individual_, weapon)
                     .context(format!(
-                        "Fill weapon for individual {individual_index} and mod {}",
+                        "Fill weapon {name} for individual {individual_index} and mod {}",
                         mod_.name()
                     ))?;
-            inserted = filled.map(|(magazine, _)| magazine);
-            individual.weapons.primary = Some(Weapon {
+            inserted.extend(filled.map(|(magazine, _)| magazine));
+            Ok(Weapon {
                 i: weapon.index(),
                 filled,
                 filled_count,
-            });
+            })
+        };
+        if let Some(weapon) = &individual_.weapons.main {
+            individual.weapons.primary = Some(fill(weapon)?);
+        }
+        if let Some(weapon) = &individual_.weapons.anti_tank {
+            individual.weapons.anti_tank = Some(fill(weapon)?);
         }
 
         for grenade in &individual_.weapons.grenades {
@@ -395,8 +401,8 @@ impl Deployments {
                 .with_context(context)?;
             magazine_.ammunition(mod_, magazine).with_context(context)?;
 
-            if inserted == Some(magazine.index()) {
-                inserted = None;
+            if let Some(position) = inserted.iter().position(|m| *m == magazine.index()) {
+                inserted.remove(position);
                 continue;
             }
 

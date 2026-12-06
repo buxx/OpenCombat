@@ -4,10 +4,12 @@ use oc_individual::IndividualIndex;
 use oc_mod::shell::ShellIndex;
 use oc_physics::Force;
 use oc_root::geo::WorldVec3;
+use oc_root::physics::Meters;
 use oc_root::side::Side;
 use oc_root::{WcfgInto, WorldConfig};
 
-/// Shell fired by a gun (vehicle main weapon). Explodes where it collides.
+/// Shell fired by a gun (vehicle main weapon) or by an anti-tank weapon (warhead). Explodes where
+/// it collides, or on the ground when it flew its `range`.
 #[oc_derive::archivable]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shell {
@@ -19,15 +21,24 @@ pub struct Shell {
     pub region: WorldRegionIndex,
     pub forces: Vec<Force>,
     pub shooter: Option<IndividualIndex>,
+    /// Maximum flight distance
+    pub range: Option<Meters>,
 }
 
 impl Shell {
+    /// True when the shell flew more than its range
+    pub fn out_of_range(&self, w: &WorldConfig) -> bool {
+        self.range
+            .is_some_and(|range| self.origin.distance(self.position) > range.pixels(w))
+    }
+
     pub fn new(
         shell: ShellIndex,
         position: WorldVec3,
         side: Side,
         forces: Vec<Force>,
         shooter: Option<IndividualIndex>,
+        range: Option<Meters>,
         w: &WorldConfig,
     ) -> Self {
         let tile: TileXy = position.into_(w);
@@ -43,6 +54,7 @@ impl Shell {
             region,
             forces,
             shooter,
+            range,
         }
     }
 }

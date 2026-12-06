@@ -42,6 +42,8 @@ pub struct Individual {
 pub struct Weapons {
     pub main: Option<String>,
     #[serde(default)]
+    pub anti_tank: Option<String>,
+    #[serde(default)]
     pub grenades: Vec<String>,
 }
 

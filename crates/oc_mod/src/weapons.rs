@@ -3,7 +3,7 @@ use std::path::Path;
 
 use oc_root::{
     WorldConfig,
-    physics::{MetersSeconds, Seconds},
+    physics::{Meters, MetersSeconds, Seconds},
 };
 
 use strum_macros::EnumIter;
@@ -31,8 +31,16 @@ pub type IndexedWeapon = Indexed<WeaponIndex, Weapon>;
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum WeaponKind<G: ArchivedDebug> {
+    /// Riffle like M1 Garand
     Rifle(G),
+    /// Heavy like mg34
     MachineGun(G),
+    /// Anti-tank rocket launcher (ex: M1A1 Bazooka, Panzerschreck)
+    RocketLauncher(G),
+    /// Anti-tank spigot mortar, launching a bomb (ex: PIAT)
+    SpigotMortar(G),
+    /// Anti-tank (single-shot) recoilless launcher, launching a warhead (ex: Panzerfaust)
+    RecoillessLauncher(G),
 }
 
 pub type Weapon = WeaponKind<Gun>;
@@ -43,7 +51,11 @@ pub type WeaponRaw = WeaponKind<GunRaw>;
 impl<G: ArchivedDebug> WeaponKind<G> {
     pub fn gun(&self) -> &G {
         match self {
-            Self::Rifle(gun) | Self::MachineGun(gun) => gun,
+            Self::Rifle(gun)
+            | Self::MachineGun(gun)
+            | Self::RocketLauncher(gun)
+            | Self::SpigotMortar(gun)
+            | Self::RecoillessLauncher(gun) => gun,
         }
     }
 
@@ -54,7 +66,18 @@ impl<G: ArchivedDebug> WeaponKind<G> {
         Ok(match self {
             Self::Rifle(gun) => WeaponKind::Rifle(f(gun)?),
             Self::MachineGun(gun) => WeaponKind::MachineGun(f(gun)?),
+            Self::RocketLauncher(gun) => WeaponKind::RocketLauncher(f(gun)?),
+            Self::SpigotMortar(gun) => WeaponKind::SpigotMortar(f(gun)?),
+            Self::RecoillessLauncher(gun) => WeaponKind::RecoillessLauncher(f(gun)?),
         })
+    }
+
+    /// True for weapons made to fire on vehicles
+    pub fn is_anti_tank(&self) -> bool {
+        match self {
+            Self::Rifle(_) | Self::MachineGun(_) => false,
+            Self::RocketLauncher(_) | Self::SpigotMortar(_) | Self::RecoillessLauncher(_) => true,
+        }
     }
 }
 
@@ -68,7 +91,31 @@ impl Weapon {
         match self {
             Weapon::Rifle(_) => matches!(type_, WeaponType::Rifle),
             Weapon::MachineGun(_) => matches!(type_, WeaponType::MachineGun),
+            Weapon::RocketLauncher(_) => matches!(type_, WeaponType::RocketLauncher),
+            Weapon::SpigotMortar(_) => matches!(type_, WeaponType::SpigotMortar),
+            Weapon::RecoillessLauncher(_) => matches!(type_, WeaponType::RecoillessLauncher),
         }
+    }
+
+    pub fn type_(&self) -> WeaponType {
+        match self {
+            Weapon::Rifle(_) => WeaponType::Rifle,
+            Weapon::MachineGun(_) => WeaponType::MachineGun,
+            Weapon::RocketLauncher(_) => WeaponType::RocketLauncher,
+            Weapon::SpigotMortar(_) => WeaponType::SpigotMortar,
+            Weapon::RecoillessLauncher(_) => WeaponType::RecoillessLauncher,
+        }
+    }
+
+    /// Maximum distance the projectile flies: after it, it falls (and a warhead explodes on the
+    /// ground). None when not limited (bullets).
+    pub fn range(&self) -> Option<Meters> {
+        self.gun().range
+    }
+
+    /// True if `distance` is in the weapon range
+    pub fn in_range(&self, distance: Meters) -> bool {
+        self.range().is_none_or(|range| distance.0 <= range.0)
     }
 
     pub fn ammunitions(&self) -> &Vec<IndexedAmmunition> {
@@ -118,6 +165,9 @@ pub enum WeaponType {
     #[default]
     Rifle,
     MachineGun,
+    RocketLauncher,
+    SpigotMortar,
+    RecoillessLauncher,
 }
 
 impl WeaponType {
@@ -125,6 +175,9 @@ impl WeaponType {
         match self {
             WeaponType::Rifle => "Rifle",
             WeaponType::MachineGun => "Machine gun",
+            WeaponType::RocketLauncher => "Rocket launcher",
+            WeaponType::SpigotMortar => "Spigot mortar",
+            WeaponType::RecoillessLauncher => "Recoilless launcher",
         }
     }
 }
@@ -150,6 +203,9 @@ pub struct Gun<
     reload_sound: R,
     aim: Seconds,
     inaccuracy: f32,
+    /// Maximum distance the projectile flies (see [`WeaponKind::range`])
+    #[serde(default)]
+    range: Option<Meters>,
 }
 
 pub type GunRaw = Gun<Vec<String>, Vec<String>, Vec<ShotModeRaw>, Option<String>>;
@@ -174,6 +230,7 @@ impl<A: ArchivedDebug, M: ArchivedDebug, S: ArchivedDebug, R: ArchivedDebug> Gun
             reload_sound: r,
             aim: self.aim,
             inaccuracy: self.inaccuracy,
+            range: self.range,
         }
     }
 }

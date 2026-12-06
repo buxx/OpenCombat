@@ -53,6 +53,10 @@ Vehicle gun shot sounds (freesound.org, split into single shots, pitch variation
 - CannonCFire1-3 (T-34-85, Panzer IV) : "Cannon explosion sound 4" by SamsterBirdies, CC0 -- https://freesound.org/s/621003/
 - CannonDFire1-3 (Panther) : "Tank Explosion" by unfa, CC0 -- https://freesound.org/s/231765/
 
+Anti-tank weapon shot sounds (freesound.org, mono, pitch variations, loudness normalized):
+
+- AntiTankFire1-3 (M1A1 Bazooka, PIAT, Panzerschreck, Panzerfaust) : "Tire Bead Seater Air Blast" by j_soundeffects, CC BY 4.0 -- https://freesound.org/s/863981/
+
 Illustrations (Wikimedia Commons, cropped and resized):
 
 - Individuals:

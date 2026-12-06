@@ -1,11 +1,12 @@
 use bevy::prelude::*;
-use oc_mod::weapons::{Weapon, WeaponType};
+use oc_mod::weapons::WeaponType;
 use oc_projectile::Projectile;
 use oc_root::files::AssetDir;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::{let_ok, let_some, true_};
 
 use crate::{
+    entity::individual::IndividualIndex,
     ingame::{individual::Weapons, input::projectile::InsertProjectileEvent},
     states::GameConfig,
     world::World,
@@ -22,6 +23,9 @@ pub const FLASH_Y: f32 = 16.;
 pub struct WeaponAnimations {
     rifle: Sprite,
     machine_gun: Sprite,
+    rocket_launcher: Sprite,
+    spigot_mortar: Sprite,
+    recoilless_launcher: Sprite,
     flash: Sprite,
 }
 
@@ -36,6 +40,9 @@ impl WeaponAnimations {
         Self {
             rifle: load("weapon_rifle.png"),
             machine_gun: load("weapon_machinegun.png"),
+            rocket_launcher: load("weapon_rocket_launcher.png"),
+            spigot_mortar: load("weapon_spigot_mortar.png"),
+            recoilless_launcher: load("weapon_recoilless_launcher.png"),
             flash: Sprite::from_image(assets.load(sprites.join("muzzle_flash.png"))),
         }
     }
@@ -44,6 +51,9 @@ impl WeaponAnimations {
         match type_ {
             WeaponType::Rifle => self.rifle.clone(),
             WeaponType::MachineGun => self.machine_gun.clone(),
+            WeaponType::RocketLauncher => self.rocket_launcher.clone(),
+            WeaponType::SpigotMortar => self.spigot_mortar.clone(),
+            WeaponType::RecoillessLauncher => self.recoilless_launcher.clone(),
         }
     }
 
@@ -87,8 +97,9 @@ impl Default for MuzzleFlash {
 
 pub fn sync_individual_weapons(
     g: Res<GameConfig>,
+    world: Res<World>,
     animations: Option<Res<WeaponAnimations>>,
-    individuals: Query<(&Sprite, &Weapons), Without<IndividualWeapon>>,
+    individuals: Query<(&Sprite, &Weapons, &IndividualIndex), Without<IndividualWeapon>>,
     mut overlays: Query<(&ChildOf, &mut Sprite, &mut Visibility), With<IndividualWeapon>>,
 ) {
     let_some!(g = &g.0, return);
@@ -97,16 +108,10 @@ pub fn sync_individual_weapons(
     for (parent, mut overlay, mut visibility) in &mut overlays {
         let weapons = individuals.get(parent.parent());
         let_ok!(weapons = weapons, continue);
-        let (sprite, weapons) = weapons;
+        let (sprite, weapons, i) = weapons;
 
-        // FIXME: in future, will depend about which weapon is curently used
-        let type_ = weapons
-            .primary
-            .as_ref()
-            .map(|weapon| match &g.mod_.weapon(weapon.i).1 {
-                Weapon::Rifle(_) => WeaponType::Rifle,
-                Weapon::MachineGun(_) => WeaponType::MachineGun,
-            });
+        let type_ =
+            displayed_weapon(&world, i.0, weapons).map(|weapon| g.mod_.weapon(weapon.i).type_());
 
         let visibility_ = match type_ {
             Some(_) => Visibility::Inherited,
@@ -129,6 +134,25 @@ pub fn sync_individual_weapons(
         {
             atlas.index = index;
         }
+    }
+}
+
+/// Weapon in the individual hands: the anti-tank one when firing on an individual embarked in a
+/// vehicle (as the server does, see `oc_world_server` individual `weapon`), else the primary one.
+fn displayed_weapon<'a>(
+    world: &World,
+    i: oc_individual::IndividualIndex,
+    weapons: &'a oc_individual::Weapons,
+) -> Option<&'a oc_individual::Weapon> {
+    let on_vehicle = world
+        .individual(i)
+        .and_then(|individual| individual.behavior.target())
+        .and_then(|target| world.individual(target))
+        .is_some_and(|target| target.embarked.is_some());
+
+    match (on_vehicle, &weapons.anti_tank) {
+        (true, Some(anti_tank)) => Some(anti_tank),
+        _ => weapons.primary.as_ref().or(weapons.anti_tank.as_ref()),
     }
 }
 

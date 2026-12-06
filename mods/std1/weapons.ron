@@ -309,4 +309,61 @@
         aim: Seconds(3.5),
         inaccuracy: 0.25,
     )),
+    RocketLauncher((
+        name: "M1A1 Bazooka",
+        amunitions: ["60mm rocket"],
+        magazines: ["M6A3 rocket"],
+        shots: [
+            Single(sounds: ["AntiTankFire1.ogg", "AntiTankFire2.ogg", "AntiTankFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(81.0),
+        reload: Seconds(15.0),
+        aim: Seconds(5.0),
+        inaccuracy: 0.25,
+        range: Some(Meters(140.0)),
+    )),
+    SpigotMortar((
+        name: "PIAT",
+        amunitions: ["83mm PIAT bomb"],
+        magazines: ["PIAT bomb"],
+        shots: [
+            Single(sounds: ["AntiTankFire1.ogg", "AntiTankFire2.ogg", "AntiTankFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(76.0),
+        reload: Seconds(17.0),
+        aim: Seconds(4.0),
+        inaccuracy: 0.32,
+        range: Some(Meters(100.0)),
+    )),
+    // Axis
+    RocketLauncher((
+        name: "Panzerschreck RPzB 54",
+        amunitions: ["88mm rocket"],
+        magazines: ["RPzB Gr. 4322 rocket"],
+        shots: [
+            Single(sounds: ["AntiTankFire1.ogg", "AntiTankFire2.ogg", "AntiTankFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(110.0),
+        reload: Seconds(12.0),
+        aim: Seconds(4.0),
+        inaccuracy: 0.22,
+        range: Some(Meters(120.0)),
+    )),
+    RecoillessLauncher((
+        name: "Panzerfaust 60",
+        amunitions: ["149mm Panzerfaust warhead"],
+        magazines: ["Panzerfaust 60"],
+        shots: [
+            Single(sounds: ["AntiTankFire1.ogg", "AntiTankFire2.ogg", "AntiTankFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(45.0),
+        reload: Seconds(12.0),
+        aim: Seconds(4),
+        inaccuracy: 0.3,
+        range: Some(Meters(60.0)),
+    )),
 ]
