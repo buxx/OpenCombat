@@ -60,6 +60,7 @@ pub mod navmesh;
 pub mod place;
 pub mod reader;
 pub mod resume;
+pub mod route;
 pub mod smoke;
 pub mod snapshot;
 pub mod spawn;

@@ -907,3 +907,79 @@ fn test_grenade_order_kept_with_matching_grenade() {
         );
     }
 }
+
+/// World with one individual (with given orders) and a hedge line parallel to its move, 3 tiles
+/// aside.
+fn hedge_world(w: &WorldConfig, position: WorldVec3, orders: Vec<Order>) -> World {
+    let mod_ = Mod::load(&workspace_root().join(MOD), None).unwrap();
+    let grass = mod_.nature_index("ShortGrass").unwrap();
+    let hedge = mod_.nature_index("Hedge").unwrap();
+    let tiles = (0..w.tiles_count())
+        .map(|i| {
+            let i = oc_geo::tile::WorldTileIndex(i);
+            let (x, y) = (i.0 % w.world_width(), i.0 / w.world_width());
+            let nature = match y == 23 && (5..36).contains(&x) {
+                true => hedge,
+                false => grass,
+            };
+            let allow = mod_.nature(nature).traversability.clone();
+            oc_world::tile::Tile::new(i, nature, 0, allow)
+        })
+        .collect();
+
+    let mut individual = TestIndividual::builder().position(position).build().make(w);
+    individual.orders = orders;
+
+    TestWorld::builder()
+        .mod_(mod_)
+        .tiles(tiles)
+        .individuals(vec![individual])
+        .build()
+        .make(w)
+}
+
+#[test]
+fn test_sneak_order_path_follows_hedge() {
+    // Given
+    let w = WorldConfig::new(40, 40).with_geo_pixels_per_tile(5);
+    let position = WorldVec3::new(27.5, 102.5, 0.);
+    let target = WorldVec2::new(177.5, 102.5);
+    let world = hedge_world(&w, position, vec![Order::SneakTo(target)]);
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+
+    // When
+    let intent = processor.decide(&Situation { visibles: vec![] });
+
+    // Then
+    let Intent::SneakTo(target_, path) = intent else {
+        panic!("unexpected intent {intent:?}");
+    };
+    assert_eq!(target_, target);
+    assert!(path.0.len() > 1, "path: {path:?}");
+    // Some waypoints are on the hedge line (y tile 23)
+    assert!(
+        path.0.iter().any(|p| (p.y / 5.) as u64 == 23),
+        "path: {path:?}"
+    );
+}
+
+#[test]
+fn test_move_fast_order_path_is_straight() {
+    // Given
+    let w = WorldConfig::new(40, 40).with_geo_pixels_per_tile(5);
+    let position = WorldVec3::new(27.5, 102.5, 0.);
+    let target = WorldVec2::new(177.5, 102.5);
+    let world = hedge_world(&w, position, vec![Order::MoveFastTo(target)]);
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+
+    // When
+    let intent = processor.decide(&Situation { visibles: vec![] });
+
+    // Then
+    let Intent::MoveFastTo(_, path) = intent else {
+        panic!("unexpected intent {intent:?}");
+    };
+    assert_eq!(path.0, vec![target]);
+}

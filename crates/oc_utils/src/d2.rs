@@ -394,6 +394,40 @@ pub fn shape_cover_tiles(
     result
 }
 
+/// Min and max coordinates of points (`(MAX, MIN)` if no points)
+pub fn bounding_box(points: &[Vec2]) -> (Vec2, Vec2) {
+    points.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(min, max), p| (min.min(*p), max.max(*p)),
+    )
+}
+
+/// Distance between point `p` and segment `[a, b]`
+pub fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let ab = b - a;
+    let length = ab.length_squared();
+    if length == 0.0 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / length).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+/// Split segment `[from, to]` in equal parts not longer than `max_step`, and give the center of
+/// each part with the parts length.
+pub fn segment_parts(from: Vec2, to: Vec2, max_step: f32) -> (impl Iterator<Item = Vec2>, f32) {
+    let length = from.distance(to);
+    let count = (length / max_step).ceil().max(1.0);
+    let centers = (0..count as usize).map(move |k| from.lerp(to, (k as f32 + 0.5) / count));
+    (centers, length / count)
+}
+
+/// Points of segment `[from, to]` (both included) spaced by `max_step` at most
+pub fn segment_points(from: Vec2, to: Vec2, max_step: f32) -> impl Iterator<Item = Vec2> {
+    let count = (from.distance(to) / max_step).ceil().max(1.0) as usize;
+    (0..=count).map(move |k| from.lerp(to, k as f32 / count as f32))
+}
+
 pub trait AlmostEqual: Sized {
     fn almost_equal(&self, other: impl Into<Self>, tolerance: f32) -> bool;
 }
@@ -555,5 +589,48 @@ mod tests {
     ) {
         let result = shape_cover_tiles(point, width, height, 5., 5.);
         assert_eq!(result, expected);
+    }
+}
+
+#[cfg(test)]
+mod segment_tests {
+    use super::*;
+
+    #[test]
+    fn test_bounding_box() {
+        let points = [Vec2::new(1., 5.), Vec2::new(-2., 3.), Vec2::new(4., 4.)];
+        assert_eq!(
+            bounding_box(&points),
+            (Vec2::new(-2., 3.), Vec2::new(4., 5.))
+        );
+    }
+
+    #[test]
+    fn test_segment_distance() {
+        let (a, b) = (Vec2::new(0., 0.), Vec2::new(10., 0.));
+        assert_eq!(segment_distance(Vec2::new(5., 3.), a, b), 3.);
+        assert_eq!(segment_distance(Vec2::new(-4., 3.), a, b), 5.);
+        assert_eq!(segment_distance(Vec2::new(1., 1.), a, a), 2f32.sqrt());
+    }
+
+    #[test]
+    fn test_segment_parts() {
+        let (centers, step) = segment_parts(Vec2::ZERO, Vec2::new(3., 0.), 1.4);
+        let centers: Vec<Vec2> = centers.collect();
+        assert_eq!(step, 1.0);
+        assert_eq!(
+            centers,
+            vec![Vec2::new(0.5, 0.), Vec2::new(1.5, 0.), Vec2::new(2.5, 0.)]
+        );
+    }
+
+    #[test]
+    fn test_segment_points() {
+        let points: Vec<Vec2> = segment_points(Vec2::ZERO, Vec2::new(2., 0.), 1.0).collect();
+        assert_eq!(
+            points,
+            vec![Vec2::new(0., 0.), Vec2::new(1., 0.), Vec2::new(2., 0.)]
+        );
+        assert_eq!(segment_points(Vec2::ONE, Vec2::ONE, 1.0).count(), 2);
     }
 }

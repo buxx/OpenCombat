@@ -7,7 +7,7 @@ use oc_individual::{
 use oc_mod::grenade::GrenadeNature;
 use oc_root::geo::WorldVec2;
 use oc_utils::d2::Direction;
-use oc_world::trace::TargetIndividual;
+use oc_world::{route::RouteProfile, trace::TargetIndividual};
 
 use super::{Processor, situation::Situation};
 
@@ -28,6 +28,10 @@ const PATH_UNSTUCK_DIRECTIONS: [(f32, f32); 8] = [
 
 /// Factor to move to position hwere can thro grenade (to ensure near enough)
 const THROW_REACH_FACTOR: f32 = 0.95;
+/// Route cover weight factor when individual is suppressed
+const ROUTE_SUPPRESSED_COVER_FACTOR: f32 = 2.0;
+/// Route cover weight factor when individual sees enemies
+const ROUTE_ENEMIES_COVER_FACTOR: f32 = 1.5;
 
 type MoveIntent = fn(WorldVec2, MovePath) -> Intent;
 
@@ -50,27 +54,30 @@ impl Processor<'_> {
                 Some(Order::MoveTo(position)) => {
                     // Move fast as enemy can fire on them
                     // FIXME BS NOW: must move fast only if direction do not is direction of enemy !
-                    let make = match situation.visibles.is_empty() {
-                        true => Intent::MoveTo as MoveIntent,
-                        false => Intent::MoveFastTo as MoveIntent,
+                    let (make, profile) = match situation.visibles.is_empty() {
+                        true => (Intent::MoveTo as MoveIntent, RouteProfile::WALK),
+                        false => (Intent::MoveFastTo as MoveIntent, RouteProfile::RUN),
                     };
-                    self.resolve_move_order(individual, *position, make)
+                    let profile = self.route_profile(individual, situation, profile);
+                    self.resolve_move_order(individual, *position, make, &profile)
                 }
                 Some(Order::MoveFastTo(position)) => {
-                    self.resolve_move_order(individual, *position, Intent::MoveFastTo)
+                    let profile = self.route_profile(individual, situation, RouteProfile::RUN);
+                    self.resolve_move_order(individual, *position, Intent::MoveFastTo, &profile)
                 }
                 Some(Order::SneakTo(position)) => {
-                    self.resolve_move_order(individual, *position, Intent::SneakTo)
+                    let profile = self.route_profile(individual, situation, RouteProfile::CRAWL);
+                    self.resolve_move_order(individual, *position, Intent::SneakTo, &profile)
                 }
                 Some(Order::Engage(target)) => {
                     self.resolve_engage_order(individual, situation, *target)
                 }
                 Some(Order::Suppress(target)) => self.resolve_suppress_order(individual, *target),
                 Some(Order::Grenade(target)) => {
-                    self.resolve_throw_order(individual, *target, Intent::Grenade)
+                    self.resolve_throw_order(individual, situation, *target, Intent::Grenade)
                 }
                 Some(Order::Smoke(target)) => {
-                    self.resolve_throw_order(individual, *target, Intent::Smoke)
+                    self.resolve_throw_order(individual, situation, *target, Intent::Smoke)
                 }
             },
             // Dead (or unable) individuals do nothing: no movement intent is kept
@@ -218,7 +225,26 @@ impl Processor<'_> {
         }
     }
 
-    /// Move (or sneak) order: `make` builds the intent from the position and the path to follow.
+    /// Route profile modified by individual situation: cover matters more when suppressed or
+    /// when enemies are visible.
+    fn route_profile(
+        &self,
+        individual: &Individual,
+        situation: &Situation,
+        profile: RouteProfile,
+    ) -> RouteProfile {
+        let mut factor = 1.0;
+        if individual.suppress.0 > 0 {
+            factor *= ROUTE_SUPPRESSED_COVER_FACTOR;
+        }
+        if !situation.visibles.is_empty() {
+            factor *= ROUTE_ENEMIES_COVER_FACTOR;
+        }
+        profile.with_cover_factor(factor)
+    }
+
+    /// Move (or sneak) order: `make` builds the intent from the position and the path to follow,
+    /// computed according to `profile`.
     // FIXME BS NOW: sneak if tired (and can't run)
     // FIXME BS NOW: impact of suppress ?
     fn resolve_move_order(
@@ -226,6 +252,7 @@ impl Processor<'_> {
         individual: &Individual,
         position: WorldVec2,
         make: MoveIntent,
+        profile: &RouteProfile,
     ) -> Intent {
         tracing::trace!(name="individual-processor-resolve-move-order", i=?self.i);
 
@@ -233,7 +260,7 @@ impl Processor<'_> {
             return intent;
         }
 
-        match self.resolve_path(individual, position) {
+        match self.resolve_path(individual, position, profile) {
             Some(path) => make(position, path),
             None => {
                 tracing::trace!(name="individual-processor-resolve-move-order-no-path", i=?self.i);
@@ -351,6 +378,7 @@ impl Processor<'_> {
     fn resolve_throw_order(
         &self,
         individual: &Individual,
+        situation: &Situation,
         target: WorldVec2,
         intent: fn(WorldVec2) -> Intent,
     ) -> Intent {
@@ -369,14 +397,20 @@ impl Processor<'_> {
             let reach = to + (from - to).normalize() * max * THROW_REACH_FACTOR;
             let reach = WorldVec2::new(reach.x, reach.y);
             tracing::trace!(name="individual-processor-resolve-throw-order-too-far", i=?self.i, reach=?reach);
-            return self.resolve_move_order(individual, reach, Intent::MoveFastTo);
+            let profile = self.route_profile(individual, situation, RouteProfile::RUN);
+            return self.resolve_move_order(individual, reach, Intent::MoveFastTo, &profile);
         }
 
         intent(target)
     }
 
-    /// Compute path to target, or reuse current if already known path
-    fn resolve_path(&self, individual: &Individual, target: WorldVec2) -> Option<MovePath> {
+    /// Compute path to target (see [`oc_world::route`]), or reuse current if already known path
+    fn resolve_path(
+        &self,
+        individual: &Individual,
+        target: WorldVec2,
+        profile: &RouteProfile,
+    ) -> Option<MovePath> {
         if let Some((current_target, current_path)) = individual.intent.path()
             && current_target == target
             && current_path.iter().next().is_some()
@@ -385,9 +419,11 @@ impl Processor<'_> {
         }
 
         let from = (individual.position.x, individual.position.y);
-        let to = (target.x, target.y);
-        if let Some(path) = self.world.navmesh.path(from, to) {
-            return Some(path.into());
+        if let Some(path) = self
+            .world
+            .route(individual.position.into(), target, profile)
+        {
+            return Some(path);
         }
 
         // AI generated (maybe found another solution)
@@ -397,9 +433,9 @@ impl Processor<'_> {
         for radius in 1..=PATH_UNSTUCK_MAX_RADIUS {
             for (dx, dy) in PATH_UNSTUCK_DIRECTIONS {
                 let from = (from.0 + dx * radius as f32, from.1 + dy * radius as f32);
-                if let Some(path) = self.world.navmesh.path(from, to) {
+                if let Some(path) = self.world.route(from.into(), target, profile) {
                     tracing::trace!(name="individual-resolve-path-unstuck", i=?self.i, from=?from);
-                    return Some(path.into());
+                    return Some(path);
                 }
             }
         }

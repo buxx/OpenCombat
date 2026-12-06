@@ -8,9 +8,11 @@ pub mod d2;
 #[cfg(feature = "debug")]
 pub mod debug;
 pub mod error;
+pub mod grid;
 pub mod image;
 pub mod index;
 pub mod number;
+pub mod path;
 pub mod percent;
 pub mod polygon;
 pub mod random;
