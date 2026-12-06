@@ -1,3 +1,4 @@
+use bevy::color::Mix;
 use bevy::prelude::*;
 
 use derive_more::Deref;
@@ -53,16 +54,25 @@ pub struct SpawnLovProfile {
     pub start: WorldVec2,
     pub start_plus_z: Meters,
     pub stop_plus_z: Meters,
+    /// Maximum distance before "dark" (used for weapons like anti tank)
     pub max: Option<Meters>,
+    /// When true (and `max` is set), color fades to black until `max`
+    pub fade: bool,
 }
+
+/// Lov section: start, stop, start color and stop color (gradient)
+pub type LovSection = (WorldVec2, WorldVec2, Color, Color);
 
 #[derive(Debug, Clone, Component)]
 pub struct Lov {
     pub start: WorldVec3,
     pub stop: WorldVec3,
     pub stop_plus_z: Meters,
-    pub sections: Vec<(WorldVec2, WorldVec2, Color)>,
+    pub sections: Vec<LovSection>,
+    /// Maximum distance before "dark" (used for weapons like anti tank)
     pub max: Option<Meters>,
+    /// When true (and `max` is set), color fades to black until `max`
+    pub fade: bool,
 }
 
 #[cfg(feature = "debug")]
@@ -126,6 +136,7 @@ fn on_spawn_beginning_lov(
         stop_plus_z: spawn.stop_plus_z,
         sections: vec![],
         max: spawn.max,
+        fade: spawn.fade,
     });
 }
 
@@ -150,6 +161,7 @@ fn on_set_beginning_lovs(
                 lov.start = start;
                 lov.stop_plus_z = profile.stop_plus_z;
                 lov.max = profile.max;
+                lov.fade = profile.fade;
             }
             None => {
                 commands.spawn(Lov {
@@ -158,6 +170,7 @@ fn on_set_beginning_lovs(
                     stop_plus_z: profile.stop_plus_z,
                     sections: vec![],
                     max: profile.max,
+                    fade: profile.fade,
                 });
             }
         }
@@ -198,13 +211,14 @@ fn draw_lovs(g: Res<GameConfig>, lovs: Query<&Lov>, mut gizmos: Gizmos) {
     let_some!(g = &g.0, return);
 
     for lov in lovs {
-        for (start, end, color) in &lov.sections {
+        for (start, end, start_color, end_color) in &lov.sections {
             let start = ScreenVec2::from_(*start, &g.w);
             let end = ScreenVec2::from_(*end, &g.w);
-            gizmos.line(
+            gizmos.line_gradient(
                 start.extend(draw::Z_LOV).into(),
                 end.extend(draw::Z_LOV).into(),
-                *color,
+                *start_color,
+                *end_color,
             );
         }
     }
@@ -240,7 +254,7 @@ fn on_update_lov_for(
             let color = Color::srgb(0.0 + section.opacity.0, 1.0 - section.opacity.0, 0.0);
             let (start, stop) = (section.start.into(), section.stop.into());
             tracing::trace!(name = "on-update-lov-for-section", start=?start, stop=?stop, color=?color);
-            clip_section(start, stop, color, origin, max_distance)
+            clip_section(start, stop, color, origin, max_distance, lov.fade)
         })
         .collect();
 
@@ -249,29 +263,38 @@ fn on_update_lov_for(
     lov.sections = sections;
 }
 
-/// Part of the section further than max distance from origin is black
+/// Part of the section further than max distance from origin is black. When `fade`, color
+/// progressively darken to black until max distance.
 fn clip_section(
     start: WorldVec2,
     stop: WorldVec2,
     color: Color,
     origin: Vec2,
     max_distance: Option<f32>,
-) -> Vec<(WorldVec2, WorldVec2, Color)> {
+    fade: bool,
+) -> Vec<LovSection> {
     let Some(max) = max_distance else {
-        return vec![(start, stop, color)];
+        return vec![(start, stop, color, color)];
     };
 
+    let shade = |distance: f32| match fade && max > 0. {
+        true => color.mix(&Color::BLACK, (distance / max).clamp(0., 1.)),
+        false => color,
+    };
     let (a, b) = (Vec2::from(start), Vec2::from(stop));
     let (from, to) = (a.distance(origin), b.distance(origin));
 
     if to <= max {
-        vec![(start, stop, color)]
+        vec![(start, stop, shade(from), shade(to))]
     } else if from >= max {
-        vec![(start, stop, Color::BLACK)]
+        vec![(start, stop, Color::BLACK, Color::BLACK)]
     } else {
         let cut = a.lerp(b, (max - from) / (to - from));
         let cut = WorldVec2::new(cut.x, cut.y);
-        vec![(start, cut, color), (cut, stop, Color::BLACK)]
+        vec![
+            (start, cut, shade(from), shade(max)),
+            (cut, stop, Color::BLACK, Color::BLACK),
+        ]
     }
 }
 
@@ -309,11 +332,21 @@ fn on_despawn_lov(_: On<DespawnLov>, mut commands: Commands, lovs: Query<(Entity
 mod tests {
     use super::*;
 
-    fn clip(start: f32, stop: f32, max: Option<f32>) -> Vec<(f32, f32, Color)> {
+    fn clip_(start: f32, stop: f32, max: Option<f32>, fade: bool) -> Vec<(f32, f32, Color, Color)> {
         let (start, stop) = (WorldVec2::new(start, 0.), WorldVec2::new(stop, 0.));
-        clip_section(start, stop, Color::WHITE, Vec2::ZERO, max)
+        clip_section(start, stop, Color::WHITE, Vec2::ZERO, max, fade)
             .into_iter()
-            .map(|(a, b, color)| (a.x, b.x, color))
+            .map(|(a, b, from, to)| (a.x, b.x, from, to))
+            .collect()
+    }
+
+    fn clip(start: f32, stop: f32, max: Option<f32>) -> Vec<(f32, f32, Color)> {
+        clip_(start, stop, max, false)
+            .into_iter()
+            .map(|(a, b, from, to)| {
+                assert_eq!(from, to);
+                (a, b, from)
+            })
             .collect()
     }
 
@@ -337,6 +370,22 @@ mod tests {
         assert_eq!(
             clip(10., 90., Some(50.)),
             vec![(10., 50., Color::WHITE), (50., 90., Color::BLACK)]
+        );
+    }
+
+    #[test]
+    fn clip_fade_darken_until_max() {
+        let half = Color::WHITE.mix(&Color::BLACK, 0.5);
+        assert_eq!(
+            clip_(0., 50., Some(100.), true),
+            vec![(0., 50., Color::WHITE, half)]
+        );
+        assert_eq!(
+            clip_(50., 150., Some(100.), true),
+            vec![
+                (50., 100., half, Color::BLACK),
+                (100., 150., Color::BLACK, Color::BLACK)
+            ]
         );
     }
 }

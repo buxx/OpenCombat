@@ -4,8 +4,8 @@
   description: "Allied attack the village by South-West during Axis own the rest of lands.",
   deploy_a: "Allied_push_deploy_a.ron",
   deploy_b: "Allied_push_deploy_b.ron",
-  a_squad_count: 10,
-  b_squad_count: 7,
+  a_squad_count: 12,
+  b_squad_count: 9,
   a_start_spawn_zones: [
     "SouthEast",
     "South"
@@ -30,6 +30,8 @@
     "LMG squad",
     "M4 Sherman",
     "M4 Sherman",
+    "Bazooka team",
+    "Bazooka team",
   ],
   b_default: [
     "Rifle squad",
@@ -39,6 +41,8 @@
     "HMG squad",
     "HMG squad",
     "Tiger 2",
+    "Panzerschreck team",
+    "Panzerschreck team",
   ],
   a_order: Defend,
   b_order: Defend,

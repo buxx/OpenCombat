@@ -78,7 +78,6 @@ impl Args {
             TestCase::Suppressed | TestCase::SuppressFire => Duration::from_secs(45),
             TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => Duration::from_secs(30),
             TestCase::EngageWhileRunning => Duration::from_secs(45),
-            // Aim (with xp and prone factors), rocket flight
             TestCase::EngageTankWithAntiTank => Duration::from_secs(30),
         }
     }

@@ -82,6 +82,10 @@ Illustrations (Wikimedia Commons, cropped and resized):
   - CarcanoM9138 : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-316-1198-11,_Italien,_italienischer_Soldat_beim_Waffenreinigen.jpg)
   - BerettaMab38A : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-307-0768-20A,_Italien,_italienischer_Soldat.jpg)
   - Type99Lmg : [Djawa Baroe, Public domain](https://commons.wikimedia.org/wiki/File:Japanese_soldiers_with_unidentified_machine_gun,_Djawa_Baroe,_Vol._1,_Iss._10_(1943-05-15),_p14.jpg)
+  - M1A1Bazooka : [U.S. Army (NARA 111-SC-193562), Public domain](https://commons.wikimedia.org/wiki/File:American_soldier_with_M1A1_Bazooka_on_23_August_1944_near_Fontainebleau,_France,_from-_American_Troops_near_Fontainebleau_NARA_111-SC-193562cropped_(cropped).jpg)
+  - Piat : [IWM B12153, Public domain](https://commons.wikimedia.org/wiki/File:A_PIAT_gunner_of_the_1st_Norfolk_Regiment_during_the_advance_on_Wanssum,_Holland,_26_November_1944._B12153.jpg)
+  - PanzerschreckRPzB54 : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-584-2160-14,_Frankreich,_Fallschirmj%C3%A4ger_mit_Panzerabwehrwaffe.jpg)
+  - Panzerfaust60 : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-721-0375-28A,_Frankreich,_Soldat_im_Graben_mit_Panzerfaust.jpg)
 - Squads and vehicles:
   - BrenMark2Squad : [IWM, Public domain](https://commons.wikimedia.org/wiki/File:8th_Royal_Scots_halted_27-10-1944.jpg)
   - Mg34Squad : [Narodowe Archiwum Cyfrowe, Public domain](https://commons.wikimedia.org/wiki/File:Walki_uliczne_we_wsi_na_froncie_wschodnim_(2-1008).jpg)
@@ -100,6 +104,9 @@ Illustrations (Wikimedia Commons, cropped and resized):
   - PantherG : [Alf van Beem, Public domain](https://commons.wikimedia.org/wiki/File:SdKfz_171_Panther_Ausf_G_in_the_Mus%C3%A9e_des_Blind%C3%A9s_pic1.jpg)
   - TigerI : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-299-1805-16,_Nordfrankreich,_Panzer_VI_(Tiger_I).jpg)
   - TigerII : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-721-0398-21A,_Frankreich,_Panzer_VI_(Tiger_II,_K%C3%B6nigstiger).jpg)
+  - BazookaTeam : [U.S. Army (SC 192002), Public domain](https://commons.wikimedia.org/wiki/File:SC_192002_-_A_bazooka_team_swabs_out_the_bore_of_their_weapon,_readying_for_the_big_push_from_St._Lo.jpg)
+  - PiatTeam : [IWM B8913, Public domain](https://commons.wikimedia.org/wiki/File:A_British_infantryman_prepares_to_fire_a_PIAT_anti-tank_weapon,_Normandy,_9_August_1944._B8913.jpg)
+  - PanzerschreckTeam : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_183-J27051,_Russland,_F%C3%BCsiliere_mit_%22Panzerschreck%22.jpg)
 
 Map sources:
 

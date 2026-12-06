@@ -4,8 +4,8 @@
   description: "Allied combined arms (US, British and Soviet infantry, Sherman, T-34-85 and Cromwell tanks) assault the village held by Axis infantry backed by Panzer IV, Panther and Tiger I tanks.",
   deploy_a: "Armored_clash_deploy_a.ron",
   deploy_b: "Armored_clash_deploy_b.ron",
-  a_squad_count: 11,
-  b_squad_count: 10,
+  a_squad_count: 13,
+  b_squad_count: 12,
   a_start_spawn_zones: [
     "SouthEast",
     "South"
@@ -31,6 +31,8 @@
     "M4 Sherman",
     "T-34-85",
     "Cromwell",
+    "Bazooka team",
+    "PIAT team",
   ],
   b_default: [
     "German Rifle",
@@ -43,6 +45,8 @@
     "Panzer IV",
     "Panther",
     "Tiger I",
+    "Panzerschreck team",
+    "Panzerschreck team",
   ],
   a_order: Defend,
   b_order: Defend,

@@ -7,7 +7,6 @@ use oc_individual::BodyGesture;
 use oc_individual::order::Order;
 use oc_individual::order::OrderType;
 use oc_network::ToServer;
-use oc_root::Wcfg;
 use oc_root::WcfgFrom;
 use oc_root::WorldConfig;
 use oc_root::geo::WorldVec2;
@@ -50,7 +49,7 @@ pub struct PendingOrder;
 #[allow(clippy::too_many_arguments)]
 pub fn system(
     mut commands: Commands,
-    w: Res<Wcfg>,
+    g: Res<GameConfig>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform)>,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -61,8 +60,12 @@ pub fn system(
     drag: Query<&Phantom>,
     position_markers: Query<&PositionSquadOrder>,
     mut direction_markers: Query<(&DirectionSquadOrder, &mut Transform), With<PendingOrder>>,
+    network: Res<crate::network::state::State>,
+    vehicles: Query<&VehicleIndex>,
+    hover_map: Res<HoverMap>,
 ) {
-    let_some!(w = &w.0, return);
+    let_some!(g = &g.0, return);
+    let w = &g.w;
     let_some!(cursor = window.cursor_position(), return);
     let point = cursor_to!(cursor, camera, w, WorldVec2);
 
@@ -72,9 +75,18 @@ pub fn system(
     tracing::trace!(name="ingame-input-left-click-order", order=?order);
 
     return_if!(maybe_cancel(&mut commands, &buttons, &keys, &mut ingame));
+    // When cursor is over an opposite vehicle, lov are computed from anti-tank weapon owners
+    let anti_tank = network
+        .identity
+        .as_ref()
+        .is_some_and(|identity| {
+            vehicle_hovered(&world, identity.side.opposite(), &vehicles, &hover_map)
+        })
+        .then_some(&g.mod_);
     // TODO: maybe too CPU consumer (compute it not at each frames ?)
     show(
         w,
+        anti_tank,
         point,
         order,
         &mut commands,
@@ -90,6 +102,7 @@ pub fn system(
 #[allow(clippy::too_many_arguments)]
 fn show(
     w: &WorldConfig,
+    anti_tank: Option<&oc_mod::Mod>,
     point: WorldVec2,
     order: &OrderType,
     commands: &mut Commands,
@@ -111,12 +124,12 @@ fn show(
             commands.trigger(ComputeDisplayPaths(spawns));
         }
         OrderType::Engage | OrderType::Suppress => {
-            let spawns = lov_profiles(ingame, world, drag, position_markers, None);
+            let spawns = lov_profiles(ingame, world, drag, position_markers, None, anti_tank);
             commands.trigger(SetBeginningLovs(spawns));
         }
         OrderType::Grenade | OrderType::Smoke => {
             let max = Some(oc_individual::behavior::THROW_MAX_DISTANCE);
-            let spawns = lov_profiles(ingame, world, drag, position_markers, max);
+            let spawns = lov_profiles(ingame, world, drag, position_markers, max, None);
             commands.trigger(SetBeginningLovs(spawns));
         }
     }
@@ -135,12 +148,16 @@ fn rotate_direction_markers(
     }
 }
 
+/// Lov profiles of selected (or dragged) squads. When `anti_tank` is given (cursor is over an
+/// opposite vehicle), lov start from squad members owning an anti-tank weapon and fade to black
+/// until its range (from leader if there is none).
 fn lov_profiles(
     state: &crate::ingame::state::State,
     world: &crate::world::World,
     drag: &Query<&Phantom>,
     markers: &Query<&PositionSquadOrder>,
     max_distance: Option<Meters>,
+    anti_tank: Option<&oc_mod::Mod>,
 ) -> Vec<SpawnLovProfile> {
     let mut profiles = vec![];
 
@@ -148,30 +165,52 @@ fn lov_profiles(
     for squad in state.selected_squads().iter().filter(|_| drag.is_empty()) {
         tracing::trace!(name = "ingame-input-left-click-lov-selected-squads-squad", squad=?squad);
         let_some!(squad = world.squad(*squad), continue);
-        let_some!(leader = world.individual(squad.leader()), continue);
-        profiles.push(SpawnLovProfile {
-            start: leader.position.into(),
-            start_plus_z: leader.gesture.body.weapon_z(),
-            stop_plus_z: BodyGesture::Prone(Direction::NORTH).target_z(),
-            max: max_distance,
-        });
+        profiles.extend(squad_lov_profiles(world, squad, max_distance, anti_tank));
     }
 
     for dragged in drag {
         let_ok!(marker = markers.get(dragged.0), continue);
         let PositionSquadOrder(squad, _) = marker;
         let_some!(squad = world.squad(*squad), continue);
-        let_some!(leader = world.individual(squad.leader()), continue);
-
-        profiles.push(SpawnLovProfile {
-            start: leader.position.into(),
-            start_plus_z: leader.gesture.body.weapon_z(),
-            stop_plus_z: BodyGesture::Prone(Direction::NORTH).target_z(),
-            max: max_distance,
-        });
+        profiles.extend(squad_lov_profiles(world, squad, max_distance, anti_tank));
     }
 
     profiles
+}
+
+fn squad_lov_profiles(
+    world: &crate::world::World,
+    squad: &oc_individual::squad::Squad,
+    max_distance: Option<Meters>,
+    anti_tank: Option<&oc_mod::Mod>,
+) -> Vec<SpawnLovProfile> {
+    let profile = |individual: &oc_individual::Individual, max, fade| SpawnLovProfile {
+        start: individual.position.into(),
+        start_plus_z: individual.gesture.body.weapon_z(),
+        stop_plus_z: BodyGesture::Prone(Direction::NORTH).target_z(),
+        max,
+        fade,
+    };
+
+    if let Some(mod_) = anti_tank {
+        let profiles: Vec<_> = squad
+            .members
+            .iter()
+            .filter_map(|i| world.individual(*i))
+            .filter(|individual| individual.can_lov())
+            .filter_map(|individual| {
+                let weapon = individual.weapons.anti_tank.as_ref()?;
+                let range = mod_.weapon(weapon.i).range();
+                Some(profile(individual, range, range.is_some()))
+            })
+            .collect();
+        if !profiles.is_empty() {
+            return profiles;
+        }
+    }
+
+    let_some!(leader = world.individual(squad.leader()), return vec![]);
+    vec![profile(leader, max_distance, false)]
 }
 
 fn path_profiles(

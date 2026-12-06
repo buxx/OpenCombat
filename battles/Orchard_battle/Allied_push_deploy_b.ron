@@ -105,5 +105,6 @@
         ),
       ],
     ),
+    Preset(label: "Panzerschreck team", count: 3),
   ],
 )

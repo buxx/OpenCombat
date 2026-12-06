@@ -24,6 +24,9 @@
             "PantherG",
             "TigerI",
             "TigerII",
+            "BazookaTeam",
+            "PiatTeam",
+            "PanzerschreckTeam",
         ],
     ),
     ingame_individuals: (
@@ -56,6 +59,10 @@
             "CarcanoM9138",
             "BerettaMab38A",
             "Type99Lmg",
+            "M1A1Bazooka",
+            "Piat",
+            "PanzerschreckRPzB54",
+            "Panzerfaust60",
         ],
     ),
 )

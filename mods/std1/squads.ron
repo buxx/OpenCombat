@@ -75,11 +75,11 @@
   // US anti-tank team: bazooka gunner and his assistant, 1944.
   (
     label: "Bazooka team",
-    illustration: "UsRifleSquad",
+    illustration: "BazookaTeam",
     individuals: [
       (
         count: 1,
-        illustration: "M1Carbine",
+        illustration: "M1A1Bazooka",
         xp: (150, 30),
         weapons: (
           main: Some("M1 Carbine"),
@@ -103,11 +103,11 @@
   // British PIAT team, Normandy 1944.
   (
     label: "PIAT team",
-    illustration: "BrenMark2Squad",
+    illustration: "PiatTeam",
     individuals: [
       (
         count: 1,
-        illustration: "LeeEnfieldNo4",
+        illustration: "Piat",
         xp: (150, 30),
         weapons: (
           main: Some("Lee-Enfield No.4 Mk I"),
@@ -131,11 +131,11 @@
   // German tank hunters: Panzerschreck crew and a Panzerfaust carrier, 1944.
   (
     label: "Panzerschreck team",
-    illustration: "GermanRifleSquad",
+    illustration: "PanzerschreckTeam",
     individuals: [
       (
         count: 1,
-        illustration: "Kar98k",
+        illustration: "PanzerschreckRPzB54",
         xp: (150, 30),
         weapons: (
           main: Some("Karabiner 98k"),
@@ -146,7 +146,7 @@
       ),
       (
         count: 1,
-        illustration: "Kar98k",
+        illustration: "Panzerfaust60",
         xp: (140, 30),
         weapons: (
           main: Some("Karabiner 98k"),

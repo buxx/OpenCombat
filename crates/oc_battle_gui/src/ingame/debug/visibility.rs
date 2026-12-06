@@ -43,11 +43,8 @@ pub fn show_visibilities(
             .clone()
             .into_iter()
             .map(|(start, stop, opacity)| {
-                (
-                    start.into(),
-                    stop.into(),
-                    Color::srgb(0.0 + opacity.0, 1.0 - opacity.0, 0.0),
-                )
+                let color = Color::srgb(0.0 + opacity.0, 1.0 - opacity.0, 0.0);
+                (start.into(), stop.into(), color, color)
             })
             .collect::<Vec<_>>();
         commands.trigger(SpawnLov(Lov {
@@ -56,6 +53,7 @@ pub fn show_visibilities(
             stop_plus_z: Meters(0.), // Field was used for beginning lov
             sections,
             max: None,
+            fade: false,
         }));
     }
 }
