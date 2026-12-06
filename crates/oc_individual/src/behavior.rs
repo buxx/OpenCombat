@@ -30,9 +30,9 @@ pub enum Intent {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Behavior {
     Idle(Direction),
-    Walk(Direction),
-    Run(Direction),
-    Crawl(Direction),
+    Walk(Direction, Option<IndividualIndex>),
+    Run(Direction, Option<IndividualIndex>),
+    Crawl(Direction, Option<IndividualIndex>),
     Defend(Direction),
     Hide(Direction),
     Engage(IndividualIndex),
@@ -93,9 +93,46 @@ impl Behavior {
             | Behavior::Suppress(_)
             | Behavior::Grenade(_)
             | Behavior::Smoke(_) => MetersSeconds(0.0),
-            Behavior::Walk(_) => w.walk_nominal_speed(),
-            Behavior::Run(_) => w.run_nominal_speed(),
-            Behavior::Crawl(_) => w.crawl_nominal_speed(),
+            Behavior::Walk(..) => w.walk_nominal_speed(),
+            Behavior::Run(..) => w.run_nominal_speed(),
+            Behavior::Crawl(..) => w.crawl_nominal_speed(),
+        }
+    }
+
+    /// Individual currently fired (or aimed, reloaded for), if any
+    pub fn fire_target(&self) -> Option<IndividualIndex> {
+        match self {
+            Behavior::Engage(target) => Some(*target),
+            Behavior::Walk(_, target) | Behavior::Run(_, target) | Behavior::Crawl(_, target) => {
+                *target
+            }
+            Behavior::Idle(_)
+            | Behavior::Defend(_)
+            | Behavior::Hide(_)
+            | Behavior::Suppress(_)
+            | Behavior::Grenade(_)
+            | Behavior::Smoke(_) => None,
+        }
+    }
+
+    /// Maximum distance to fire on a target chosen by the individual while moving (`None` when
+    /// behavior is not a movement)
+    pub fn move_fire_max_distance(&self, w: &WorldConfig) -> Option<Meters> {
+        match self {
+            Behavior::Walk(..) => Some(w.walk_fire_max_distance()),
+            Behavior::Run(..) => Some(w.run_fire_max_distance()),
+            Behavior::Crawl(..) => Some(w.crawl_fire_max_distance()),
+            _ => None,
+        }
+    }
+
+    /// Same movement behavior with given fire target (unchanged if not a movement)
+    pub fn with_fire_target(self, target: Option<IndividualIndex>) -> Self {
+        match self {
+            Behavior::Walk(direction, _) => Behavior::Walk(direction, target),
+            Behavior::Run(direction, _) => Behavior::Run(direction, target),
+            Behavior::Crawl(direction, _) => Behavior::Crawl(direction, target),
+            other => other,
         }
     }
 
@@ -103,9 +140,9 @@ impl Behavior {
     pub fn color(&self, alpha: f32) -> bevy::color::Color {
         let (r, g, b) = match self {
             Behavior::Idle(_) => (0.5, 0.5, 0.5),
-            Behavior::Walk(_) => (0.0, 0.0, 1.0),
-            Behavior::Run(_) => (0.0, 0.0, 0.55),
-            Behavior::Crawl(_) => (0.0, 1.0, 0.0),
+            Behavior::Walk(..) => (0.0, 0.0, 1.0),
+            Behavior::Run(..) => (0.0, 0.0, 0.55),
+            Behavior::Crawl(..) => (0.0, 1.0, 0.0),
             Behavior::Engage(_) => (1.0, 0.0, 0.0),
             Behavior::Suppress(_) => (0.55, 0.0, 0.0),
             Behavior::Defend(_) => (1.0, 0.65, 0.0),

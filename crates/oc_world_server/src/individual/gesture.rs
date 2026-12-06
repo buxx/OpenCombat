@@ -44,9 +44,24 @@ impl Processor<'_> {
                 true => body(BodyGesture::Prone(*direction)),
                 false => body(BodyGesture::StandUp(*direction)),
             },
-            Behavior::Walk(direction) => body(BodyGesture::Walking(*direction)),
-            Behavior::Run(direction) => body(BodyGesture::Running(*direction)),
-            Behavior::Crawl(direction) => body(BodyGesture::Crawling(*direction)),
+            Behavior::Walk(direction, target) => self.move_gesture(
+                individual,
+                situation,
+                BodyGesture::Walking(*direction),
+                *target,
+            ),
+            Behavior::Run(direction, target) => self.move_gesture(
+                individual,
+                situation,
+                BodyGesture::Running(*direction),
+                *target,
+            ),
+            Behavior::Crawl(direction, target) => self.move_gesture(
+                individual,
+                situation,
+                BodyGesture::Crawling(*direction),
+                *target,
+            ),
             Behavior::Defend(direction) | Behavior::Hide(direction) => {
                 body(BodyGesture::Prone(*direction))
             }
@@ -61,6 +76,20 @@ impl Processor<'_> {
         }
     }
 
+    /// Moving individual keeps its body movement gesture; its hands fire on the target it chose
+    /// (if any), with aiming/reloading malus implied by the body gesture.
+    pub fn move_gesture(
+        &self,
+        individual: &Individual,
+        situation: &Situation,
+        body: BodyGesture,
+        target: Option<IndividualIndex>,
+    ) -> (Gesture, Updates) {
+        let_some!(target = target, return (Gesture::body(body), vec![]));
+        let (hands, updates) = self.engage_hands(individual, situation, target, &body);
+        (Gesture::body(body).with_hands(hands), updates)
+    }
+
     pub fn engage_gesture(
         &self,
         individual: &Individual,
@@ -70,16 +99,32 @@ impl Processor<'_> {
         let target_ = self.world.individual(target);
         let reference = individual.position.into();
         let direction = Direction::from_points3d(reference, target_.position.into());
+        let body = BodyGesture::Prone(direction);
+        let (hands, updates) = self.engage_hands(individual, situation, target, &body);
+
+        (Gesture::body(body).with_hands(hands), updates)
+    }
+
+    /// Hands gesture (reload, aim, fire) to engage target, according to body gesture
+    fn engage_hands(
+        &self,
+        individual: &Individual,
+        situation: &Situation,
+        target: IndividualIndex,
+        body: &BodyGesture,
+    ) -> (HandsGesture, Updates) {
+        let target_ = self.world.individual(target);
         let_some!(
             visible = situation.visible(target),
             // Should not happen as engage gesture is used when target is visible
-            return (Gesture::body(BodyGesture::Prone(direction)), vec![])
+            return (HandsGesture::Idle, vec![])
         );
 
-        let (hands, updates) = match self.weapon(individual, target_) {
+        match self.weapon(individual, target_) {
             // Individual own weapon adapted to this target
             Some((kind, weapon)) => self.hands(
                 individual,
+                body,
                 weapon,
                 kind.clone(),
                 |weapon, ammunition, lag| {
@@ -104,12 +149,7 @@ impl Processor<'_> {
                 tracing::trace!(name="individual-processor-engage-gesture-no-weapon-found", i=?self.i, target=?target);
                 (HandsGesture::Idle, vec![])
             }
-        };
-
-        (
-            Gesture::body(BodyGesture::Prone(direction)).with_hands(hands),
-            updates,
-        )
+        }
     }
 
     pub fn suppress_gesture(
@@ -141,6 +181,7 @@ impl Processor<'_> {
             // Individual own weapon adapted to this target
             Some(weapon) => self.hands(
                 individual,
+                &BodyGesture::Prone(direction),
                 weapon,
                 WeaponKind::Primary,
                 |weapon, ammunition, lag| {
@@ -267,6 +308,7 @@ impl Processor<'_> {
     fn hands(
         &self,
         individual: &Individual,
+        body: &BodyGesture,
         weapon: &oc_individual::Weapon,
         kind: WeaponKind,
         fire: impl FnOnce(&IndexedWeapon, AmmunitionIndex, Duration) -> Updates,
@@ -282,7 +324,7 @@ impl Processor<'_> {
             // If already aiming, continue
             (Some((_, ammunition)), HandsGesture::Aiming(progress)) => {
                 let weapon = self.world.mod_.weapon(weapon.i);
-                let total = weapon.aim(w) * individual.aim_factor();
+                let total = weapon.aim(w) * individual.aim_factor() * body.aim_factor(w);
                 let (progress, lag) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-aiming", i=?self.i, progress=progress.0);
 
@@ -306,7 +348,7 @@ impl Processor<'_> {
             // If already reloading, continue
             (None, HandsGesture::Reloading(progress)) => {
                 let weapon = self.world.mod_.weapon(weapon.i);
-                let total = weapon.reload(w) * individual.reload_factor();
+                let total = weapon.reload(w) * individual.reload_factor() * body.reload_factor(w);
                 let (progress, _) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-reloading", i=?self.i, progress=progress.0);
 

@@ -143,6 +143,7 @@ test-e2e speed="" jobs="4":
         test-engaging-move-to-hiding-then-discover
         test-engaging-engage-one-by-one
         test-engaging-suppress-fire
+        test-engaging-engage-while-running
         test-height-climb
         test-vehicles-tank-move-forward
         test-vehicles-tank-move-rotation
@@ -352,6 +353,9 @@ test-engaging-engage-one-by-one:
 
 test-engaging-suppress-fire:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging suppress-fire --test
+
+test-engaging-engage-while-running:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging engage-while-running --test
 
 test-height-climb:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- height climb --test

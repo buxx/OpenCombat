@@ -101,7 +101,7 @@ pub fn squads(world: &World, side: Side) {
             .filter(|m| {
                 matches!(
                     m.behavior,
-                    Behavior::Walk(_) | Behavior::Run(_) | Behavior::Crawl(_)
+                    Behavior::Walk(..) | Behavior::Run(..) | Behavior::Crawl(..)
                 )
             })
             .count();

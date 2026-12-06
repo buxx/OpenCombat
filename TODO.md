@@ -8,6 +8,3 @@
 - dieppe : - murret
           - tranché
           - barbelets
-
-- Individual movement : comment faire pour suivre meilleurs chemin ? Ex. tranché
-- tir en marchant/courant/rampant

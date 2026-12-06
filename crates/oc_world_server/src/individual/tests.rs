@@ -4,7 +4,7 @@ use std::assert_matches;
 
 use oc_individual::{
     BodyGesture, Gesture, HandsGesture, Individual, IndividualIndex, Status, Weapon, Weapons,
-    behavior::{Behavior, Intent},
+    behavior::{Behavior, Intent, MovePath},
     order::Order,
     squad::SquadIndex,
 };
@@ -1028,4 +1028,128 @@ fn test_path_step_reached_continues_to_next_step() {
         )),
         "updates: {updates:?}"
     );
+}
+
+/// Individual 0 at (100, 100) with a filled weapon, individual 1 at (100, 200), both visible
+/// by each other.
+fn move_fire_world(w: &WorldConfig, setup_individual: impl FnOnce(&mut Individual)) -> World {
+    let mod_ = Mod::load(&workspace_root().join(MOD), None).unwrap();
+    let mut world = one_vs_one_individual_world(
+        w,
+        WorldVec3::new(100., 100., 0.),
+        WorldVec3::new(100., 200., 0.),
+        vec![Order::Idle],
+        vec![Order::Idle],
+    );
+    let individual = world.individual_mut(IndividualIndex(0));
+    *individual = individual.clone().with_weapons(
+        TestWeapons::builder()
+            .primary(TestWeapon::filled(&mod_, "Weapon1").make())
+            .build()
+            .make(),
+    );
+    setup_individual(world.individual_mut(IndividualIndex(0)));
+    *world.visibilities.values_mut() = vec![
+        vec![not_visible_visibility(), visible_visibility()],
+        vec![visible_visibility(), not_visible_visibility()],
+    ];
+    world
+}
+
+#[cfg(not(feature = "debug"))]
+fn not_visible_visibility() -> Visibility {
+    Visibility::new(false, CumulatedOpacity(0.))
+}
+
+#[cfg(feature = "debug")]
+fn not_visible_visibility() -> Visibility {
+    Visibility::new(false, CumulatedOpacity(0.), vec![])
+}
+
+/// Behavior of individual 0 walking toward `to`
+fn move_fire_behavior(w: WorldConfig, to: WorldVec2) -> Behavior {
+    let world = move_fire_world(&w, |_| {});
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+    let individual = world.individual(IndividualIndex(0));
+    let situation = processor.situation(individual);
+    let intent = Intent::MoveTo(to, MovePath(vec![to]));
+    processor.act(individual, &situation, &intent)
+}
+
+#[test]
+fn test_walk_fires_on_enemy_ahead() {
+    let w = WorldConfig::new(100, 100).with_walk_fire_max_distance(Meters(10_000.));
+    let behavior = move_fire_behavior(w, WorldVec2::new(100., 300.));
+    assert_matches!(behavior, Behavior::Walk(_, Some(IndividualIndex(1))));
+}
+
+#[test]
+fn test_walk_does_not_fire_on_enemy_behind() {
+    let w = WorldConfig::new(100, 100).with_walk_fire_max_distance(Meters(10_000.));
+    let behavior = move_fire_behavior(w, WorldVec2::new(100., 0.));
+    assert_matches!(behavior, Behavior::Walk(_, None));
+}
+
+#[test]
+fn test_walk_does_not_fire_on_too_far_enemy() {
+    let w = WorldConfig::new(100, 100).with_walk_fire_max_distance(Meters(0.1));
+    let behavior = move_fire_behavior(w, WorldVec2::new(100., 300.));
+    assert_matches!(behavior, Behavior::Walk(_, None));
+}
+
+#[test]
+fn test_walk_keeps_current_fire_target() {
+    let w = WorldConfig::new(100, 100).with_walk_fire_max_distance(Meters(10_000.));
+    let world = move_fire_world(&w, |individual| {
+        individual.behavior = Behavior::Engage(IndividualIndex(1));
+    });
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+    let individual = world.individual(IndividualIndex(0));
+    let situation = processor.situation(individual);
+    let to = WorldVec2::new(100., 300.);
+    let intent = Intent::MoveTo(to, MovePath(vec![to]));
+
+    let behavior = processor.act(individual, &situation, &intent);
+
+    assert_eq!(behavior.fire_target(), Some(IndividualIndex(1)));
+}
+
+/// Hands gesture after one tick of aiming (from zero) with given behavior
+fn move_fire_aiming(behavior: impl FnOnce(Direction) -> Behavior) -> (Gesture, Vec<Update>) {
+    let w = WorldConfig::new(100, 100).with_individual_tick(Frequency::new(10.0));
+    let world = move_fire_world(&w, |individual| {
+        individual.gesture = individual
+            .gesture
+            .clone()
+            .with_hands(HandsGesture::Aiming(U8Progress(0)));
+    });
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+    let individual = world.individual(IndividualIndex(0));
+    let situation = processor.situation(individual);
+    processor.gesture(individual, &situation, &behavior(Direction::EST))
+}
+
+#[test]
+fn test_walk_with_target_aims_slower_than_engage() {
+    let (engage, _) = move_fire_aiming(|_| Behavior::Engage(IndividualIndex(1)));
+    let (walk, _) = move_fire_aiming(|d| Behavior::Walk(d, Some(IndividualIndex(1))));
+    let (run, _) = move_fire_aiming(|d| Behavior::Run(d, Some(IndividualIndex(1))));
+
+    assert_matches!(walk.body, BodyGesture::Walking(_));
+    let progress = |g: &Gesture| match g.hands {
+        HandsGesture::Aiming(p) => p.0,
+        _ => panic!("must be aiming: {g:?}"),
+    };
+    assert!(progress(&walk) < progress(&engage));
+    assert!(progress(&run) < progress(&walk));
+}
+
+#[test]
+fn test_walk_without_target_has_idle_hands() {
+    let (walk, updates) = move_fire_aiming(|d| Behavior::Walk(d, None));
+    assert_eq!(walk.hands, HandsGesture::Idle);
+    assert!(updates.is_empty());
 }

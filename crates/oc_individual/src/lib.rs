@@ -331,9 +331,24 @@ impl Individual {
     pub fn action_hud_label(&self) -> &str {
         match self.behavior {
             Behavior::Idle(_) => "Idle",
-            Behavior::Walk(_) => "Walk",
-            Behavior::Run(_) => "Run",
-            Behavior::Crawl(_) => "Crawl",
+            Behavior::Walk(_, None) => "Walk",
+            Behavior::Run(_, None) => "Run",
+            Behavior::Crawl(_, None) => "Crawl",
+            Behavior::Walk(_, Some(_)) => match self.gesture.hands {
+                HandsGesture::Idle => "Walk (fire)",
+                HandsGesture::Reloading(_) => "Walk (reloading)",
+                HandsGesture::Aiming(_) => "Walk (aiming)",
+            },
+            Behavior::Run(_, Some(_)) => match self.gesture.hands {
+                HandsGesture::Idle => "Run (fire)",
+                HandsGesture::Reloading(_) => "Run (reloading)",
+                HandsGesture::Aiming(_) => "Run (aiming)",
+            },
+            Behavior::Crawl(_, Some(_)) => match self.gesture.hands {
+                HandsGesture::Idle => "Crawl (fire)",
+                HandsGesture::Reloading(_) => "Crawl (reloading)",
+                HandsGesture::Aiming(_) => "Crawl (aiming)",
+            },
             Behavior::Defend(_) => "Defend",
             Behavior::Hide(_) => "Hide",
             Behavior::Engage(_) => match self.gesture.hands {
@@ -592,6 +607,26 @@ pub enum BodyGesture {
 }
 
 impl BodyGesture {
+    /// Aiming duration factor implied by body gesture (moving makes aim longer)
+    pub fn aim_factor(&self, w: &WorldConfig) -> f32 {
+        match self {
+            BodyGesture::StandUp(_) | BodyGesture::Prone(_) => 1.0,
+            BodyGesture::Walking(_) => w.walking_aim_factor(),
+            BodyGesture::Running(_) => w.running_aim_factor(),
+            BodyGesture::Crawling(_) => w.crawling_aim_factor(),
+        }
+    }
+
+    /// Reloading duration factor implied by body gesture (moving makes reload longer)
+    pub fn reload_factor(&self, w: &WorldConfig) -> f32 {
+        match self {
+            BodyGesture::StandUp(_) | BodyGesture::Prone(_) => 1.0,
+            BodyGesture::Walking(_) => w.walking_reload_factor(),
+            BodyGesture::Running(_) => w.running_reload_factor(),
+            BodyGesture::Crawling(_) => w.crawling_reload_factor(),
+        }
+    }
+
     /// Meters (from ground) to consider as weapon height
     pub fn weapon_z(&self) -> Meters {
         match self {

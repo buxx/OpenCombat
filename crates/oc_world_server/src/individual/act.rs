@@ -1,32 +1,34 @@
+use glam::Vec2;
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{
-    Individual,
+    Individual, IndividualIndex,
     behavior::{Behavior, Intent, MovePath},
 };
 use oc_mod::nature::{IndividualMovement, MovementForce};
 use oc_physics::Force;
 use oc_root::WcfgFrom;
 use oc_root::geo::{WorldVec2, WorldVec3};
-use oc_utils::d2::Direction;
+use oc_utils::{d2::Direction, let_some};
 
 use super::{Processor, situation::Situation};
 
+/// Cosine of the maximum angle between movement direction and target direction to fire while
+/// moving (90°: individual doesn't fire behind it).
+const MOVE_FIRE_MIN_COS: f32 = 0.0; // 0.0 is 90° cos
+
 impl Processor<'_> {
     // TODO: Ex. idle -> Behavior::TakingCover when under fire
-    pub fn act(
-        &self,
-        individual: &Individual,
-        _situation: &Situation,
-        intent: &Intent,
-    ) -> Behavior {
+    pub fn act(&self, individual: &Individual, situation: &Situation, intent: &Intent) -> Behavior {
         let behavior = match intent {
             Intent::Idle(direction) => Behavior::Idle(*direction),
-            Intent::MoveTo(_, path) => self.move_behavior(individual, path, "move", Behavior::Walk),
+            Intent::MoveTo(_, path) => {
+                self.move_behavior(individual, path, "move", |d| Behavior::Walk(d, None))
+            }
             Intent::MoveFastTo(_, path) => {
-                self.move_behavior(individual, path, "move-fast", Behavior::Run)
+                self.move_behavior(individual, path, "move-fast", |d| Behavior::Run(d, None))
             }
             Intent::SneakTo(_, path) => {
-                self.move_behavior(individual, path, "sneak", Behavior::Crawl)
+                self.move_behavior(individual, path, "sneak", |d| Behavior::Crawl(d, None))
             }
             Intent::Defend(direction) => Behavior::Defend(*direction),
             Intent::Hide(direction) => Behavior::Hide(*direction),
@@ -37,9 +39,67 @@ impl Processor<'_> {
         };
 
         match self.world.phase.fight() {
-            true => self.bahavior_modified_by_tile(individual, behavior),
+            true => {
+                let behavior = self.bahavior_modified_by_tile(individual, behavior);
+                self.with_move_fire_target(individual, situation, behavior)
+            }
             false => self.act_direction(individual, behavior),
         }
+    }
+
+    /// While moving, individual decides by itself to fire on a visible target: it keeps its
+    /// current target if still eligible, else it takes the nearest eligible one.
+    fn with_move_fire_target(
+        &self,
+        individual: &Individual,
+        situation: &Situation,
+        behavior: Behavior,
+    ) -> Behavior {
+        let_some!(
+            max_distance = behavior.move_fire_max_distance(&self.world.w),
+            return behavior
+        );
+        let direction = match &behavior {
+            Behavior::Walk(direction, _)
+            | Behavior::Run(direction, _)
+            | Behavior::Crawl(direction, _) => *direction,
+            _ => return behavior,
+        };
+
+        let eligible = |target: IndividualIndex| {
+            if target == self.i {
+                return false;
+            }
+            let Some(visible) = situation.visible(target) else {
+                return false;
+            };
+            if visible.distance.0 > max_distance.0 {
+                return false;
+            }
+            let target_ = self.world.individual(target);
+            if !target_.status.is_target() || self.weapon(individual, target_).is_none() {
+                return false;
+            }
+            let from: Vec2 = individual.position.to_vec2().into();
+            let to: Vec2 = target_.position.to_vec2().into();
+            let toward = (to - from).normalize_or_zero();
+            Vec2::new(direction.x, direction.y).dot(toward) >= MOVE_FIRE_MIN_COS
+        };
+
+        let target = individual
+            .behavior
+            .fire_target()
+            .filter(|t| eligible(*t))
+            .or_else(|| {
+                situation
+                    .visibles
+                    .iter()
+                    .map(|v| v.individual)
+                    .find(|t| eligible(*t))
+            });
+        tracing::trace!(name="individual-processor-act-move-fire-target", i=?self.i, target=?target);
+
+        behavior.with_fire_target(target)
     }
 
     fn move_behavior(
@@ -59,9 +119,9 @@ impl Processor<'_> {
         let from = individual.position;
         match behavior {
             Behavior::Idle(direction)
-            | Behavior::Walk(direction)
-            | Behavior::Run(direction)
-            | Behavior::Crawl(direction)
+            | Behavior::Walk(direction, _)
+            | Behavior::Run(direction, _)
+            | Behavior::Crawl(direction, _)
             | Behavior::Defend(direction)
             | Behavior::Hide(direction) => Behavior::Idle(direction),
             Behavior::Engage(target) => {
@@ -81,10 +141,10 @@ impl Processor<'_> {
     }
 
     fn bahavior_modified_by_tile(&self, individual: &Individual, behavior: Behavior) -> Behavior {
-        let direction = match &behavior {
-            Behavior::Walk(direction) | Behavior::Run(direction) | Behavior::Crawl(direction) => {
-                *direction
-            }
+        let (direction, target) = match &behavior {
+            Behavior::Walk(direction, target)
+            | Behavior::Run(direction, target)
+            | Behavior::Crawl(direction, target) => (*direction, *target),
             // Other behavior than movement are keep as it
             _ => return behavior,
         };
@@ -97,9 +157,9 @@ impl Processor<'_> {
 
         match force {
             MovementForce::None => behavior,
-            MovementForce::Sneak => Behavior::Crawl(direction),
-            MovementForce::Walk => Behavior::Walk(direction),
-            MovementForce::Run => Behavior::Run(direction),
+            MovementForce::Sneak => Behavior::Crawl(direction, target),
+            MovementForce::Walk => Behavior::Walk(direction, target),
+            MovementForce::Run => Behavior::Run(direction, target),
         }
     }
 
@@ -108,8 +168,8 @@ impl Processor<'_> {
         matches!(
             (force, behavior),
             (MovementForce::Sneak, _)
-                | (MovementForce::Walk, Behavior::Walk(_) | Behavior::Run(_))
-                | (MovementForce::Run, Behavior::Run(_))
+                | (MovementForce::Walk, Behavior::Walk(..) | Behavior::Run(..))
+                | (MovementForce::Run, Behavior::Run(..))
         )
     }
 
@@ -146,7 +206,9 @@ impl Processor<'_> {
         _intent: &Intent,
     ) -> Vec<Force> {
         match behavior {
-            Behavior::Walk(direction) | Behavior::Run(direction) | Behavior::Crawl(direction) => {
+            Behavior::Walk(direction, _)
+            | Behavior::Run(direction, _)
+            | Behavior::Crawl(direction, _) => {
                 let nominal_speed = behavior.nominal_speed(&self.world.w);
                 // TODO: here use fatigue, injures, etc
                 // Tile factor applies in the same condition than the tile behavior modification

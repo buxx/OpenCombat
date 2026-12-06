@@ -71,6 +71,7 @@ impl Args {
             | TestCase::Hedge => Duration::from_secs(10),
             TestCase::Suppressed | TestCase::SuppressFire => Duration::from_secs(45),
             TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => Duration::from_secs(30),
+            TestCase::EngageWhileRunning => Duration::from_secs(45),
         }
     }
 }
@@ -86,6 +87,8 @@ enum TestCase {
     SuppressFire,
     MoveToHiding,
     MoveToHidingThenDiscover,
+    /// Squad of two soldiers running and firing on an (unarmed) enemy
+    EngageWhileRunning,
 }
 
 pub fn main() -> Result<(), anyhow::Error> {
@@ -101,7 +104,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::FarMachineGun
         | TestCase::Hedge
         | TestCase::Suppressed
-        | TestCase::SuppressFire => PathBuf::from("mods/tests1"),
+        | TestCase::SuppressFire
+        | TestCase::EngageWhileRunning => PathBuf::from("mods/tests1"),
         TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => PathBuf::from("mods/std1"),
     };
     let map = PathBuf::from("maps/meadow1");
@@ -126,7 +130,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::Direct2
         | TestCase::EngageOneByOne
         | TestCase::MoveToHiding
-        | TestCase::MoveToHidingThenDiscover => w,
+        | TestCase::MoveToHidingThenDiscover
+        | TestCase::EngageWhileRunning => w,
         TestCase::FarMachineGun
         | TestCase::Suppressed
         | TestCase::SuppressFire
@@ -147,7 +152,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::SuppressFire
         | TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover => {}
-        TestCase::Suppressed => {
+        // Immortal to let each soldier fire on the enemy (first hit would kill it)
+        TestCase::Suppressed | TestCase::EngageWhileRunning => {
             WorldConfig::set_immortality(true);
         }
     };
@@ -228,6 +234,11 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
             soldier(w, Side::B, [389., 64., 0.]),
             soldier(w, Side::B, [389., 71., 0.]),
         ],
+        TestCase::EngageWhileRunning => vec![
+            armed(Side::A, [100., 250., 0.], "Weapon3"),
+            armed(Side::A, [100., 265., 0.], "Weapon3"),
+            soldier(w, Side::B, [300., 150., 0.]),
+        ],
     }
 }
 
@@ -276,6 +287,14 @@ fn squads(
             ),
             squad(individuals, &[2, 3], vec![Order::Hide(Direction::WEST)]),
         ],
+        TestCase::EngageWhileRunning => vec![
+            squad(
+                individuals,
+                &[0, 1],
+                vec![Order::MoveFastTo(WorldVec2::new(450., 250.))],
+            ),
+            squad(individuals, &[2], vec![]),
+        ],
     }
 }
 
@@ -323,7 +342,8 @@ fn install(app: &mut bevy::app::App) {
         | TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover
         | TestCase::SuppressFire
-        | TestCase::Hedge => {
+        | TestCase::Hedge
+        | TestCase::EngageWhileRunning => {
             #[cfg(feature = "test")]
             app.add_systems(Update, (tracking,))
                 .add_observer(on_spawn_projectile)
@@ -501,6 +521,12 @@ fn tracking(
                 && matches!(i2_visibility, Some(Visibility::Visible))
                 && matches!(i3_visibility, Some(Visibility::Visible))
         }
+        TestCase::EngageWhileRunning => [0, 1].into_iter().all(|shooter| {
+            state
+                .last_shoots
+                .iter()
+                .any(|(i, _)| *i == oc_individual::IndividualIndex(shooter))
+        }),
     } {
         if state.success.is_none() {
             state.success = Some(Instant::now());

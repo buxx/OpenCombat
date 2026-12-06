@@ -228,6 +228,33 @@ pub struct WorldConfig {
     /// Tile distance to take into account to determine best tile opacity (and hide_opacity_bonus)
     #[getset(set_with = "pub")]
     tiles_radius_opacity_picking: u64,
+    /// Maximum distance at which a walking individual fires on a target it chose itself
+    #[getset(set_with = "pub")]
+    walk_fire_max_distance: Meters,
+    /// Maximum distance at which a running individual fires on a target it chose itself
+    #[getset(set_with = "pub")]
+    run_fire_max_distance: Meters,
+    /// Maximum distance at which a crawling individual fires on a target it chose itself
+    #[getset(set_with = "pub")]
+    crawl_fire_max_distance: Meters,
+    /// Aiming duration factor when walking
+    #[getset(set_with = "pub")]
+    walking_aim_factor: f32,
+    /// Aiming duration factor when running
+    #[getset(set_with = "pub")]
+    running_aim_factor: f32,
+    /// Aiming duration factor when crawling
+    #[getset(set_with = "pub")]
+    crawling_aim_factor: f32,
+    /// Reloading duration factor when walking
+    #[getset(set_with = "pub")]
+    walking_reload_factor: f32,
+    /// Reloading duration factor when running
+    #[getset(set_with = "pub")]
+    running_reload_factor: f32,
+    /// Reloading duration factor when crawling
+    #[getset(set_with = "pub")]
+    crawling_reload_factor: f32,
     #[getset(set_with = "pub")]
     walk_nominal_speed: MetersSeconds,
     #[getset(set_with = "pub")]
@@ -314,6 +341,16 @@ impl WorldConfig {
         let hide_opacity_bonus_meter_factor = 0.005;
         let tiles_radius_opacity_picking = 1;
 
+        let walk_fire_max_distance = Meters(100.0);
+        let run_fire_max_distance = Meters(70.0);
+        let crawl_fire_max_distance = Meters(50.0);
+        let walking_aim_factor = 2.5;
+        let running_aim_factor = 5.0;
+        let crawling_aim_factor = 3.0;
+        let walking_reload_factor = 1.5;
+        let running_reload_factor = 3.0;
+        let crawling_reload_factor = 2.5;
+
         let walk_nominal_speed = MetersSeconds(1.2);
         let run_nominal_speed = MetersSeconds(2.7);
         let crawl_nominal_speed = MetersSeconds(0.50);
@@ -381,6 +418,15 @@ impl WorldConfig {
             hide_opacity_bonus_ends,
             hide_opacity_bonus_meter_factor,
             tiles_radius_opacity_picking,
+            walk_fire_max_distance,
+            run_fire_max_distance,
+            crawl_fire_max_distance,
+            walking_aim_factor,
+            running_aim_factor,
+            crawling_aim_factor,
+            walking_reload_factor,
+            running_reload_factor,
+            crawling_reload_factor,
             walk_nominal_speed,
             run_nominal_speed,
             crawl_nominal_speed,
