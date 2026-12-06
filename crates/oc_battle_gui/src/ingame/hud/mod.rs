@@ -36,6 +36,7 @@ impl Plugin for HudPlugin {
                     scroll_under_cursor::<squad::SquadDetails>,
                     squads::update_squad_behaviors,
                     squads::update_squad_status_colors,
+                    squads::update_squad_member_squares,
                     squad::update_rows,
                     remaining::tick_remaining,
                     minimap::load_image,

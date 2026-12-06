@@ -340,7 +340,7 @@ fn kia_visibility(status: Status) -> Visibility {
     }
 }
 
-fn status_color(status: Status) -> Color {
+pub fn status_color(status: Status) -> Color {
     match status {
         Status::Operational => STATUS_OPERATIONAL_BG,
         Status::Stunned(_) => STATUS_STUNNED_BG,

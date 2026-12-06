@@ -11,6 +11,7 @@ use crate::{
 };
 
 use bevy::prelude::*;
+use oc_individual::IndividualIndex;
 use oc_individual::squad::{Squad, SquadIndex, SquadStatus};
 use oc_mod::illustration::IllustrationKind;
 use oc_root::files::Files;
@@ -28,10 +29,11 @@ const STATUS_BG_CASUALITIES: Color = Color::srgb(0.7, 0.6, 0.05);
 const STATUS_BG_PARTIALLY_DESTROYED: Color = Color::srgb(0.7, 0.1, 0.1);
 const STATUS_BG_DESTROYED: Color = Color::srgb(0.3, 0., 0.);
 
-const SQUAD_CELL_WIDTH: f32 = 122.;
+const SQUAD_CELL_WIDTH: f32 = 185.;
 const SQUAD_CELL_HEIGHT: f32 = 52.;
 const SQUAD_ICON_WIDTH: f32 = 50.;
 const SQUAD_ICON_HEIGHT: f32 = 50.;
+const MEMBER_SQUARE_SIZE: f32 = 5.;
 
 #[derive(Component, Default, Clone)]
 pub struct SquadGrid;
@@ -44,6 +46,13 @@ pub struct SquadBehaviorText(pub Option<SquadIndex>);
 
 #[derive(Component)]
 pub struct SquadCell(pub SquadIndex);
+
+/// Container of squad member status squares
+#[derive(Component, Default, Clone)]
+pub struct SquadMembersRow(pub Option<SquadIndex>);
+
+#[derive(Component)]
+pub struct SquadMemberSquare(pub IndividualIndex);
 
 pub fn squads_column() -> impl Scene {
     bsn! {
@@ -132,6 +141,10 @@ fn squad_cell(
                 TextFont { font_size: px(14) }
                 Pickable::IGNORE
                 TextColor(Color::srgb(0.3, 0.5, 1.0))
+                --
+                SquadMembersRow(i)
+                Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: px(1), row_gap: px(1) }
+                Pickable::IGNORE
             ]
         ]
     }
@@ -263,4 +276,51 @@ pub fn update_squad_status_colors(
             bg.0 = color;
         }
     }
+}
+
+pub fn update_squad_member_squares(
+    mut commands: Commands,
+    world: Res<World>,
+    rows: Query<(Entity, &SquadMembersRow, Option<&Children>)>,
+    mut squares: Query<(&SquadMemberSquare, &mut BackgroundColor)>,
+    time: Res<Time>,
+    mut timer: Local<Option<Timer>>,
+) {
+    every!(timer, time, Duration::from_secs(1));
+
+    for (entity, row, children) in &rows {
+        if children.is_some_and(|c| !c.is_empty()) {
+            continue;
+        }
+        let_some!(i = row.0, continue);
+        let_some!(squad = world.squad(i), continue);
+        for member in &squad.members {
+            commands.spawn((
+                SquadMemberSquare(*member),
+                Node {
+                    width: px(MEMBER_SQUARE_SIZE),
+                    height: px(MEMBER_SQUARE_SIZE),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                BackgroundColor(member_color(&world, *member)),
+                Pickable::IGNORE,
+                ChildOf(entity),
+            ));
+        }
+    }
+
+    for (square, mut bg) in &mut squares {
+        let color = member_color(&world, square.0);
+        if bg.0 != color {
+            bg.0 = color;
+        }
+    }
+}
+
+fn member_color(world: &World, i: IndividualIndex) -> Color {
+    world
+        .individual(i)
+        .map(|individual| super::squad::status_color(individual.status))
+        .unwrap_or(Color::NONE)
 }
