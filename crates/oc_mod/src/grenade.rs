@@ -52,6 +52,11 @@ impl Grenade {
     }
 }
 
+/// Penetration force of frag grenade explosion (penetrates natures like trench with lower
+/// `penetration_resistance`)
+const FRAG_PENETRATION_FORCE: f32 = 0.05;
+const FRAG_DESTRUCTION_FORCE: f32 = 0.05;
+
 impl From<Grenade> for Explosion {
     fn from(value: Grenade) -> Self {
         match value.nature {
@@ -61,9 +66,9 @@ impl From<Grenade> for Explosion {
                 shrapnel_rayon: value.shrapnel_rayon,
                 suppress_rayon: value.suppress_rayon,
                 destruction_rayon: Meters(0.0),
-                destruction_force: 0.0,
+                destruction_force: FRAG_DESTRUCTION_FORCE,
                 shrapnel_quantity: value.shrapnel_quantity,
-                penetration_force: 0.0,
+                penetration_force: FRAG_PENETRATION_FORCE,
             },
             GrenadeNature::Smoke => Self {
                 kill_rayon: Meters(0.0),

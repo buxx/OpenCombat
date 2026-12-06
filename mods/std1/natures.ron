@@ -298,6 +298,8 @@
         z: Meters(0.),
         deny: [],
         hiding_save: 0.85,
+        explosion_protection: true,
+        penetration_resistance: 0.0,
         crater: Mud,
         destruction_resistance: 0.1,
         crawling_opacity_bonus: 0.9,

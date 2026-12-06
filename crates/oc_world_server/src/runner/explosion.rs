@@ -142,16 +142,18 @@ impl<E: Client> super::State<E> {
                 .filter(|i| !crew.contains_key(i))
                 .collect();
 
-            // Individuals in kill rayon die, unless protected by an interior
+            // Individuals in kill rayon die, unless protected by an interior or their tile nature
             for i in &individuals {
+                let individual_position = world.individual(*i).position.into();
                 if distance(*i) <= kill_rayon
                     && !protected_by_interior(
                         &world,
                         mod_,
                         &explosion,
-                        world.individual(*i).position.into(),
+                        individual_position,
                         position,
                     )
+                    && !protected_by_nature(&world, mod_, &explosion, individual_position, position)
                 {
                     killed.insert(*i);
                     #[cfg(feature = "battle_instrument")]
@@ -513,6 +515,36 @@ fn protected_by_interior(
         })
 }
 
+/// Individual on a tile whose nature has `explosion_protection` (like a trench) is protected when:
+/// - explosion is on a tile with an `explosion_protection` nature and this nature
+///   `penetration_resistance` is superior or equal to explosion penetration force
+/// - explosion is on a tile without `explosion_protection` nature (outside)
+fn protected_by_nature(
+    world: &World,
+    mod_: &Mod,
+    explosion: &Explosion,
+    individual: WorldVec2,
+    position: WorldVec2,
+) -> bool {
+    let w = &world.w;
+    let protecting = |at: WorldVec2| {
+        tile_nature(world, WorldTileIndex::from_(TileXy::from_(at, w), w))
+            .map(|n| mod_.nature(n))
+            .filter(|n| n.explosion_protection)
+    };
+
+    if protecting(individual).is_none() {
+        return false;
+    }
+
+    match protecting(position) {
+        // Explosion inside: protected if nature resists to explosion penetration
+        Some(nature) => nature.penetration_resistance >= explosion.penetration_force,
+        // Explosion outside
+        None => true,
+    }
+}
+
 /// Nature given to tile destructed in interior: one of the interior ones, else the first nature of
 /// one of the default alters (picked by tile index)
 fn interior_destruction_alter(
@@ -612,6 +644,11 @@ fn shrapnels(
         .filter(|i| {
             let p = world.individual(*i).position.into();
             !world.interiors.iter().any(|interior| interior.contains(p))
+        })
+        // Individuals protected by their tile nature (like trench) are not concerned
+        .filter(|i| {
+            let p = world.individual(*i).position.into();
+            !protected_by_nature(world, mod_, explosion, p, WorldVec2::new(start.x, start.y))
         })
         .collect();
     let mut killed = FxHashSet::default();
@@ -724,6 +761,71 @@ mod tests {
         // Then
         assert!(killed.contains(&IndividualIndex(0)));
         assert!(!killed.contains(&IndividualIndex(1)));
+    }
+
+    #[test]
+    fn test_protected_by_nature() {
+        // Given: two adjacent trench tiles, individual in the first one
+        let w = WorldConfig::new(100, 100);
+        let ppt = w.geo_pixels_per_tile() as f32;
+        let tile_at =
+            |x: f32, y: f32| WorldTileIndex::from_(TileXy::from_(WorldVec2::new(x, y), &w), &w);
+        let individual = WorldVec2::new(ppt * 10.5, ppt * 10.5);
+        let in_trench = WorldVec2::new(ppt * 11.5, ppt * 10.5);
+        let outside = WorldVec2::new(ppt * 12.5, ppt * 10.5);
+        let off_trench = WorldVec2::new(ppt * 20.5, ppt * 20.5);
+        let world = ::tests::world::TestWorld::builder().build().make(&w);
+        let trench = world.mod_().nature_index("Trench").unwrap();
+        let world = ::tests::world::TestWorld::builder()
+            .altered_tiles(vec![
+                AlteredTile::new(tile_at(individual.x, individual.y), trench),
+                AlteredTile::new(tile_at(in_trench.x, in_trench.y), trench),
+            ])
+            .build()
+            .make(&w);
+        let mod_ = world.mod_();
+        let explosion = |penetration_force: f32| Explosion {
+            kill_rayon: Meters(10.),
+            stunned_rayon: Meters(0.),
+            shrapnel_rayon: Meters(0.),
+            suppress_rayon: Meters(0.),
+            destruction_rayon: Meters(0.),
+            destruction_force: 0.,
+            shrapnel_quantity: 0,
+            penetration_force,
+        };
+
+        // Explosion outside trench: protected
+        assert!(protected_by_nature(
+            &world,
+            mod_,
+            &explosion(1.),
+            individual,
+            outside
+        ));
+        // Explosion inside trench: protected only if trench resists penetration (0.0)
+        assert!(protected_by_nature(
+            &world,
+            mod_,
+            &explosion(0.),
+            individual,
+            in_trench
+        ));
+        assert!(!protected_by_nature(
+            &world,
+            mod_,
+            &explosion(0.5),
+            individual,
+            in_trench
+        ));
+        // Individual not in trench: not protected
+        assert!(!protected_by_nature(
+            &world,
+            mod_,
+            &explosion(0.),
+            off_trench,
+            outside
+        ));
     }
 
     #[test]

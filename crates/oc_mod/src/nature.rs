@@ -129,6 +129,10 @@ pub struct NatureRaw {
     #[serde(default = "default_hiding_save")]
     pub hiding_save: f32,
     #[serde(default)]
+    pub explosion_protection: bool,
+    #[serde(default = "default_penetration_resistance")]
+    pub penetration_resistance: f32,
+    #[serde(default)]
     /// Names of the alterations (like debris)
     pub alters: Vec<String>,
     /// Kind of crater
@@ -160,6 +164,8 @@ impl From<NatureRaw> for Nature {
             destruction_alter: None,
             destruction_resistance: value.destruction_resistance,
             hiding_save: value.hiding_save,
+            explosion_protection: value.explosion_protection,
+            penetration_resistance: value.penetration_resistance,
             alters: vec![],
             crater: value.crater,
         }
@@ -186,6 +192,12 @@ pub struct Nature {
     /// Chance (0.0 to 1.0) that a projectile hitting an individual hiding (and not aiming) on
     /// this nature is stopped by cover instead of hitting him
     pub hiding_save: f32,
+    /// Individuals on this nature are protected from explosions outside of this nature (like
+    /// in an interior)
+    pub explosion_protection: bool,
+    /// Individuals on this nature (with `explosion_protection`) are killed by explosion on this
+    /// nature only if explosion penetration force is superior to this value
+    pub penetration_resistance: f32,
     /// When AlternateTile exist, pick from its Nature `alters` values to GUI display,
     pub alters: Vec<Alter>,
     /// Kind of crater an explosion leaves on this nature
@@ -352,6 +364,10 @@ fn default_destruction_resistance() -> f32 {
 }
 
 fn default_hiding_save() -> f32 {
+    0.0
+}
+
+fn default_penetration_resistance() -> f32 {
     0.0
 }
 
