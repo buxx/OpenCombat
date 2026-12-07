@@ -65,6 +65,17 @@ fn on_set_master_volume(set: On<SetMasterVolume>, mut volumes: ResMut<BusVolumes
 }
 
 impl BusVolumes {
+    /// All volumes at zero (no sound at all)
+    pub fn muted() -> Self {
+        Self {
+            master: 0.0,
+            fire: 0.0,
+            effects: 0.0,
+            explosion: 0.0,
+            ui: 0.0,
+        }
+    }
+
     pub fn linear(&self, bus: SoundBus) -> f32 {
         match bus {
             SoundBus::Fire => self.fire,

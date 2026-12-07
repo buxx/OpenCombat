@@ -90,7 +90,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         .region_height(10)
         .install(Box::new(install))
         .snapshot(snapshot)
-        .test_app_exit_code(args.test);
+        .test_app_exit_code(args.test)
+        .mute(args.test);
 
     example.build().run()?;
 

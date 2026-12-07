@@ -81,6 +81,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
 
     let example = run::Example::builder()
+        .mute(args.test)
         .world(map)
         .mod_(mod_)
         .install(Box::new(setup))

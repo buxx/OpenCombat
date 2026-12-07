@@ -38,6 +38,9 @@ pub struct Example {
     install: Option<InstallFn>,
     #[builder(default)]
     test_app_exit_code: bool,
+    /// Force all sounds volume to zero
+    #[builder(default)]
+    mute: bool,
     #[builder(default = 10)]
     regions_width: u64,
     #[builder(default = 10)]
@@ -147,10 +150,21 @@ impl Example {
             .see_all_enemies(self.see_all_enemies);
         let config = config.build();
 
+        let install: Option<InstallFn> = if self.mute {
+            let install = self.install;
+            Some(Box::new(move |app: &mut bevy::app::App| {
+                app.insert_resource(oc_battle_gui::fx::BusVolumes::muted());
+                if let Some(install) = &install {
+                    install(app);
+                }
+            }))
+        } else {
+            self.install
+        };
+
         #[cfg(feature = "test")]
         let install: Option<InstallFn> = {
             let tracker = tracker.clone();
-            let install = self.install;
             Some(Box::new(move |app: &mut bevy::app::App| {
                 app.insert_resource(TrackerRes(tracker.clone()));
                 if let Some(install) = &install {
@@ -158,8 +172,6 @@ impl Example {
                 }
             }))
         };
-        #[cfg(not(feature = "test"))]
-        let install = self.install;
 
         let app_exit = oc_battle_gui::run::run()
             .config(config)

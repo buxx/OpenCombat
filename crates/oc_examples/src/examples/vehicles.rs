@@ -239,6 +239,7 @@ pub fn main() -> Result<(), anyhow::Error> {
         .world(map)
         .mod_(mod_)
         .test_app_exit_code(args.test)
+        .mute(args.test)
         .snapshot(snapshot);
 
     let example = example.install({

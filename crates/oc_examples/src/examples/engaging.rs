@@ -230,7 +230,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         .world(map)
         .mod_(mod_)
         .snapshot(snapshot)
-        .test_app_exit_code(args.test);
+        .test_app_exit_code(args.test)
+        .mute(args.test);
 
     #[cfg(feature = "test")]
     let example = example.install(Box::new(install));

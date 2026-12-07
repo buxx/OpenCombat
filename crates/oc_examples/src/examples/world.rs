@@ -275,6 +275,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = builder.build(w, &mod_)?;
 
     let example = run::Example::builder()
+        .mute(args.test)
         .world(PathBuf::from(MAP))
         .mod_(mod_path)
         .install(Box::new(move |app| setup(app, center, speed, bullet)))

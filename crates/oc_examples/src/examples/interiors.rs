@@ -223,7 +223,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         .world(map)
         .mod_(args.mod_.clone())
         .snapshot(snapshot)
-        .test_app_exit_code(args.test);
+        .test_app_exit_code(args.test)
+        .mute(args.test);
 
     let example = example.install(Box::new(install));
 

@@ -77,6 +77,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .install(Box::new(install))
         .snapshot(snapshot)
         .test_app_exit_code(args.test)
+        .mute(args.test)
         .build();
 
     #[cfg(feature = "test")]

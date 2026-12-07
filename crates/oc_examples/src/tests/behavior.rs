@@ -68,6 +68,7 @@ pub fn run(
         .world(map)
         .mod_(mod_)
         .test_app_exit_code(test)
+        .mute(test)
         .snapshot(snapshot);
 
     let example = example.install(tests.0);
