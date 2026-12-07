@@ -57,6 +57,12 @@ Anti-tank weapon shot sounds (freesound.org, mono, pitch variations, loudness no
 
 - AntiTankFire1-3 (M1A1 Bazooka, PIAT, Panzerschreck, Panzerfaust) : "Tire Bead Seater Air Blast" by j_soundeffects, CC BY 4.0 -- https://freesound.org/s/863981/
 
+Ambient battle sounds (pixabay.com, Pixabay Content License, denoised, loudness normalized, 10s fade in/out):
+
+- Ambient1 : "Distant Warfare" by freesound_community -- https://pixabay.com/sound-effects/film-special-effects-distant-warfare-51848/
+- Ambient2 : "Distant gunfire" by TheStoryRug -- https://pixabay.com/sound-effects/film-special-effects-distant-gunfire-355500/
+- Ambient3 : "Distant War" by Armed_Unit -- https://pixabay.com/sound-effects/film-special-effects-distant-war-377958/
+
 Illustrations (Wikimedia Commons, cropped and resized):
 
 - Individuals:

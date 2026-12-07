@@ -24,14 +24,16 @@ pub enum SoundBus {
     Effects,
     Explosion,
     Ui,
+    Ambiance,
 }
 
 impl SoundBus {
-    pub const ALL: [SoundBus; 4] = [
+    pub const ALL: [SoundBus; 5] = [
         SoundBus::Fire,
         SoundBus::Effects,
         SoundBus::Explosion,
         SoundBus::Ui,
+        SoundBus::Ambiance,
     ];
 }
 

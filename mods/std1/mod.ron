@@ -51,5 +51,6 @@ Mod (
       "BulletMetalImpact6.ogg"
       ],
     unpin_grenade: ["Unpin1.ogg", "Unpin2.ogg"],
+    ambient: ["Ambient1.ogg", "Ambient2.ogg", "Ambient3.ogg"],
   ),
 )

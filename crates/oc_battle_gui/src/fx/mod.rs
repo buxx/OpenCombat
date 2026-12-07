@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy_hanabi::prelude::EffectAsset;
 use oc_physics::fx::{Audio, Fx, SoundBus, Visual};
 use oc_root::{WcfgFrom, geo::ScreenVec2};
-use oc_utils::let_some;
+use oc_utils::{let_some, true_};
 
 use crate::{ingame::BattlePhase, states::GameConfig};
 
@@ -29,6 +29,9 @@ struct Emitter;
 #[derive(Component)]
 struct Bus(SoundBus);
 
+#[derive(Component)]
+struct Ambient;
+
 #[derive(Debug, Resource)]
 pub struct BusVolumes {
     pub master: f32,
@@ -36,6 +39,7 @@ pub struct BusVolumes {
     pub effects: f32,
     pub explosion: f32,
     pub ui: f32,
+    pub ambiance: f32,
 }
 
 impl Default for BusVolumes {
@@ -46,6 +50,7 @@ impl Default for BusVolumes {
             effects: 0.7,
             explosion: 2.5,
             ui: 0.6,
+            ambiance: 0.5,
         }
     }
 }
@@ -73,6 +78,7 @@ impl BusVolumes {
             effects: 0.0,
             explosion: 0.0,
             ui: 0.0,
+            ambiance: 0.0,
         }
     }
 
@@ -82,6 +88,7 @@ impl BusVolumes {
             SoundBus::Effects => self.effects,
             SoundBus::Explosion => self.explosion,
             SoundBus::Ui => self.ui,
+            SoundBus::Ambiance => self.ambiance,
         }
     }
 
@@ -91,6 +98,7 @@ impl BusVolumes {
             SoundBus::Effects => &mut self.effects,
             SoundBus::Explosion => &mut self.explosion,
             SoundBus::Ui => &mut self.ui,
+            SoundBus::Ambiance => &mut self.ambiance,
         }
     }
 
@@ -132,8 +140,10 @@ impl Plugin for FxPlugin {
                     apply_bus_volumes,
                     explosion::animate,
                     particles::despawn_finished,
+                    play_ambient.run_if(in_state(BattlePhase::Fight)),
                 ),
-            );
+            )
+            .add_systems(OnExit(BattlePhase::Fight), stop_ambient);
         #[cfg(feature = "debug")]
         app.add_systems(Update, explosion::draw_debug);
     }
@@ -149,6 +159,38 @@ pub fn play_phase_start(commands: &mut Commands, g: &GameConfig, phase: BattlePh
     };
     let_some!(sound = sound, return);
     commands.trigger(FxEvent(Fx::Audio(Audio::Play(sound))));
+}
+
+/// Chain random ambient sounds while fighting: start a new one when previous is finished
+fn play_ambient(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    g: Res<GameConfig>,
+    files: Res<GuiFiles>,
+    volumes: Res<BusVolumes>,
+    playing: Query<(), With<Ambient>>,
+) {
+    true_!(playing.is_empty(), return);
+    let_some!(g = &g.0, return);
+    let_some!(files = &files.0, return);
+    let_some!(sound = g.mod_.pick_ambient_sound(), return);
+
+    let sound = g.mod_.sound(sound);
+    let path = files.sounds().join(&sound.name);
+    tracing::debug!(name = "fx-ambient", path=?path);
+
+    commands.spawn((
+        Ambient,
+        Bus(SoundBus::Ambiance),
+        AudioPlayer::new(asset_server.load(path)),
+        PlaybackSettings::DESPAWN.with_volume(volumes.volume(SoundBus::Ambiance)),
+    ));
+}
+
+fn stop_ambient(mut commands: Commands, playing: Query<Entity, With<Ambient>>) {
+    for entity in &playing {
+        commands.entity(entity).despawn();
+    }
 }
 
 fn setup(mut commands: Commands) {

@@ -359,6 +359,7 @@ impl Mod {
             bullet_wall_impact: many(&names.bullet_wall_impact)?,
             bullet_metal_impact: many(&names.bullet_metal_impact)?,
             unpin_grenade: many(&names.unpin_grenade)?,
+            ambient: many(&names.ambient)?,
         })
     }
 
@@ -378,6 +379,10 @@ impl Mod {
 
     pub fn pick_die_sound(&self) -> Option<SoundIndex> {
         sound::pick(&self.sound_groups.die)
+    }
+
+    pub fn pick_ambient_sound(&self) -> Option<SoundIndex> {
+        sound::pick(&self.sound_groups.ambient)
     }
 
     pub fn illustration_from_name(
@@ -547,6 +552,8 @@ mod tests {
 
         assert_eq!(groups.die.len(), 13);
         assert_eq!(groups.unpin_grenade.len(), 2);
+        assert_eq!(groups.ambient.len(), 3);
+        assert!(mod_.pick_ambient_sound().is_some());
         assert!(mod_.pick_unpin_grenade_sound().is_some());
         assert!(groups.main_click.is_some());
         assert!(groups.secondary_click.is_some());
