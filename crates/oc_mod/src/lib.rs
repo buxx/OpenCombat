@@ -608,19 +608,19 @@ mod tests {
             (
                 "M1A1 Bazooka",
                 weapons::WeaponType::RocketLauncher,
-                370.,
+                140.,
                 "HEAT 60mm M6A3 rocket",
             ),
             (
                 "PIAT",
                 weapons::WeaponType::SpigotMortar,
-                320.,
+                100.,
                 "HEAT 83mm PIAT bomb",
             ),
             (
                 "Panzerschreck RPzB 54",
                 weapons::WeaponType::RocketLauncher,
-                180.,
+                120.,
                 "HEAT 88mm RPzB Gr. 4322 rocket",
             ),
             (
