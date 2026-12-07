@@ -350,6 +350,7 @@ pub fn on_click(
     world: Res<crate::world::World>,
     individuals: Query<&IndividualIndex>,
     vehicles: Query<&VehicleIndex>,
+    parents: Query<&ChildOf>,
     network: Res<crate::network::state::State>,
     input: Res<crate::ingame::input::State>,
 ) {
@@ -377,6 +378,7 @@ pub fn on_click(
         identity.side.opposite(),
         &individuals,
         &vehicles,
+        &parents,
     );
 
     match click.button {
@@ -437,15 +439,18 @@ pub fn on_click(
 
 /// Individual to engage when cursor is over `entity`: an opposite (`side`) engageable individual,
 /// or a crew member of an opposite vehicle (its chassis act as its crew squad). Else, the trace
-/// of a lost opposite individual near `point`.
-fn engage_target(
+/// of a lost opposite individual near `point`. Clicked `entity` can be a child sprite (like a
+/// vehicle turret): its root entity is considered.
+pub fn engage_target(
     entity: Entity,
     point: WorldVec2,
     world: &crate::world::World,
     side: oc_root::side::Side,
     individuals: &Query<&IndividualIndex>,
     vehicles: &Query<&VehicleIndex>,
+    parents: &Query<&ChildOf>,
 ) -> Option<oc_individual::IndividualIndex> {
+    let entity = parents.root_ancestor(entity);
     let hovered = match individuals.get(entity) {
         Ok(individual) => Some(individual.0).filter(|&i| world.engageable(i, side)),
         Err(_) => vehicles

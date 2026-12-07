@@ -23,12 +23,16 @@ use oc_battle_gui::{
             Gesture, SetBehaviorEvent, SetGestureEvent, SetMagazinesEvent, SetStatusEvent,
             SetWeaponsEvent, Status,
         },
-        input::projectile::InsertProjectileEvent,
+        input::{left_click::order::engage_target, projectile::InsertProjectileEvent},
+        vehicle::VehicleTurret,
     },
+    network::output::ToServerEvent,
     states::Game,
     world::World,
 };
 use oc_individual::order::Order;
+#[cfg(feature = "test")]
+use oc_network::ToServer;
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
 use oc_root::{
@@ -78,7 +82,9 @@ impl Args {
             TestCase::Suppressed | TestCase::SuppressFire => Duration::from_secs(45),
             TestCase::MoveToHiding | TestCase::MoveToHidingThenDiscover => Duration::from_secs(30),
             TestCase::EngageWhileRunning => Duration::from_secs(45),
-            TestCase::EngageTankWithAntiTank => Duration::from_secs(30),
+            TestCase::EngageTankWithAntiTank
+            | TestCase::EngageTankOrderWithBazookaTeam
+            | TestCase::EngageLostTankWithBazookaTeam => Duration::from_secs(30),
         }
     }
 }
@@ -99,6 +105,15 @@ enum TestCase {
     /// Soldier owning a rifle and an anti-tank weapon (bazooka) engages an enemy tank: he must use
     /// the anti-tank weapon (rifle can't target the tank crew) and destroy the tank
     EngageTankWithAntiTank,
+    /// Bazooka team (bazooka gunner owning a carbine, and a rifleman assistant) receives (during
+    /// the game, like given by the player by clicking on the vehicle) an engage order on an enemy
+    /// static tank: the bazooka must be fired and no bullet must be fired on the tank (primary
+    /// weapons are useless against a tank)
+    EngageTankOrderWithBazookaTeam,
+    /// Bazooka team ordered to engage an enemy tank seen through a hedge gap. The tank then moves
+    /// behind the hedge (its crew become traces): no bullet must be fired on the trace (suppress
+    /// fire uses primary weapons, useless against a tank)
+    EngageLostTankWithBazookaTeam,
 }
 
 /// Soldier armed with a rifle and an anti-tank weapon (std1 mod)
@@ -109,6 +124,21 @@ const AT_SOLDIER: [f32; 3] = [250., 350., 0.];
 /// Enemy tank (without shells, to not fire back) at 40m (200px) of the soldier
 const AT_TANK_TYPE: &str = "M4 Sherman";
 const AT_TANK: [f32; 2] = [250., 150.];
+/// Bazooka team (std1 mod "Bazooka team" squad)
+const BT_GUNNER_PRIMARY: &str = "M1 Carbine";
+const BT_GUNNER_MAGAZINE: &str = "M1Carbine15x";
+const BT_ASSISTANT_PRIMARY: &str = "M1 Garand";
+const BT_ASSISTANT_MAGAZINE: &str = "Garand8x";
+const BT_GUNNER: [f32; 3] = [250., 350., 0.];
+const BT_ASSISTANT: [f32; 3] = [260., 350., 0.];
+/// Static enemy tank, at 40m of the team
+const BT_TANK: [f32; 2] = [250., 150.];
+/// Enemy tank in the hedge gap (visible from the team), then moving north behind the hedge
+const BT_LOST_TANK: [f32; 2] = [430., 360.];
+const BT_LOST_TANK_DESTINATION: [f32; 2] = [430., 60.];
+/// No bullet must be fired during this duration
+#[cfg(feature = "test")]
+const BT_NO_BULLET_DURATION: f32 = 15.;
 
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;
@@ -127,7 +157,9 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::EngageWhileRunning => PathBuf::from("mods/tests1"),
         TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover
-        | TestCase::EngageTankWithAntiTank => PathBuf::from("mods/std1"),
+        | TestCase::EngageTankWithAntiTank
+        | TestCase::EngageTankOrderWithBazookaTeam
+        | TestCase::EngageLostTankWithBazookaTeam => PathBuf::from("mods/std1"),
     };
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
@@ -155,7 +187,9 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover
         | TestCase::EngageWhileRunning
-        | TestCase::EngageTankWithAntiTank => w,
+        | TestCase::EngageTankWithAntiTank
+        | TestCase::EngageTankOrderWithBazookaTeam
+        | TestCase::EngageLostTankWithBazookaTeam => w,
         TestCase::FarMachineGun
         | TestCase::Suppressed
         | TestCase::SuppressFire
@@ -176,7 +210,9 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::SuppressFire
         | TestCase::MoveToHiding
         | TestCase::MoveToHidingThenDiscover
-        | TestCase::EngageTankWithAntiTank => {}
+        | TestCase::EngageTankWithAntiTank
+        | TestCase::EngageTankOrderWithBazookaTeam
+        | TestCase::EngageLostTankWithBazookaTeam => {}
         // Immortal to let each soldier fire on the enemy (first hit would kill it)
         TestCase::Suppressed | TestCase::EngageWhileRunning => {
             WorldConfig::set_immortality(true);
@@ -281,19 +317,68 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
                 .magazines(vec![round; 2])
                 .build()
                 .make(w);
-            // Full crew of the tank
-            let crew = mod_
-                .vehicle_from_name(AT_TANK_TYPE)
-                .unwrap()
-                .crew
-                .iter()
-                .map(|role| {
-                    soldier(w, Side::B, [AT_TANK[0], AT_TANK[1], 0.])
-                        .with_embarked(Some((VehicleIndex(0), *role)))
-                });
-            std::iter::once(soldier_).chain(crew).collect()
+            std::iter::once(soldier_)
+                .chain(tank_crew(w, mod_, AT_TANK))
+                .collect()
+        }
+        TestCase::EngageTankOrderWithBazookaTeam | TestCase::EngageLostTankWithBazookaTeam => {
+            let tank = match args.case {
+                TestCase::EngageLostTankWithBazookaTeam => BT_LOST_TANK,
+                _ => BT_TANK,
+            };
+            let magazine = |name| mod_.magazine_from_name(name).unwrap().index();
+            let gunner = TestIndividual::builder()
+                .side(Side::A)
+                .position(WorldVec3::from(BT_GUNNER))
+                .weapons(
+                    TestWeapons::builder()
+                        .primary(TestWeapon::filled(mod_, BT_GUNNER_PRIMARY).make())
+                        .anti_tank(TestWeapon::filled(mod_, AT_WEAPON).make())
+                        .build()
+                        .make(),
+                )
+                .magazines(vec![
+                    magazine(BT_GUNNER_MAGAZINE),
+                    magazine(AT_ROUND),
+                    magazine(AT_ROUND),
+                ])
+                .build()
+                .make(w);
+            let assistant = TestIndividual::builder()
+                .side(Side::A)
+                .position(WorldVec3::from(BT_ASSISTANT))
+                .weapons(
+                    TestWeapons::builder()
+                        .primary(TestWeapon::filled(mod_, BT_ASSISTANT_PRIMARY).make())
+                        .build()
+                        .make(),
+                )
+                .magazines(vec![magazine(BT_ASSISTANT_MAGAZINE); 2])
+                .build()
+                .make(w);
+            std::iter::once(gunner)
+                .chain(std::iter::once(assistant))
+                .chain(tank_crew(w, mod_, tank))
+                .collect()
         }
     }
+}
+
+/// Full crew of the (`AT_TANK_TYPE`) tank
+fn tank_crew(
+    w: &WorldConfig,
+    mod_: &oc_mod::Mod,
+    position: [f32; 2],
+) -> Vec<oc_individual::Individual> {
+    mod_.vehicle_from_name(AT_TANK_TYPE)
+        .unwrap()
+        .crew
+        .iter()
+        .map(|role| {
+            soldier(w, Side::B, [position[0], position[1], 0.])
+                .with_embarked(Some((VehicleIndex(0), *role)))
+        })
+        .collect()
 }
 
 fn vehicles(
@@ -303,16 +388,21 @@ fn vehicles(
     args: &Args,
 ) -> Vec<Vehicle> {
     match args.case {
-        TestCase::EngageTankWithAntiTank => {
+        TestCase::EngageTankWithAntiTank | TestCase::EngageTankOrderWithBazookaTeam | TestCase::EngageLostTankWithBazookaTeam => {
+            let (position, direction) = match args.case {
+                TestCase::EngageTankOrderWithBazookaTeam => (BT_TANK, Direction::SOUTH),
+                TestCase::EngageLostTankWithBazookaTeam => (BT_LOST_TANK, Direction::NORTH),
+                _ => (AT_TANK, Direction::SOUTH),
+            };
             let type_ = mod_.vehicle_from_name(AT_TANK_TYPE).unwrap();
             vec![Vehicle::new(
                 Side::B,
                 type_.index(),
                 oc_mod::illustration::IllustrationIndex(0),
-                utils::on_ground(w, tiles, WorldVec2::from(AT_TANK)),
+                utils::on_ground(w, tiles, WorldVec2::from(position)),
                 vec![],
-                Direction::SOUTH,
-                Some(Direction::SOUTH),
+                direction,
+                Some(direction),
             )]
         }
         _ => vec![],
@@ -387,6 +477,37 @@ fn squads(
                     .make(),
             ]
         }
+        TestCase::EngageTankOrderWithBazookaTeam => {
+            let crew: Vec<_> = (2..individuals.len() as u64)
+                .map(oc_individual::IndividualIndex)
+                .collect();
+            vec![
+                // Engage order is given during the game (see `give_engage_order`)
+                squad(individuals, &[0, 1], vec![]),
+                TestSquad::builder()
+                    .side(Side::B)
+                    .position(WorldVec2::from(BT_TANK))
+                    .members(crew)
+                    .orders(vec![])
+                    .build()
+                    .make(),
+            ]
+        }
+        TestCase::EngageLostTankWithBazookaTeam => {
+            let crew: Vec<_> = (2..individuals.len() as u64)
+                .map(oc_individual::IndividualIndex)
+                .collect();
+            vec![
+                squad(individuals, &[0, 1], vec![Order::Engage(crew[0])]),
+                TestSquad::builder()
+                    .side(Side::B)
+                    .position(WorldVec2::from(BT_LOST_TANK))
+                    .members(crew)
+                    .orders(vec![Order::MoveTo(WorldVec2::from(BT_LOST_TANK_DESTINATION))])
+                    .build()
+                    .make(),
+            ]
+        }
     }
 }
 
@@ -398,6 +519,10 @@ struct State {
     success: Option<Instant>,
     start: Option<Instant>,
     last_shoots: Vec<(oc_individual::IndividualIndex, Instant)>,
+    /// Shooters of bullets (primary weapons)
+    bullet_shooters: Vec<oc_individual::IndividualIndex>,
+    /// Shooters of shells (anti-tank weapons)
+    shell_shooters: Vec<oc_individual::IndividualIndex>,
     gestures: Vec<(oc_individual::IndividualIndex, oc_individual::Gesture)>,
     statuses: Vec<(oc_individual::IndividualIndex, oc_individual::Status)>,
     behaviors: Vec<(
@@ -436,13 +561,57 @@ fn install(app: &mut bevy::app::App) {
         | TestCase::SuppressFire
         | TestCase::Hedge
         | TestCase::EngageWhileRunning
-        | TestCase::EngageTankWithAntiTank => {
+        | TestCase::EngageTankWithAntiTank
+        | TestCase::EngageTankOrderWithBazookaTeam
+        | TestCase::EngageLostTankWithBazookaTeam => {
             #[cfg(feature = "test")]
             app.add_systems(Update, (tracking,))
                 .add_observer(on_spawn_projectile)
                 .add_observer(on_set_weapons);
         }
     }
+
+    if let TestCase::EngageTankOrderWithBazookaTeam = args.case {
+        app.add_systems(Update, give_engage_order);
+    }
+}
+
+/// Give (once) to the bazooka team an engage order on the tank, as soon as it is visible. Like
+/// when the player clicks on the vehicle center: the clicked entity is the turret sprite (child of
+/// the chassis one). As in `order::on_click`, without target found, the engage order becomes a
+/// suppress one.
+#[cfg(feature = "test")]
+fn give_engage_order(
+    mut commands: Commands,
+    world: Res<World>,
+    turrets: Query<Entity, With<VehicleTurret>>,
+    individuals: Query<&IndividualIndex>,
+    vehicles: Query<&oc_battle_gui::ingame::vehicle::VehicleIndex>,
+    parents: Query<&ChildOf>,
+    mut given: Local<bool>,
+) {
+    true_!(!*given, return);
+    true_!(world.vehicle_engageable(VehicleIndex(0), Side::B).is_some(), return);
+    let_some!(turret = turrets.iter().next(), return);
+    let point = WorldVec2::from(BT_TANK);
+    let target = engage_target(
+        turret,
+        point,
+        &world,
+        Side::B,
+        &individuals,
+        &vehicles,
+        &parents,
+    );
+    let order = match target {
+        Some(target) => Order::Engage(target),
+        None => Order::Suppress(point),
+    };
+    tracing::debug!(name = "engaging-give-engage-order", order = ?order);
+    let orders = oc_network::SquadMessage::SetOrders(vec![order]);
+    let squad = oc_individual::squad::SquadIndex(0);
+    commands.trigger(ToServerEvent(ToServer::Squad(squad, orders)));
+    *given = true;
 }
 
 #[cfg(feature = "test")]
@@ -499,6 +668,15 @@ fn setup(mut state: ResMut<State>) {
 fn on_spawn_projectile(projectile: On<InsertProjectileEvent>, mut state: ResMut<State>) {
     if let Some(shooter) = projectile.1.shooter() {
         state.last_shoots.push((shooter, Instant::now()));
+        if matches!(projectile.1, oc_projectile::Projectile::Bullet(_)) {
+            if state.bullet_shooters.is_empty() {
+                tracing::debug!(name = "engaging-first-bullet", shooter = ?shooter);
+            }
+            state.bullet_shooters.push(shooter);
+        }
+        if matches!(projectile.1, oc_projectile::Projectile::Shell(_)) {
+            state.shell_shooters.push(shooter);
+        }
     }
 }
 
@@ -624,6 +802,21 @@ fn tracking(
         TestCase::EngageTankWithAntiTank => world
             .vehicle(VehicleIndex(0))
             .is_some_and(|vehicle| vehicle.destroyed),
+        TestCase::EngageTankOrderWithBazookaTeam => {
+            state.bullet_shooters.is_empty()
+                && state
+                    .shell_shooters
+                    .contains(&oc_individual::IndividualIndex(0))
+                && state
+                    .start
+                    .is_some_and(|s| s.elapsed().as_secs_f32() > BT_NO_BULLET_DURATION / speed)
+        }
+        TestCase::EngageLostTankWithBazookaTeam => {
+            state.bullet_shooters.is_empty()
+                && state
+                    .start
+                    .is_some_and(|s| s.elapsed().as_secs_f32() > BT_NO_BULLET_DURATION / speed)
+        }
     } {
         if state.success.is_none() {
             state.success = Some(Instant::now());

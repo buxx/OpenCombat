@@ -295,7 +295,10 @@ impl Processor<'_> {
         }
 
         // Target is not visible anymore but its trace is known: fire on its last known position
-        if let Some(trace) = self.world.traces[individual.side].get(target) {
+        if let Some(trace) = self.world.traces[individual.side]
+            .get(target)
+            .filter(|_| suppressible(self.world.individual(target)))
+        {
             tracing::trace!(name="individual-processor-resolve-engage-order-trace", i=?self.i, target=?target, trace=?trace);
             return Intent::Suppress(trace.position);
         }
@@ -350,14 +353,17 @@ impl Processor<'_> {
             .map(|(target, _)| target)
     }
 
-    /// Nearest (from individual) trace of lost opposite individual which can be targeted
+    /// Nearest (from individual) trace of lost opposite individual which can be targeted (by
+    /// suppress fire)
     fn side_trace_target(&self, individual: &Individual) -> Option<TargetIndividual> {
         let reference: Vec2 = individual.position.into();
         self.world.traces[individual.side]
             .iter()
             .filter(|(target, _)| {
                 let target = self.world.individual(*target);
-                target.status.is_target() && self.can_target(individual, target)
+                target.status.is_target()
+                    && self.can_target(individual, target)
+                    && suppressible(target)
             })
             .map(|(target, trace)| {
                 let distance = reference.distance(trace.position.into());
@@ -445,4 +451,10 @@ impl Processor<'_> {
 
         None
     }
+}
+
+/// True if suppress fire (on the last known position of `target`) can be used against it.
+/// Suppress fire uses the primary weapon, useless against individuals protected by a vehicle.
+fn suppressible(target: &Individual) -> bool {
+    target.embarked.is_none()
 }

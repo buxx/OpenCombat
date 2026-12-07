@@ -145,6 +145,8 @@ test-e2e speed="" jobs="4":
         test-engaging-suppress-fire
         test-engaging-engage-while-running
         test-engaging-engage-tank-with-anti-tank
+        test-engaging-engage-tank-order-with-bazooka-team
+        test-engaging-engage-lost-tank-with-bazooka-team
         test-height-climb
         test-vehicles-tank-move-forward
         test-vehicles-tank-move-rotation
@@ -360,6 +362,12 @@ test-engaging-engage-while-running:
 
 test-engaging-engage-tank-with-anti-tank:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging engage-tank-with-anti-tank --test
+
+test-engaging-engage-tank-order-with-bazooka-team:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging engage-tank-order-with-bazooka-team --test
+
+test-engaging-engage-lost-tank-with-bazooka-team:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging engage-lost-tank-with-bazooka-team --test
 
 test-height-climb:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- height climb --test
