@@ -389,7 +389,9 @@ fn vehicles(
     args: &Args,
 ) -> Vec<Vehicle> {
     match args.case {
-        TestCase::EngageTankWithAntiTank | TestCase::EngageTankOrderWithBazookaTeam | TestCase::EngageLostTankWithBazookaTeam => {
+        TestCase::EngageTankWithAntiTank
+        | TestCase::EngageTankOrderWithBazookaTeam
+        | TestCase::EngageLostTankWithBazookaTeam => {
             let (position, direction) = match args.case {
                 TestCase::EngageTankOrderWithBazookaTeam => (BT_TANK, Direction::SOUTH),
                 TestCase::EngageLostTankWithBazookaTeam => (BT_LOST_TANK, Direction::NORTH),
@@ -504,7 +506,9 @@ fn squads(
                     .side(Side::B)
                     .position(WorldVec2::from(BT_LOST_TANK))
                     .members(crew)
-                    .orders(vec![Order::MoveTo(WorldVec2::from(BT_LOST_TANK_DESTINATION))])
+                    .orders(vec![Order::MoveTo(WorldVec2::from(
+                        BT_LOST_TANK_DESTINATION,
+                    ))])
                     .build()
                     .make(),
             ]
@@ -592,7 +596,10 @@ fn give_engage_order(
     mut given: Local<bool>,
 ) {
     true_!(!*given, return);
-    true_!(world.vehicle_engageable(VehicleIndex(0), Side::B).is_some(), return);
+    true_!(
+        world.vehicle_engageable(VehicleIndex(0), Side::B).is_some(),
+        return
+    );
     let_some!(turret = turrets.iter().next(), return);
     let point = WorldVec2::from(BT_TANK);
     let target = engage_target(
