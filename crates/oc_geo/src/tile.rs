@@ -18,6 +18,12 @@ impl TileXy {
         ))
     }
 
+    /// False for out of world coordinates (e.g. negative pixels cast to u64), which would
+    /// overflow or wrap when converted to an index
+    pub fn in_world(&self, w: &WorldConfig) -> bool {
+        self.0.0 < w.world_width() && self.0.1 < w.world_height()
+    }
+
     pub fn point(&self, w: &WorldConfig) -> [f32; 2] {
         [
             self.0.0 as f32 * w.geo_pixels_per_tile() as f32,

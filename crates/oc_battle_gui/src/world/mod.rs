@@ -15,8 +15,8 @@ use oc_root::{
     WcfgFrom, WcfgInto, WorldConfig,
     geo::{WorldVec2, WorldVec3},
 };
-use oc_utils::let_some;
 use oc_utils::percent::Percent;
+use oc_utils::{false_, let_some, true_};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     crater::Crater,
@@ -220,6 +220,7 @@ impl World {
     }
 
     pub fn smoke_at(&self, xy: TileXy, w: &WorldConfig) -> Percent {
+        true_!(xy.in_world(w), return Percent::default());
         let i = WorldTileIndex::from_(xy, w);
         let region: WorldRegionIndex = i.into_(w);
         self.smoke
@@ -515,12 +516,14 @@ impl World {
     }
 
     pub fn tile(&self, w: &WorldConfig, xy: TileXy) -> Option<&Tile> {
+        true_!(xy.in_world(w), return None);
         let i: WorldTileIndex = xy.into_(w);
         let region: WorldRegionIndex = i.into_(w);
         self.tiles.get(&region).and_then(|tiles| tiles.get(&i))
     }
 
     pub fn tile_at(&self, w: &WorldConfig, point: WorldVec2) -> Option<&Tile> {
+        false_!(point.x < 0. || point.y < 0., return None);
         let xy = TileXy::from_([point.x, point.y], w);
         self.tile(w, xy)
     }
