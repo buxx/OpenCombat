@@ -507,12 +507,10 @@ fn protected_by_interior(
     }
 
     // Test if line between explosion and individual stopped by tile with enough destruction_resistance
-    line_tiles(&world.w, position, individual)
+    let resistance = |i| tile_destruction_resistance(world, mod_, i).unwrap_or(0.0);
+    line_tiles(&world.w, position, individual, resistance)
         .into_iter()
-        .any(|i| {
-            tile_destruction_resistance(world, mod_, i)
-                .is_some_and(|resistance| resistance >= explosion.destruction_force)
-        })
+        .any(|i| resistance(i) >= explosion.destruction_force)
 }
 
 /// Individual on a tile whose nature has `explosion_protection` (like a trench) is protected when:
@@ -603,16 +601,48 @@ fn tile_destruction_resistance(world: &World, mod_: &Mod, i: WorldTileIndex) -> 
     )
 }
 
-fn line_tiles(w: &WorldConfig, a: WorldVec2, b: WorldVec2) -> Vec<WorldTileIndex> {
+/// Tiles crossed by line from `a` to `b`. When the line jumps diagonally from a tile to a
+/// corner-touching one, the least `stopping` of the two other tiles sharing this corner is
+/// inserted when it stops more than the entered one: like line of view and projectiles, a
+/// diagonal wall (tiles only touching by their corners) is not crossed for free, while uniform
+/// areas keep one tile by step.
+fn line_tiles(
+    w: &WorldConfig,
+    a: WorldVec2,
+    b: WorldVec2,
+    stopping: impl Fn(WorldTileIndex) -> f32,
+) -> Vec<WorldTileIndex> {
     let start = (a.x.round() as isize, a.y.round() as isize, 0);
     let end = (b.x.round() as isize, b.y.round() as isize, 0);
 
     let mut tiles: Vec<WorldTileIndex> = vec![];
     for (x, y, _) in Bresenham3d::new(start, end) {
-        let tile = WorldTileIndex::from_(TileXy::from_(WorldVec2::new(x as f32, y as f32), w), w);
-        if tiles.last() != Some(&tile) {
+        let xy = TileXy::from_(WorldVec2::new(x as f32, y as f32), w);
+        let tile = WorldTileIndex::from_(xy, w);
+        let Some(&previous) = tiles.last() else {
             tiles.push(tile);
+            continue;
+        };
+        if previous == tile {
+            continue;
         }
+
+        if let Some([c1, c2]) = xy.0.diagonal_corners(previous.into_(w)) {
+            let (c1, c2) = (
+                WorldTileIndex::from_(TileXy(c1), w),
+                WorldTileIndex::from_(TileXy(c2), w),
+            );
+            let (s1, s2) = (stopping(c1), stopping(c2));
+            let (corner, corner_stopping) = match s1 <= s2 {
+                true => (c1, s1),
+                false => (c2, s2),
+            };
+            if corner_stopping > 0.0 && corner_stopping > stopping(tile) {
+                tiles.push(corner);
+            }
+        }
+
+        tiles.push(tile);
     }
 
     tiles
@@ -673,6 +703,7 @@ fn shrapnels(
             w,
             WorldVec2::new(start.x, start.y),
             WorldVec2::new(end.x, end.y),
+            |i| shrapnel_stop_chance(world, mod_, start, i),
         );
         for i in &candidates {
             let p = world.individual(*i).position;
@@ -693,29 +724,36 @@ fn shrapnels(
 // TODO: Shrapnels ignored intinterior or not ?
 /// Test if shrapnel stopped by one of `tiles` on the path (like projectiles). Tile of start is ignored.
 fn shrapnel_stopped(world: &World, mod_: &Mod, start: WorldVec3, tiles: &[WorldTileIndex]) -> bool {
+    tiles
+        .iter()
+        .skip(1)
+        .any(|i| fastrand::f32() < shrapnel_stop_chance(world, mod_, start, *i))
+}
+
+/// Chance of tile `i` to stop a shrapnel flying at `start` height (1.0: always stopped)
+fn shrapnel_stop_chance(world: &World, mod_: &Mod, start: WorldVec3, i: WorldTileIndex) -> f32 {
     let w = &world.w;
+    let Some(tile) = world.tile(i) else {
+        return 0.0;
+    };
+    let Some(nature) = tile_nature(world, i).map(|n| mod_.nature(n)) else {
+        return 0.0;
+    };
 
-    tiles.iter().skip(1).any(|i| {
-        let Some(tile) = world.tile(*i) else {
-            return false;
-        };
-        let Some(nature) = tile_nature(world, *i).map(|n| mod_.nature(n)) else {
-            return false;
-        };
+    let ground = tile.z_pixels(w);
+    if start.z < ground {
+        return 1.0;
+    }
 
-        let ground = tile.z_pixels(w);
-        if start.z < ground {
-            return true;
-        }
+    let top = ground + nature.z.0 * w.geo_pixels_per_meters();
+    if start.z > top {
+        return 0.0;
+    }
 
-        let top = ground + nature.z.0 * w.geo_pixels_per_meters();
-        if start.z > top {
-            return false;
-        }
-
-        !nature.traversability.projectile
-            || fastrand::f32() < nature.intercept.projectile.probability()
-    })
+    match nature.traversability.projectile {
+        true => nature.intercept.projectile.probability(),
+        false => 1.0,
+    }
 }
 
 #[cfg(test)]
@@ -828,6 +866,49 @@ mod tests {
         ));
     }
 
+    /// Diagonal wall made of tiles only touching by their corners (like map buildings walls)
+    /// must be on the tiles of every line crossing it
+    #[test]
+    fn test_line_tiles_cross_diagonal_wall() {
+        // Given: wall tiles where x + y == 20
+        let w = WorldConfig::new(40, 40);
+        let ppt = w.geo_pixels_per_tile() as f32;
+        let wall = |i: WorldTileIndex| {
+            let xy: oc_utils::d2::Xy = i.into_(&w);
+            match xy.0 + xy.1 == 20 {
+                true => 1.0,
+                false => 0.0,
+            }
+        };
+
+        // When: lines cross the wall in various directions
+        let lines: Vec<(WorldVec2, WorldVec2)> = (0..20)
+            .flat_map(|sx| (50..70).map(move |ex| (sx, ex)))
+            .map(|(sx, ex)| {
+                let a = WorldVec2::new(sx as f32 * 2. * ppt / 5., 10. * ppt / 5.);
+                let b = WorldVec2::new((ex as f32 + 20.) * ppt / 5., 80. * ppt / 5.);
+                (a, b)
+            })
+            .collect();
+        let leaks: Vec<&(WorldVec2, WorldVec2)> = lines
+            .iter()
+            .filter(|(a, b)| {
+                !line_tiles(&w, *a, *b, wall)
+                    .into_iter()
+                    .any(|i| wall(i) > 0.0)
+            })
+            .collect();
+
+        // Then
+        assert!(
+            leaks.is_empty(),
+            "{} leaks / {}: {:?}",
+            leaks.len(),
+            lines.len(),
+            &leaks[..leaks.len().min(5)]
+        );
+    }
+
     #[test]
     fn test_line_tiles() {
         let w = WorldConfig::new(100, 100);
@@ -840,6 +921,7 @@ mod tests {
             &w,
             WorldVec2::new(ppt * 0.5, ppt * 0.5),
             WorldVec2::new(ppt * 3.5, ppt * 0.5),
+            |_| 0.0,
         );
         assert_eq!(
             tiles,
@@ -850,11 +932,11 @@ mod tests {
 
         // Same position: only one tile
         let p = WorldVec2::new(ppt * 2.5, ppt * 2.5);
-        assert_eq!(line_tiles(&w, p, p), vec![tile_at(p.x, p.y)]);
+        assert_eq!(line_tiles(&w, p, p, |_| 0.0), vec![tile_at(p.x, p.y)]);
 
         // Line starts and ends on given tiles
         let (a, b) = (WorldVec2::new(1., 1.), WorldVec2::new(ppt * 5., ppt * 3.));
-        let tiles = line_tiles(&w, a, b);
+        let tiles = line_tiles(&w, a, b, |_| 0.0);
         assert_eq!(tiles.first(), Some(&tile_at(a.x, a.y)));
         assert_eq!(tiles.last(), Some(&tile_at(b.x, b.y)));
     }

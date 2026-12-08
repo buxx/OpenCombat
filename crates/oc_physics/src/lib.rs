@@ -324,6 +324,7 @@ where
         self.progress_total = pixels;
 
         let mut position = position;
+        let mut previous: Option<(WorldVec3, Xy)> = None;
         for (pixel_x, pixel_y, pixel_z) in Bresenham3d::new(start, end) {
             if pixel_x < 0 || pixel_y < 0 || pixel_x >= world_width || pixel_y >= world_height {
                 tracing::trace!(name="physics-step-translation-outside", origin=origin, i=?i, pixel=?(pixel_x, pixel_y, pixel_z));
@@ -336,6 +337,13 @@ where
             position = pixel;
 
             tracing::trace!(name="physics-step-translation-line-pixel", origin=origin, i=?i, pixel=?pixel, xy=?xy);
+
+            if let Some((previous, previous_xy)) = previous.replace((pixel, xy))
+                // Diagonal pixel step must consider jumped tile. And if its blocked, drop
+                && let Some(stopped) = self.step_corner_pixel(previous, previous_xy, pixel, xy)
+            {
+                return Translation::Dropped(stopped);
+            }
 
             if let PixelOutcome::Stop = self.step_pixel(pixel, xy) {
                 return Translation::Dropped(pixel);
@@ -356,6 +364,20 @@ where
 
         tracing::trace!(name="physics-step-translation-updated", origin=origin, i=?i, p=?position);
         Translation::Kept(position)
+    }
+
+    /// Test the corner pixel (see [`Self::corner_pixel`]) jumped by the step from `previous` (on
+    /// tile `previous_xy`) to `pixel` (on tile `xy`), if any. Returns it if object stopped there.
+    fn step_corner_pixel(
+        &mut self,
+        previous: WorldVec3,
+        previous_xy: Xy,
+        pixel: WorldVec3,
+        xy: Xy,
+    ) -> Option<WorldVec3> {
+        let (corner, corner_xy) = self.corner_pixel(previous, previous_xy, pixel, xy)?;
+        tracing::trace!(name="physics-step-translation-line-corner-pixel", origin=self.origin, i=?self.i, corner=?corner, corner_xy=?corner_xy);
+        matches!(self.step_pixel(corner, corner_xy), PixelOutcome::Stop).then_some(corner)
     }
 
     // WARNING: AI generated (fix bug of soldier walking around its move step)
@@ -382,6 +404,44 @@ where
         let distance = along / length;
         (along >= 0.0 && distance <= pixels && aside <= tolerance * WANT_STOP_LINE_TOLERANCE)
             .then_some(distance)
+    }
+
+    /// When a diagonal pixel step jumps from tile `previous_xy` to a corner-touching tile `xy`,
+    /// the pixel (and its tile) between them to test too, or `None`.
+    fn corner_pixel(
+        &self,
+        previous: WorldVec3,
+        previous_xy: Xy,
+        pixel: WorldVec3,
+        xy: Xy,
+    ) -> Option<(WorldVec3, Xy)> {
+        // Corner tiles are (xy.x, previous.y) and (previous.x, xy.y): so are their pixels
+        let [a, b] = xy.diagonal_corners(previous_xy)?;
+        let a = (WorldVec3::new(pixel.x, previous.y, pixel.z), a);
+        let b = (WorldVec3::new(previous.x, pixel.y, pixel.z), b);
+        let (intercept_a, intercept_b) = (self.intercept_at(a.1), self.intercept_at(b.1));
+        let (corner, intercept) = match intercept_a <= intercept_b {
+            true => (a, intercept_a),
+            false => (b, intercept_b),
+        };
+
+        // No need to look at `xy` when corner doesn't intercept (most of the time)
+        (intercept > 0.0 && intercept > self.intercept_at(xy)).then_some(corner)
+    }
+
+    /// Highest interception probability of objects at tile `xy` for this object
+    fn intercept_at(&self, xy: Xy) -> f32 {
+        (self.collision_at)(xy)
+            .iter()
+            .filter(|(o, other)| *o != self.id && !self.ignores_side_of(*other))
+            .map(|(_, other)| self.intercept_of(*other))
+            .fold(0.0, f32::max)
+    }
+
+    /// Interception probability of this object by `other`
+    fn intercept_of(&self, other: &dyn Physic) -> f32 {
+        self.kind
+            .map_or(0.0, |kind| other.intercept(kind, self.mod_))
     }
 
     /// Test object at `pixel` (on tile `xy`): want stop, proximities and collisions.
@@ -510,9 +570,7 @@ where
             return false;
         }
 
-        let intercept = self
-            .kind
-            .map_or(0.0, |kind| other.intercept(kind, self.mod_));
+        let intercept = self.intercept_of(other);
 
         if intercept == 0.0
             || !volumes2
@@ -1141,6 +1199,50 @@ mod tests {
             |_| vec![(MyObjectId(1), &interceptor as &dyn Physic)],
             0,
         )
+    }
+
+    /// Diagonal wall made of tiles only touching by their corners (like map buildings walls)
+    /// must intercept every object crossing it when its tiles always intercept
+    #[test]
+    fn test_diagonal_wall_intercepts_all_crossing_objects() {
+        // Given: certain interceptors on tiles where x + y == 20
+        let w = world(40, 1.0).with_geo_pixels_per_tile(5);
+        let interceptors: Vec<MyInterceptor> = (0..=20)
+            .map(|x| MyInterceptor(TileXy(Xy(x, 20 - x)), 1.0, f32::MAX))
+            .collect();
+        let collision_at = |xy: Xy| match xy.0 + xy.1 == 20 {
+            true => vec![(MyObjectId(1), &interceptors[xy.0 as usize] as &dyn Physic)],
+            false => vec![],
+        };
+
+        // When: objects cross the wall in various directions
+        let objects: Vec<MyObject> = (0..20)
+            .flat_map(|sx| (50..70).map(move |ex| (sx, ex)))
+            .map(|(sx, ex)| {
+                let start = [sx as f32 * 2., 10., 0.];
+                let end = [ex as f32 + 20., 80., 0.];
+                let direction = (glam::Vec3::from(end) - glam::Vec3::from(start)).normalize();
+                // 10 m/s during 1s at 10 pixels per meter: 100 pixels, enough to cross the wall
+                moving_object(start, translation(direction.into(), 10.0))
+            })
+            .collect();
+        let leaks: Vec<WorldVec3> = objects
+            .iter()
+            .filter(|object| {
+                let (_, _, events) = run_step(&w, object, collision_at, 0);
+                !events.iter().any(|e| matches!(e, Event::Collision(..)))
+            })
+            .map(|object| object.0)
+            .collect();
+
+        // Then
+        assert!(
+            leaks.is_empty(),
+            "{} leaks / {}: {:?}",
+            leaks.len(),
+            objects.len(),
+            &leaks[..leaks.len().min(5)]
+        );
     }
 
     #[test]

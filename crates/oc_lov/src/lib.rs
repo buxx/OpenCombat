@@ -86,6 +86,7 @@ where
             }
 
             if xy != tile.0 {
+                let previous = tile.0;
                 tile.0 = xy;
 
                 if ignored < ignore {
@@ -96,16 +97,25 @@ where
 
                 let (dx, dy) = (pixel.x - start.x, pixel.y - start.y);
                 let in_ignorable_range = (dx * dx + dy * dy).sqrt() < self.ignorable_pixels;
+                let tile_opacity = |xy: Xy| -> f32 {
+                    (self.at)(xy, pixel.z)
+                        .into_iter()
+                        .filter(|obj| !(in_ignorable_range && obj.collision_ignorable))
+                        .map(|obj| obj.opacity.0)
+                        .sum()
+                };
 
-                let mut new_opacity = opacity.0;
-                for obj in (self.at)(xy, pixel.z) {
-                    if in_ignorable_range && obj.collision_ignorable {
-                        tracing::trace!(name="lov-path-build-bresenham3d-ignorable", pixel=?pixel, xy=?xy, obj=?obj);
-                        continue;
-                    }
-                    new_opacity += obj.opacity.0;
-                    tracing::trace!(name="lov-path-build-bresenham3d-obj", pixel=?pixel, xy=?xy, obj=?obj, new_opacity=new_opacity);
+                let mut entered = tile_opacity(xy);
+
+                // Diagonal pixel step must consider jumped tile
+                if let Some([a, b]) = xy.diagonal_corners(previous) {
+                    let corner = tile_opacity(a).min(tile_opacity(b));
+                    tracing::trace!(name="lov-path-build-bresenham3d-corner", pixel=?pixel, xy=?xy, previous=?previous, corner=corner);
+                    entered = entered.max(corner);
                 }
+
+                let new_opacity = opacity.0 + entered;
+                tracing::trace!(name="lov-path-build-bresenham3d-obj", pixel=?pixel, xy=?xy, new_opacity=new_opacity);
 
                 if new_opacity != opacity.0 {
                     let section = Section {
@@ -603,6 +613,53 @@ mod test {
         assert!(
             (opacity - (3. * 0.05 + 2. * 0.15)).abs() < 1e-5,
             "{opacity}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod diagonal_wall_test {
+    use super::*;
+
+    /// Diagonal wall made of tiles only connected by their corners (like Dieppe buildings walls)
+    /// must block every line crossing it
+    #[test]
+    fn test_diagonal_wall_blocks_all_crossing_lines() {
+        let w = WorldConfig::new(20, 20).with_geo_pixels_per_tile(5);
+        let wall = |xy: Xy| xy.0 + xy.1 == 20;
+        let at = |xy: Xy, _| {
+            let opacity = if wall(xy) { 1.0 } else { 0.0 };
+            vec![Step {
+                opacity: Opacity(opacity),
+                crawling_opacity_bonus: 0.0,
+                hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
+            }]
+        };
+
+        let mut leaks = vec![];
+        for sx in 0..20 {
+            for ex in 50..70 {
+                let start = [sx as f32 * 2., 10., 0.];
+                let end = [ex as f32 + 20., 80., 0.];
+                let path = PathBuilder::new(&w, at).build(
+                    start.into(),
+                    end.into(),
+                    0,
+                    Modifier::None(false),
+                );
+                let opacity = path.sections.last().unwrap().opacity;
+                if opacity.0 < 1.0 {
+                    leaks.push((start, end));
+                }
+            }
+        }
+
+        assert!(
+            leaks.is_empty(),
+            "{} leaks / 400: {:?}",
+            leaks.len(),
+            &leaks[..leaks.len().min(5)]
         );
     }
 }

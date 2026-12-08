@@ -69,6 +69,14 @@ impl Xy {
     pub fn distance(self, other: Self) -> f32 {
         ((other.0 as f32 - self.0 as f32).powi(2) + (other.1 as f32 - self.1 as f32).powi(2)).sqrt()
     }
+
+    /// When `self` is reached from `previous` by a diagonal step (tiles only touching by their
+    /// corner), the two other tiles sharing this corner: `(self.x, previous.y)` and
+    /// `(previous.x, self.y)`.
+    pub fn diagonal_corners(self, previous: Self) -> Option<[Self; 2]> {
+        (self.0 != previous.0 && self.1 != previous.1)
+            .then_some([Self(self.0, previous.1), Self(previous.0, self.1)])
+    }
 }
 
 #[oc_derive::archivable(serde)]
