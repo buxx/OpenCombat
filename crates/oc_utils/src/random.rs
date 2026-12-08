@@ -1,6 +1,4 @@
 use glam::{Vec2, Vec3};
-// FIXME BS NOW: use fastrand ?
-use rand::RngExt;
 
 /// Point aimed by a fire from `from` to `target` with an inaccuracy of `spread` degrees: the
 /// projectile direction is from `from` to this point (and continues beyond it).
@@ -30,7 +28,6 @@ pub fn aim_with_inaccuracy(
         return target;
     }
 
-    let mut rng = rand::rng();
     deviated_aim(
         from,
         target,
@@ -38,7 +35,7 @@ pub fn aim_with_inaccuracy(
         spread,
         depth_factor,
         lateral_factor,
-        (rng.random(), rng.random(), rng.random()),
+        (fastrand::f32(), fastrand::f32(), fastrand::f32()),
     )
 }
 
@@ -99,14 +96,13 @@ pub fn perceived_target(
         return target;
     }
 
-    let mut rng = rand::rng();
     deviated_perceived_target(
         from,
         target,
         ground_z,
         radius,
         lateral_factor,
-        (rng.random(), rng.random()),
+        (fastrand::f32(), fastrand::f32()),
     )
 }
 

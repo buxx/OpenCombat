@@ -76,7 +76,6 @@ polyanya = { git = "https://github.com/buxx/polyanya.git", branch = "main" }  # 
 parking_lot = { version = "0.13", features = ["deadlock_detection"] }
 backtrace = "0.3"
 derive_is_enum_variant = "0.1"
-rand = "0.10"
 serde_yaml = "0.9"
 getset = "0.1"
 directories = "6"
