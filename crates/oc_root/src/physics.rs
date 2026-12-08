@@ -5,8 +5,14 @@ use derive_more::{Add, Deref, Div, Mul, Sub};
 use crate::WorldConfig;
 
 #[oc_derive::archivable(serde)]
-#[derive(Debug, PartialEq, Clone, Copy, Deref)]
+#[derive(Debug, PartialEq, PartialOrd, Clone, Copy, Default, Deref)]
 pub struct Seconds(pub f32);
+
+impl Seconds {
+    pub fn duration(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f32(self.0)
+    }
+}
 
 impl std::ops::Div<f32> for Seconds {
     type Output = Seconds;
@@ -33,10 +39,24 @@ impl std::ops::Mul<f32> for Seconds {
 }
 
 #[oc_derive::archivable(serde)]
-#[derive(Debug, PartialEq, PartialOrd, Clone, Copy, Default)]
+#[derive(Debug, PartialEq, PartialOrd, Clone, Copy, Default, Add, Sub)]
 pub struct Meters(pub f32);
 
 impl Meters {
+    pub const ZERO: Meters = Meters(0.);
+
+    pub fn total_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+
+    pub fn max(self, other: Self) -> Self {
+        Self(self.0.max(other.0))
+    }
+
+    pub fn min(self, other: Self) -> Self {
+        Self(self.0.min(other.0))
+    }
+
     pub const fn pixels(&self, w: &WorldConfig) -> f32 {
         self.0 * w.geo_pixels_per_meters
     }
@@ -51,6 +71,51 @@ impl std::ops::Mul<f32> for Meters {
 
     fn mul(self, rhs: f32) -> Self::Output {
         Self(self.0 * rhs)
+    }
+}
+
+impl std::ops::Div<f32> for Meters {
+    type Output = Meters;
+
+    fn div(self, rhs: f32) -> Self::Output {
+        Self(self.0 / rhs)
+    }
+}
+
+/// Ratio between two distances
+impl std::ops::Div for Meters {
+    type Output = f32;
+
+    fn div(self, rhs: Self) -> Self::Output {
+        self.0 / rhs.0
+    }
+}
+
+impl std::ops::Mul<Meters> for f32 {
+    type Output = Meters;
+
+    fn mul(self, rhs: Meters) -> Self::Output {
+        Meters(self * rhs.0)
+    }
+}
+
+impl std::ops::Neg for Meters {
+    type Output = Meters;
+
+    fn neg(self) -> Self::Output {
+        Self(-self.0)
+    }
+}
+
+impl std::ops::AddAssign for Meters {
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 += rhs.0
+    }
+}
+
+impl std::ops::SubAssign for Meters {
+    fn sub_assign(&mut self, rhs: Self) {
+        self.0 -= rhs.0
     }
 }
 

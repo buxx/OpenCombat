@@ -3,7 +3,7 @@
 //! go to the nearest enemy inside it (AI cheats: these enemies may not be seen). Squads sent to the
 //! same flag are spread aside (see [`spread`]).
 use oc_individual::order::Order;
-use oc_root::geo::WorldVec2;
+use oc_root::{geo::WorldVec2, physics::Meters};
 
 use crate::{
     combat::SQUAD_SPACING,
@@ -11,9 +11,9 @@ use crate::{
 };
 
 /// Extra cost (meters) of a flag for each squad already sent to it
-pub const SPREAD_PENALTY: f32 = 150.0;
+pub const SPREAD_PENALTY: Meters = Meters(150.0);
 /// Cost reduction (meters) of the flag a squad is already going to (avoid target changes)
-pub const KEEP_BONUS: f32 = 50.0;
+pub const KEEP_BONUS: Meters = Meters(50.0);
 
 /// Destination to capture a flag for each given squad (same order), None if all flags are
 /// controlled. Each squad takes the cheapest flag (see [`cost`]), given squads sent before it.
@@ -49,7 +49,7 @@ fn spread(
     let to = glam::Vec2::from(destination);
     let approach = (to - glam::Vec2::from(squad.position)).normalize_or_zero();
     let side = if rank % 2 == 1 { 1.0 } else { -1.0 };
-    let shift = rank.div_ceil(2) as f32 * SQUAD_SPACING * perception.pixels_per_meter * side;
+    let shift = perception.pixels(rank.div_ceil(2) as f32 * SQUAD_SPACING) * side;
     let p = to + approach.perp() * shift;
     WorldVec2::new(p.x, p.y)
 }
@@ -74,7 +74,7 @@ fn destination(perception: &Perception, squad: &SquadView, flag: &FlagView) -> W
         .unwrap_or(flag.center)
 }
 
-/// Cost (meters) for squad to capture `flags[i]`, already targeted by `sent` squads: distance,
+/// Cost for squad to capture `flags[i]`, already targeted by `sent` squads: distance,
 /// plus [`SPREAD_PENALTY`] by sent squad, minus [`KEEP_BONUS`] if squad already goes there
 fn cost(
     perception: &Perception,
@@ -82,7 +82,7 @@ fn cost(
     squad: &SquadView,
     i: usize,
     sent: usize,
-) -> f32 {
+) -> Meters {
     let mut cost =
         perception.meters(squad.position, flags[i].center) + SPREAD_PENALTY * sent as f32;
     if going_to(perception, flags, squad) == Some(i) {

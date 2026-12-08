@@ -4,7 +4,7 @@
 //! seen enemies (a single seen enemy is enough). Before that, it is only requested on a crowd of
 //! more than [`CROWD_MIN_ENEMIES`] seen enemies (within [`CROWD_RADIUS`] meters). No support is
 //! requested when a squad of the side is near the area where shells fall.
-use oc_root::geo::WorldVec2;
+use oc_root::{geo::WorldVec2, physics::Meters};
 
 use crate::{
     command::Command,
@@ -19,7 +19,7 @@ pub const SUPPORT_MIN_ENEMIES: usize = 1;
 pub const SUPPORT_TARGET_FACTOR: f32 = 0.6;
 /// Distance (meters), added to the support radius, under which a squad of the side forbids a
 /// request (its members are spread around its position)
-pub const SUPPORT_FRIENDLY_MARGIN: f32 = 10.0;
+pub const SUPPORT_FRIENDLY_MARGIN: Meters = Meters(10.0);
 /// Battle progress (see [`Perception::progress`]) from which supports are used
 pub const SUPPORT_FROM_PROGRESS: f32 = 0.5;
 /// Side morale (see [`Perception::morale`]) under which supports are used
@@ -27,7 +27,7 @@ pub const SUPPORT_UNDER_MORALE: f32 = 0.75;
 /// Seen enemies count, within [`CROWD_RADIUS`], above which a support is used at any time
 pub const CROWD_MIN_ENEMIES: usize = 10;
 /// Radius (meters) of a crowd area (50 meters wide)
-pub const CROWD_RADIUS: f32 = 25.0;
+pub const CROWD_RADIUS: Meters = Meters(25.0);
 
 /// Support requests to send now: one per available support type having a target (see
 /// [`target`])
@@ -68,12 +68,12 @@ fn target(perception: &Perception, support: &SupportView) -> Option<WorldVec2> {
     crowd.or_else(|| time_to_use(perception).then(group).flatten())
 }
 
-/// Center of the densest group of seen enemies (at least `min` within `reach` meters of one of
+/// Center of the densest group of seen enemies (at least `min` within `reach` of one of
 /// them), far enough from squads of the side to be targeted by `support`
 fn densest(
     perception: &Perception,
     support: &SupportView,
-    reach: f32,
+    reach: Meters,
     min: usize,
 ) -> Option<WorldVec2> {
     let enemies: Vec<WorldVec2> = perception
@@ -104,13 +104,13 @@ fn densest(
         .map(|(_, center)| center)
 }
 
-/// Distance (meters) from `position` to the nearest squad of the side
-fn nearest_squad(perception: &Perception, position: WorldVec2) -> f32 {
+/// Distance from `position` to the nearest squad of the side
+fn nearest_squad(perception: &Perception, position: WorldVec2) -> Meters {
     perception
         .squads
         .iter()
         .map(|squad| perception.meters(squad.position, position))
-        .fold(f32::MAX, f32::min)
+        .fold(Meters(f32::MAX), Meters::min)
 }
 
 #[cfg(test)]
@@ -126,7 +126,7 @@ mod tests {
         SupportView {
             type_: SupportType::new("Artillery"),
             available,
-            radius: 45.0,
+            radius: Meters(45.0),
         }
     }
 

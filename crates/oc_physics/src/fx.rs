@@ -1,6 +1,6 @@
 use oc_mod::sound::SoundIndex;
 use oc_root::geo::{WorldVec2, WorldVec3};
-use oc_root::physics::Meters;
+use oc_root::physics::{Meters, Seconds};
 
 #[oc_derive::archivable]
 #[derive(Debug, PartialEq, Clone)]
@@ -43,9 +43,9 @@ pub enum Visual {
     Explosion(WorldVec2, Meters),
     /// Light flash at explosion center, sized by the largest explosion rayon
     Flash(WorldVec2, Meters),
-    /// Smoke cloud (smoke grenade): position, seconds it keeps full opacity, seconds it takes to
-    /// fade after that
-    Smoke(WorldVec2, f32, f32),
+    /// Smoke cloud (smoke grenade): position, time it keeps full opacity, time it takes to fade
+    /// after that
+    Smoke(WorldVec2, Seconds, Seconds),
     #[cfg(feature = "debug")]
     ExplosionDebug(ExplosionDebug),
 }

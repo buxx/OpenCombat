@@ -268,7 +268,7 @@ fn on_fx(
             }
             Visual::Smoke(position, hold, fade) => {
                 let_some!(glow = glow.as_deref(), return);
-                tracing::debug!(name = "fx-smoke", position=?position, hold=hold, fade=fade);
+                tracing::debug!(name = "fx-smoke", position=?position, hold=?hold, fade=?fade);
                 smoke::spawn(
                     &mut commands,
                     &mut effects,

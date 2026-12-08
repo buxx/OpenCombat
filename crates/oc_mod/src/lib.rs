@@ -90,7 +90,7 @@ pub struct Mod {
     pub squads: Vec<squad::SquadPreset>,
     // Below game specs
     #[serde(default = "default_human_default_stand_up_fire_meters")]
-    pub human_default_stand_up_fire_meters: f32,
+    pub human_default_stand_up_fire_meters: Meters,
 }
 
 impl Mod {
@@ -536,8 +536,8 @@ pub enum CacheError {
     Any(#[from] anyhow::Error),
 }
 
-fn default_human_default_stand_up_fire_meters() -> f32 {
-    DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS.0
+fn default_human_default_stand_up_fire_meters() -> Meters {
+    DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS
 }
 
 #[cfg(test)]

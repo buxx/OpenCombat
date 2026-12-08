@@ -13,7 +13,7 @@
 //! requested on groups of known enemies (see [`crate::support`]).
 use glam::Vec2;
 use oc_individual::{order::Order, squad::SquadIndex};
-use oc_root::{battle::BattlePhase, geo::WorldVec2};
+use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters};
 use oc_utils::d2::Direction;
 use rustc_hash::FxHashMap;
 
@@ -28,12 +28,12 @@ use crate::{
 };
 
 /// Distance (meters) from a flag under which a position protects it
-pub const PROTECT_DISTANCE: f32 = 60.0;
+pub const PROTECT_DISTANCE: Meters = Meters(60.0);
 /// Minimal distance (meters) between two deployed squads
-pub const SPACING: f32 = 20.0;
+pub const SPACING: Meters = Meters(20.0);
 /// Distance (meters) beyond which defenders under fire hide instead of returning fire: a long
 /// range duel kills exposed defenders for nothing, they fire when the enemy comes closer
-pub const HIDE_DISTANCE: f32 = 100.0;
+pub const HIDE_DISTANCE: Meters = Meters(100.0);
 /// Cover value (see [`Candidate::cover`]) under which a defender position (not interior) is poor
 pub const POOR_POSITION_COVER: f32 = 0.5;
 
@@ -125,7 +125,7 @@ fn best_candidate<'a>(
     chosen: &[WorldVec2],
 ) -> Option<&'a Candidate> {
     let score = |c: &Candidate| score(perception, c, anchor, front);
-    let best = |spacing: f32| {
+    let best = |spacing: Meters| {
         perception
             .candidates
             .iter()
@@ -133,15 +133,15 @@ fn best_candidate<'a>(
             .max_by(|a, b| score(a).total_cmp(&score(b)))
     };
 
-    best(SPACING).or_else(|| best(f32::EPSILON))
+    best(SPACING).or_else(|| best(Meters(f32::EPSILON)))
 }
 
-/// True if `position` is at least `spacing` meters from each of `others`
+/// True if `position` is at least `spacing` from each of `others`
 fn is_spaced(
     perception: &Perception,
     position: WorldVec2,
     others: &[WorldVec2],
-    spacing: f32,
+    spacing: Meters,
 ) -> bool {
     others
         .iter()
@@ -621,7 +621,7 @@ mod tests {
     fn defender_hides_under_unseen_near_fire_and_engages_seen_enemy() {
         let mut perception = perception(BattlePhase::Fight);
         perception.squads[0].under_fire = true;
-        let y = -(HIDE_DISTANCE - 50.0);
+        let y = -(HIDE_DISTANCE - Meters(50.0)).0;
         perception.enemies = vec![EnemyView {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, y),
@@ -654,10 +654,10 @@ mod tests {
             seen_by: vec![],
         };
         // Far enemy: hide facing it
-        perception.enemies = vec![enemy(-(HIDE_DISTANCE + 50.0))];
+        perception.enemies = vec![enemy(-(HIDE_DISTANCE + Meters(50.0)).0)];
         let hide = Order::Hide(Direction::from_points2d(
             Vec2::ZERO,
-            Vec2::new(0.0, -(HIDE_DISTANCE + 50.0)),
+            Vec2::new(0.0, -(HIDE_DISTANCE + Meters(50.0)).0),
         ));
         let mut defensive = Defensive::default();
         assert_eq!(

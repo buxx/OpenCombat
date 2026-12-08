@@ -1,6 +1,6 @@
 use oc_utils::index::AtIndex;
 use oc_utils::percent::Percent;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use line_drawing::Bresenham3d;
 use oc_geo::region::WorldRegionIndex;
@@ -228,8 +228,8 @@ impl<E: Client> super::State<E> {
                 if !tiles.is_empty() {
                     updates.push(Update::AddSmokeCloud(SmokeCloud::new(
                         Instant::now(),
-                        Duration::from_secs_f32(hold),
-                        Duration::from_secs_f32(fade),
+                        hold.duration(),
+                        fade.duration(),
                         tiles,
                     )));
                 }

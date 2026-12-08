@@ -94,8 +94,8 @@ pub struct SupportView {
     pub type_: SupportType,
     /// Count of requests still possible
     pub available: u8,
-    /// Radius (meters) around the requested position where shells fall
-    pub radius: f32,
+    /// Radius around the requested position where shells fall
+    pub radius: Meters,
 }
 
 /// Flag and its current ownership
@@ -186,7 +186,7 @@ impl Perception {
 
     /// Position of the known enemy nearest to `position`, within `meters`: seen or remembered
     /// enemies, and enemies inside flags (AI cheat, see [`FlagView::enemies`])
-    pub fn known_threat(&self, position: WorldVec2, meters: f32) -> Option<WorldVec2> {
+    pub fn known_threat(&self, position: WorldVec2, meters: Meters) -> Option<WorldVec2> {
         let seen = self.enemies.iter().map(|e| e.position);
         let in_flags = self.flags.iter().flat_map(|f| f.enemies.iter().copied());
         let near = seen
@@ -225,9 +225,14 @@ impl Perception {
             .map(|(_, c)| c)
     }
 
-    /// Distance in meters between two positions
-    pub fn meters(&self, a: WorldVec2, b: WorldVec2) -> f32 {
-        Vec2::from(a).distance(b.into()) / self.pixels_per_meter
+    /// Distance between two positions
+    pub fn meters(&self, a: WorldVec2, b: WorldVec2) -> Meters {
+        Meters(Vec2::from(a).distance(b.into()) / self.pixels_per_meter)
+    }
+
+    /// World distance (pixels) of `meters`
+    pub fn pixels(&self, meters: Meters) -> f32 {
+        meters.0 * self.pixels_per_meter
     }
 
     /// Item of `items` nearest to `from` (`position` gives the position of an item)
@@ -251,7 +256,7 @@ impl Perception {
     /// Engage order for given squad, only on enemies seen by its own members (squads not in
     /// contact keep their orders): keep current target while seen within `meters`, else nearest
     /// seen enemy within `meters`
-    pub fn engage(&self, squad: &SquadView, meters: f32) -> Option<Order> {
+    pub fn engage(&self, squad: &SquadView, meters: Meters) -> Option<Order> {
         let in_range: Vec<&EnemyView> = self.enemies_in_range(squad, meters).collect();
 
         if let Some(Order::Engage(target)) = squad.orders.first()
@@ -268,7 +273,7 @@ impl Perception {
     fn enemies_in_range<'a>(
         &'a self,
         squad: &'a SquadView,
-        meters: f32,
+        meters: Meters,
     ) -> impl Iterator<Item = &'a EnemyView> {
         self.enemies
             .iter()
@@ -429,7 +434,7 @@ fn supports(world: &World, side: Side) -> Vec<SupportView> {
             Some(SupportView {
                 type_: t.clone(),
                 available: world.available_support(side, t),
-                radius: support.radius.0,
+                radius: support.radius,
             })
         })
         .collect()

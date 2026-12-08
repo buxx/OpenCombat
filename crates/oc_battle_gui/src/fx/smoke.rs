@@ -5,7 +5,7 @@ use oc_network::GameConfig;
 use oc_root::{
     WcfgFrom,
     geo::{ScreenVec2, WorldVec2},
-    physics::Meters,
+    physics::{Meters, Seconds},
 };
 
 use super::particles::{GlowTexture, Lifetime};
@@ -32,17 +32,18 @@ const MAX_ALPHA: f32 = 0.4;
 /// Minimum fade time: avoid a gradient with two keys at the same place
 const MIN_FADE: f32 = 0.1;
 
-/// Smoke grenade cloud: puffs of soft grey particles which grow, keep their opacity during `hold`
-/// seconds, then fade during `fade` seconds. Its limit never goes over [`SIZE`].
+/// Smoke grenade cloud: puffs of soft grey particles which grow, keep their opacity during `hold`,
+/// then fade during `fade`. Its limit never goes over [`SIZE`].
 pub fn spawn(
     commands: &mut Commands,
     effects: &mut Assets<EffectAsset>,
     glow: &GlowTexture,
     g: &GameConfig,
     position: WorldVec2,
-    hold: f32,
-    fade: f32,
+    hold: Seconds,
+    fade: Seconds,
 ) {
+    let (hold, fade) = (hold.0, fade.0);
     let fade = fade.max(MIN_FADE);
     let duration = hold.max(0.) + fade;
     let faded_from = hold.max(0.) / duration;

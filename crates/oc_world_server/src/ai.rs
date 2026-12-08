@@ -16,6 +16,7 @@ use oc_root::{
     WcfgFrom,
     battle::BattlePhase,
     geo::{WorldVec2, WorldVec3},
+    physics::Meters,
     side::Side,
 };
 use oc_utils::{d2::Angle, polygon::Polygon};
@@ -32,19 +33,19 @@ use crate::{
 };
 
 /// Distance (meters) between two open deployment candidates
-const OPEN_CANDIDATES_STEP: f32 = 10.0;
+const OPEN_CANDIDATES_STEP: Meters = Meters(10.0);
 /// Minimal cover of an open deployment candidate
 const OPEN_CANDIDATES_MIN_COVER: f32 = 0.3;
 /// Radius (meters) around a position used to compute its cover
-const COVER_RADIUS: f32 = 3.0;
+const COVER_RADIUS: Meters = Meters(3.0);
 /// Minimal opacity of a wall tile
 const WALL_MIN_OPACITY: f32 = 0.9;
 /// Radius (tiles) around the middle of an interior edge where its wall tile is searched
 const WALL_SEARCH_RADIUS: i32 = 3;
 /// Distance (meters) between two open cover positions searched around a squad in contact
-const COVER_STEP: f32 = 2.0;
+const COVER_STEP: Meters = Meters(2.0);
 /// Distance (meters) from a position, toward enemy, where tiles protect it
-const COVER_PROTECT_DISTANCE: f32 = 3.0;
+const COVER_PROTECT_DISTANCE: Meters = Meters(3.0);
 /// Minimal protection of a cover position (see [`protection`])
 const COVER_MIN: f32 = 0.25;
 /// AI ticks during which a squad stays under fire after a member was shot at (near projectile) or lost
@@ -321,7 +322,6 @@ fn squad_covers(
     enemy: Option<&Individual>,
     walls: &[WorldVec2],
 ) -> Vec<Candidate> {
-    let ppm = world.w.geo_pixels_per_meters();
     let radius = combat::COVER_SEARCH_DISTANCE;
     let leader = world.individual(world.squad(squad).leader());
     let center = WorldVec2::new(leader.position.x, leader.position.y);
@@ -331,7 +331,7 @@ fn squad_covers(
         .iter()
         .filter(|p| near(p))
         .map(|p| (*p, CandidateKind::Interior));
-    let opens = grid(center, radius * ppm, COVER_STEP * ppm)
+    let opens = grid(center, radius.pixels(&world.w), COVER_STEP.pixels(&world.w))
         .into_iter()
         .filter_map(|p| tile_center(world, p))
         .filter(|p| near(p) && is_walkable(world, *p))
@@ -371,7 +371,7 @@ fn protection(world: &World, position: WorldVec2, enemy: WorldVec2) -> f32 {
     let w = &world.w;
     let tile = w.geo_pixels_per_tile() as f32;
     let toward = (Vec2::from(enemy) - Vec2::from(position)).normalize_or_zero();
-    let steps = (COVER_PROTECT_DISTANCE * w.geo_pixels_per_meters() / tile).ceil() as i32;
+    let steps = (COVER_PROTECT_DISTANCE.pixels(w) / tile).ceil() as i32;
 
     let protection: f32 = (0..=steps)
         .map(|i| Vec2::from(position) + toward * i as f32 * tile)
@@ -614,7 +614,7 @@ fn place_positions(world: &World) -> Vec<(WorldVec2, CandidateKind)> {
 
 /// Grid (each [`OPEN_CANDIDATES_STEP`] meters) over bounds of `side` spawn zones
 fn open_positions(world: &World, side: Side) -> Vec<(WorldVec2, CandidateKind)> {
-    let step = OPEN_CANDIDATES_STEP * world.w.geo_pixels_per_meters();
+    let step = OPEN_CANDIDATES_STEP.pixels(&world.w);
     let mut positions = vec![];
 
     for zone in world.spawn_zones(side) {
@@ -667,7 +667,7 @@ fn squad_fits(world: &World, side: Side, position: WorldVec2, angle: Angle, coun
 fn cover(world: &World, position: WorldVec2) -> f32 {
     let w = &world.w;
     let tile = w.geo_pixels_per_tile() as f32;
-    let radius = (COVER_RADIUS * w.geo_pixels_per_meters() / tile).ceil() as i32;
+    let radius = (COVER_RADIUS.pixels(w) / tile).ceil() as i32;
 
     let opacities: Vec<f32> = (-radius..=radius)
         .flat_map(|dy| (-radius..=radius).map(move |dx| (dx, dy)))

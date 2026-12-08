@@ -14,7 +14,7 @@
     suppress_rayon: Meters(0.0),
     shrapnel_quantity: 0,
     nature: Smoke,
-    smoke_duration: 5.0,
-    smoke_fade_duration: 1.0,
+    smoke_duration: Seconds(5.0),
+    smoke_fade_duration: Seconds(1.0),
   ),
 ]

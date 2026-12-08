@@ -5,7 +5,7 @@ use crate::{
     indexed::{ArchivedDebug, Indexed, index_all, read_ron},
     sound::SoundIndex,
 };
-use oc_root::{explosion::Explosion, physics::Meters};
+use oc_root::{explosion::Explosion, physics::{Meters, Seconds}};
 use thiserror::Error;
 
 pub const GRENADES_RON: &str = "grenades.ron";
@@ -35,12 +35,12 @@ pub struct Grenade<S: ArchivedDebug = Vec<SoundIndex>> {
     pub nature: GrenadeNature,
     #[serde(default)]
     pub sounds: S,
-    /// Smoke only: seconds the smoke keeps its full opacity
+    /// Smoke only: time the smoke keeps its full opacity
     #[serde(default)]
-    pub smoke_duration: f32,
-    /// Smoke only: seconds, after `smoke_duration`, the smoke takes to disappear
+    pub smoke_duration: Seconds,
+    /// Smoke only: time, after `smoke_duration`, the smoke takes to disappear
     #[serde(default)]
-    pub smoke_fade_duration: f32,
+    pub smoke_fade_duration: Seconds,
 }
 
 /// Grenade as written in grenades.ron (sounds referenced by name)

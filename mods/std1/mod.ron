@@ -5,7 +5,7 @@ Mod (
   b_name: "Axis",
   a_color: (60, 120, 255),
   b_color: (255, 70, 70),
-  human_default_stand_up_fire_meters: 1.5,
+  human_default_stand_up_fire_meters: Meters(1.5),
   sound_groups: (
     die: [
       "MaleScreaming1.ogg",

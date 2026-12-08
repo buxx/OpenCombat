@@ -11,7 +11,7 @@
 //! when no cover is found. Exposed moves near the enemy are screened with smoke (see
 //! [`smoke_screen`]). Squads keep [`SQUAD_SPACING`] between them (see [`crowded`]).
 use oc_individual::{IndividualIndex, order::Order, squad::SquadIndex};
-use oc_root::geo::WorldVec2;
+use oc_root::{geo::WorldVec2, physics::Meters};
 use oc_utils::d2::Direction;
 
 use crate::{
@@ -20,59 +20,59 @@ use crate::{
 };
 
 /// Distance (meters) under which a squad engages an enemy seen by its members
-pub const ENGAGE_DISTANCE: f32 = 150.0;
+pub const ENGAGE_DISTANCE: Meters = Meters(150.0);
 /// Distance (meters) under which a squad not in combat goes to help a squad in combat
-pub const HELP_DISTANCE: f32 = 100.0;
+pub const HELP_DISTANCE: Meters = Meters(100.0);
 /// Distance (meters) under which a helping squad keeps its current move (avoid path changes each
 /// time the followed enemy moves a little)
-pub const HELP_MOVE_TOLERANCE: f32 = 10.0;
+pub const HELP_MOVE_TOLERANCE: Meters = Meters(10.0);
 /// Distance (meters) under which a squad in contact searches a cover position
-pub const COVER_SEARCH_DISTANCE: f32 = 30.0;
+pub const COVER_SEARCH_DISTANCE: Meters = Meters(30.0);
 /// Distance (meters) from a cover position under which a squad is in cover
-pub const IN_COVER_DISTANCE: f32 = 3.0;
+pub const IN_COVER_DISTANCE: Meters = Meters(3.0);
 /// Minimal distance (meters) between a cover position and the engaged enemy
-pub const COVER_MIN_ENEMY_DISTANCE: f32 = 20.0;
+pub const COVER_MIN_ENEMY_DISTANCE: Meters = Meters(20.0);
 
 /// Distance (meters) under which a known enemy makes squads advance from cover to cover
-pub const THREAT_DISTANCE: f32 = 200.0;
+pub const THREAT_DISTANCE: Meters = Meters(200.0);
 /// Minimal progress (meters) toward its objective of a squad moving to the next cover
-pub const BOUND_MIN_PROGRESS: f32 = 5.0;
+pub const BOUND_MIN_PROGRESS: Meters = Meters(5.0);
 /// Distance (meters) a squad crawls toward its objective when no cover is found
-pub const CRAWL_STEP: f32 = 15.0;
+pub const CRAWL_STEP: Meters = Meters(15.0);
 /// Distance (meters) to the enemy under which a squad crawls to its next cover instead of
 /// running (standing up under effective fire is deadly)
-pub const CRAWL_DISTANCE: f32 = 100.0;
+pub const CRAWL_DISTANCE: Meters = Meters(100.0);
 /// Distance (meters) under which a squad near the enemy (see [`CRAWL_DISTANCE`]) searches a cover
 /// position: crawling farther exposes it too long without firing (it rather fires from its
 /// position)
-pub const CRAWL_COVER_SEARCH_DISTANCE: f32 = 12.0;
+pub const CRAWL_COVER_SEARCH_DISTANCE: Meters = Meters(12.0);
 /// Distance (meters) under which squads advancing under threat coordinate their moves (bounding
 /// overwatch, see [`may_bound`])
-pub const OVERWATCH_GROUP_DISTANCE: f32 = 120.0;
+pub const OVERWATCH_GROUP_DISTANCE: Meters = Meters(120.0);
 /// Distance (meters) under which an overwatching squad suppresses the threat (else it only
 /// defends facing it)
-pub const SUPPRESS_DISTANCE: f32 = 150.0;
+pub const SUPPRESS_DISTANCE: Meters = Meters(150.0);
 /// Distance (meters) under which an overwatching squad keeps suppressing its current position
 /// (avoid order changes each time the threat moves a little)
-pub const SUPPRESS_TOLERANCE: f32 = 15.0;
+pub const SUPPRESS_TOLERANCE: Meters = Meters(15.0);
 /// Minimal distance (meters) between a squad destination (cover, crawl step) and other squads
 /// of the side (their position or destination): grouped squads die together (grenades, mortars,
 /// machine guns)
-pub const SQUAD_SPACING: f32 = 30.0;
+pub const SQUAD_SPACING: Meters = Meters(30.0);
 /// Distance (meters) to the nearest known enemy under which a squad in contact can't disengage
 /// (regroup, see [`crate::pace`]): it keeps fighting
-pub const CLOSE_COMBAT_DISTANCE: f32 = 50.0;
+pub const CLOSE_COMBAT_DISTANCE: Meters = Meters(50.0);
 /// Distance (meters) under which a squad withdrawing from the fight searches a cover position
-pub const WITHDRAW_SEARCH_DISTANCE: f32 = 40.0;
+pub const WITHDRAW_SEARCH_DISTANCE: Meters = Meters(40.0);
 /// Minimal distance gain (meters) from the threat of a withdraw cover position
-pub const WITHDRAW_MIN_GAIN: f32 = 10.0;
+pub const WITHDRAW_MIN_GAIN: Meters = Meters(10.0);
 /// Distance (meters) to the enemy under which an advancing squad owning smoke grenades screens
 /// its exposed moves with smoke
-pub const SMOKE_THREAT_DISTANCE: f32 = 150.0;
+pub const SMOKE_THREAT_DISTANCE: Meters = Meters(150.0);
 /// Cover value (see [`Candidate::cover`]) under which a destination is exposed (smoke needed)
 pub const SMOKE_EXPOSED_COVER: f32 = 0.5;
 /// Distance (meters) from squad, toward the enemy, of the smoke screen
-pub const SMOKE_SCREEN_DISTANCE: f32 = 20.0;
+pub const SMOKE_SCREEN_DISTANCE: Meters = Meters(20.0);
 
 /// Squad in combat
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +219,7 @@ pub fn advance_orders(
     perception: &Perception,
     squad: &SquadView,
     objective: WorldVec2,
-    tolerance: f32,
+    tolerance: Meters,
 ) -> Vec<Order> {
     let threat = perception.known_threat(squad.position, THREAT_DISTANCE);
     let near = perception.meters(squad.position, objective) <= BOUND_MIN_PROGRESS;
@@ -274,7 +274,7 @@ pub fn smoke_screen(
     let from = glam::Vec2::from(squad.position);
     let middle = (from + glam::Vec2::from(destination)) / 2.0;
     let toward = (glam::Vec2::from(threat) - middle).normalize_or_zero();
-    let screen = middle + toward * SMOKE_SCREEN_DISTANCE * perception.pixels_per_meter;
+    let screen = middle + toward * perception.pixels(SMOKE_SCREEN_DISTANCE);
     Some(Order::Smoke(WorldVec2::new(screen.x, screen.y)))
 }
 
@@ -348,13 +348,13 @@ pub fn bounding(squad: &SquadView) -> bool {
 pub fn may_bound(
     perception: &Perception,
     squad: &SquadView,
-    remaining: f32,
-    bounding_: &[(&SquadView, f32)],
+    remaining: Meters,
+    bounding_: &[(&SquadView, Meters)],
 ) -> bool {
     if bounding(squad) {
         return true;
     }
-    let others: Vec<&(&SquadView, f32)> = bounding_
+    let others: Vec<&(&SquadView, Meters)> = bounding_
         .iter()
         .filter(|(other, _)| other.index != squad.index)
         .filter(|(other, _)| {
@@ -407,7 +407,7 @@ pub fn overwatch_orders(
 
 /// Distance under which squad searches a cover position against `enemy`: shorter when the enemy
 /// is near (squad must crawl to it, see [`CRAWL_COVER_SEARCH_DISTANCE`])
-fn search_distance(perception: &Perception, squad: &SquadView, enemy: WorldVec2) -> f32 {
+fn search_distance(perception: &Perception, squad: &SquadView, enemy: WorldVec2) -> Meters {
     match perception.meters(squad.position, enemy) <= CRAWL_DISTANCE {
         true => CRAWL_COVER_SEARCH_DISTANCE,
         false => COVER_SEARCH_DISTANCE,
@@ -427,7 +427,7 @@ fn move_to_cover(perception: &Perception, cover: WorldVec2, enemy: WorldVec2) ->
 fn crawl_step(perception: &Perception, squad: &SquadView, objective: WorldVec2) -> WorldVec2 {
     let from = glam::Vec2::from(squad.position);
     let to = glam::Vec2::from(objective);
-    let step = CRAWL_STEP * perception.pixels_per_meter;
+    let step = perception.pixels(CRAWL_STEP);
     match from.distance(to) <= step {
         true => objective,
         false => {
@@ -508,7 +508,7 @@ fn cover_score(
 
     defensive::kind_score(candidate) + defensive::cover_score(candidate)
         - distance / COVER_SEARCH_DISTANCE
-        - approach.max(0.0) / COVER_SEARCH_DISTANCE
+        - approach.max(Meters::ZERO) / COVER_SEARCH_DISTANCE
 }
 
 /// Orders to help the nearest other squad in combat within [`HELP_DISTANCE`]: advance toward the
@@ -553,13 +553,13 @@ fn helped<'a>(
     perception.nearest(squad.position, near, |e| e.position)
 }
 
-/// Move order to `position`. Current move is kept when it already goes within `tolerance` meters
+/// Move order to `position`. Current move is kept when it already goes within `tolerance`
 /// of `position` (avoid path changes each time a followed position moves a little).
 pub fn move_to(
     perception: &Perception,
     squad: &SquadView,
     position: WorldVec2,
-    tolerance: f32,
+    tolerance: Meters,
 ) -> Order {
     match squad.orders.first() {
         Some(Order::MoveTo(current)) if perception.meters(*current, position) <= tolerance => {

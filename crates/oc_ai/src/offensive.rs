@@ -18,7 +18,7 @@
 //!
 //! Orders are only given when they change, to let squads accomplish them.
 use oc_individual::order::Order;
-use oc_root::geo::WorldVec2;
+use oc_root::{geo::WorldVec2, physics::Meters};
 use oc_utils::d2::Direction;
 
 use crate::{
@@ -32,7 +32,7 @@ use crate::{
 
 /// Distance (meters) under which a squad keeps its current capture move (avoid path changes
 /// when followed enemy moves a little)
-pub const CAPTURE_MOVE_TOLERANCE: f32 = 10.0;
+pub const CAPTURE_MOVE_TOLERANCE: Meters = Meters(10.0);
 
 /// Orders of a squad holding its position (regroup): hide facing the nearest known enemy (else
 /// enemy front), heads down, out of the firefight until the next wave (hiding individuals still
@@ -150,7 +150,7 @@ fn capture_orders<'a>(
 
     let targets = capture::targets(perception, &squads);
     // Squads advancing under threat, with their remaining distance to their objective
-    let bounding: Vec<(&SquadView, f32)> = squads
+    let bounding: Vec<(&SquadView, Meters)> = squads
         .iter()
         .zip(&targets)
         .filter_map(|(squad, target)| {

@@ -681,8 +681,8 @@ fn smoke_test(
     let grenade = g.mod_.grenade_from_name("Smoke grenade").unwrap();
     // Durations are in game time, while elapsed time is real time
     let speed = g.w.speed();
-    let hold = Duration::from_secs_f32(grenade.smoke_duration / speed);
-    let fade = Duration::from_secs_f32(grenade.smoke_fade_duration / speed);
+    let hold = (grenade.smoke_duration / speed).duration();
+    let fade = (grenade.smoke_fade_duration / speed).duration();
     // Frames can be slow (software rendering, parallel tests): updates are received at frame time
     let tolerance = SMOKE_TOLERANCE.div_f32(speed).max(SMOKE_MIN_TOLERANCE) + time.delta() * 2;
 
