@@ -114,6 +114,11 @@ impl Plugin for InputPlugin {
                     .run_if(in_state(LeftClickModeType::Order))
                     .run_if(in_state(PointerIn::Battle)),
             )
+            // Leaving select mode (ex. dragging an order marker) must not end in an area selection
+            .add_systems(
+                OnExit(LeftClickModeType::Select),
+                left_click::select::abort_area,
+            )
             .add_systems(
                 OnExit(LeftClickModeType::Order),
                 left_click::order::despawn_cursor_sprite,
