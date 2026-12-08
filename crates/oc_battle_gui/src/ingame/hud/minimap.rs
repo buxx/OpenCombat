@@ -100,15 +100,34 @@ fn go_to(
     g: &GameConfig,
 ) {
     let_some!(g = &g.0, return);
-    let physical = cursor / node.inverse_scale_factor();
-    let normalized = node.normalize_point(*transform, physical);
+    let normalized = normalized(cursor, node, transform);
     let_some!(normalized = normalized, return);
+    commands.trigger(GoToPoint(to_world(normalized, g)));
+}
+
+/// World point under `cursor` (window logical position) when it is over the minimap
+pub fn world_point(
+    cursor: Vec2,
+    (node, transform): (&ComputedNode, &UiGlobalTransform),
+    g: &oc_network::GameConfig,
+) -> Option<WorldVec2> {
+    let normalized = normalized(cursor, node, transform)?;
+    let inside =
+        normalized.cmpge(Vec2::splat(-0.5)).all() && normalized.cmple(Vec2::splat(0.5)).all();
+    inside.then(|| to_world(normalized, g))
+}
+
+fn normalized(cursor: Vec2, node: &ComputedNode, transform: &UiGlobalTransform) -> Option<Vec2> {
+    let physical = cursor / node.inverse_scale_factor();
+    node.normalize_point(*transform, physical)
+}
+
+fn to_world(normalized: Vec2, g: &oc_network::GameConfig) -> WorldVec2 {
     let relative = (normalized + 0.5).clamp(Vec2::ZERO, Vec2::ONE);
-    let point = WorldVec2::new(
+    WorldVec2::new(
         relative.x * g.w.world_width_pixels() as f32,
         relative.y * g.w.world_height_pixels() as f32,
-    );
-    commands.trigger(GoToPoint(point));
+    )
 }
 
 pub fn load_image(
