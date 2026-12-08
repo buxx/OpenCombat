@@ -2,7 +2,9 @@ use bevy::prelude::*;
 use oc_individual::order::Order;
 use oc_mod::illustration::Illustration;
 
-use crate::sprites::{IntoIndividualSprite, IntoSprite, SpriteRect};
+#[cfg(feature = "debug")]
+use crate::sprites::IntoIndividualSprite;
+use crate::sprites::{IntoSprite, SpriteRect};
 
 pub enum SquadOrderSprite {
     Idle,
@@ -17,6 +19,7 @@ pub enum SquadOrderSprite {
     Hide,
 }
 
+#[cfg(feature = "debug")]
 pub enum IndividualOrderSprite {
     Idle,
     Move,
@@ -155,6 +158,7 @@ impl SpriteRect for SquadOrderSprite {
     }
 }
 
+#[cfg(feature = "debug")]
 impl IntoIndividualSprite<IndividualOrderSprite> for Order {
     fn individual_sprite(&self) -> IndividualOrderSprite {
         match self {
@@ -172,6 +176,7 @@ impl IntoIndividualSprite<IndividualOrderSprite> for Order {
     }
 }
 
+#[cfg(feature = "debug")]
 impl SpriteRect for IndividualOrderSprite {
     fn rect(&self) -> Rect {
         const START_X: f32 = 22.;

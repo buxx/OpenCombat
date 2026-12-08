@@ -23,7 +23,7 @@ use crate::{
         region::{ForgottenRegion, ListeningRegion},
     },
     network::output::ToServerEvent,
-    sprites::{IntoIndividualSprite, IntoSprite, SpriteRect, order::SquadOrderSprite},
+    sprites::{IntoSprite, SpriteRect, order::SquadOrderSprite},
     states::{AppState, GameConfig},
     utils::{
         drag::{self, DragPlugin, Dragged, Dragging, Phantom},
@@ -34,12 +34,14 @@ use crate::{
 
 pub struct BehaviorPlugin;
 
+#[cfg(feature = "debug")]
 #[derive(Debug, Resource, Default, Deref, DerefMut)]
 pub struct IndividualOrders(FxHashMap<oc_individual::IndividualIndex, Vec<(Order, Entity)>>);
 
 #[derive(Debug, Resource, Default, Deref, DerefMut)]
 pub struct SquadOrders(FxHashMap<oc_individual::squad::SquadIndex, Vec<(Order, Entity)>>);
 
+#[cfg(feature = "debug")]
 #[derive(Debug, Event)]
 pub struct RefreshIndividualOrdersEvent(
     pub oc_individual::IndividualIndex,
@@ -52,6 +54,7 @@ pub struct RefreshSquadsOrdersEvent(
     pub Vec<oc_individual::order::Order>,
 );
 
+#[cfg(feature = "debug")]
 #[derive(Debug, Event)]
 pub struct SpawnIndividualOrder(oc_individual::IndividualIndex, oc_individual::order::Order);
 
@@ -93,12 +96,14 @@ pub struct SpawnSquadOrders(
     pub Vec<oc_individual::order::Order>,
 );
 
+#[cfg(feature = "debug")]
 #[derive(Debug, Event)]
 pub struct DespawnIndividualOrder(
     pub oc_individual::IndividualIndex,
     pub oc_individual::order::Order,
 );
 
+#[cfg(feature = "debug")]
 #[derive(Debug, Event)]
 pub struct DespawnIndividualOrders(pub oc_individual::IndividualIndex);
 
@@ -302,12 +307,7 @@ impl Plugin for BehaviorPlugin {
         .add_plugins(DragPlugin::<IndividualIndex, BattlePhase>::new(
             BattlePhase::Deployment,
         ))
-        .init_resource::<IndividualOrders>()
         .init_resource::<SquadOrders>()
-        .add_observer(on_refresh_individual_orders)
-        .add_observer(on_spawn_individual_order)
-        .add_observer(on_despawn_individual_order)
-        .add_observer(on_despawn_individual_orders)
         .add_observer(on_refresh_squad_orders)
         .add_observer(on_spawn_squad_order)
         .add_observer(on_spawn_squad_orders)
@@ -326,6 +326,13 @@ impl Plugin for BehaviorPlugin {
             (follow_engage_targets, update_dragged_engage_sprites)
                 .run_if(in_state(InGameState::Battle)),
         );
+
+        #[cfg(feature = "debug")]
+        app.init_resource::<IndividualOrders>()
+            .add_observer(on_refresh_individual_orders)
+            .add_observer(on_spawn_individual_order)
+            .add_observer(on_despawn_individual_order)
+            .add_observer(on_despawn_individual_orders);
     }
 }
 
@@ -403,6 +410,7 @@ fn follow_engage_targets(
     }
 }
 
+#[cfg(feature = "debug")]
 fn on_refresh_individual_orders(event: On<RefreshIndividualOrdersEvent>, mut commands: Commands) {
     let (i, orders_) = (event.0, &event.1);
     tracing::trace!(name = "ingame-behavior-on-refresh-individual-orders", i=?i, orders=?orders_);
@@ -449,6 +457,7 @@ fn on_refresh_squad_orders(event: On<RefreshSquadsOrdersEvent>, mut commands: Co
     }
 }
 
+#[cfg(feature = "debug")]
 fn on_spawn_individual_order(
     event: On<SpawnIndividualOrder>,
     g: Res<GameConfig>,
@@ -459,7 +468,7 @@ fn on_spawn_individual_order(
     let_some!(g = &g.0, return);
     let image = asset_server.load(UI_FILE);
     let_some!(position = event.1.position(), return);
-    let rect = event.1.individual_sprite().rect();
+    let rect = crate::sprites::IntoIndividualSprite::individual_sprite(&event.1).rect();
     let x = position.x;
     let y = position.y;
     let translation = Vec3::new(x, y.to_gui_y(&g.w), draw::Z_INDIV_ORDER);
@@ -480,6 +489,7 @@ fn on_spawn_individual_order(
         .push((event.1.clone(), entity));
 }
 
+#[cfg(feature = "debug")]
 fn on_despawn_individual_order(
     event: On<DespawnIndividualOrder>,
     mut orders: ResMut<IndividualOrders>,
@@ -494,6 +504,7 @@ fn on_despawn_individual_order(
     }
 }
 
+#[cfg(feature = "debug")]
 fn on_despawn_individual_orders(
     event: On<DespawnIndividualOrders>,
     mut orders: ResMut<IndividualOrders>,

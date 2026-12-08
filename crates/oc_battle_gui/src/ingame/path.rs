@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::squad::SquadIndex;
+#[cfg(feature = "debug")]
 use oc_physics::update::bevy::Position;
 use oc_root::{
     WcfgFrom, WorldConfig,
@@ -10,12 +11,12 @@ use oc_utils::let_some;
 
 #[cfg(feature = "debug")]
 use crate::ingame::camera::squad::ShowFormationPositions;
+#[cfg(feature = "debug")]
 use crate::{
     entity::individual::{IndividualIndex, Intent},
-    ingame::{self, BattlePhase},
-    states::GameConfig,
-    world::World,
+    ingame::BattlePhase,
 };
+use crate::{ingame, states::GameConfig, world::World};
 
 const PATH_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.15);
 #[cfg(feature = "debug")]
@@ -104,9 +105,9 @@ pub fn setup(mut config: ResMut<GizmoConfigStore>) {
 
 pub fn draw(
     g: Res<GameConfig>,
-    intents: Query<(&Intent, &Position), With<IndividualIndex>>,
+    #[cfg(feature = "debug")] intents: Query<(&Intent, &Position), With<IndividualIndex>>,
     display: Res<DisplayPaths>,
-    phase: Res<State<BattlePhase>>,
+    #[cfg(feature = "debug")] phase: Res<State<BattlePhase>>,
     mut gizmos: Gizmos<PathGizmos>,
     #[cfg(feature = "debug")] debug: Res<ShowFormationPositions>,
 ) {
@@ -135,16 +136,25 @@ pub fn draw(
         }
     }
 
-    // Individual intent paths are only visible during fight
-    if !matches!(phase.get(), BattlePhase::Fight) {
-        return;
+    // Individual intent paths are only visible (for debug) during fight
+    #[cfg(feature = "debug")]
+    if matches!(phase.get(), BattlePhase::Fight) {
+        draw_intents(&g.w, intents, &mut gizmos, color);
     }
+}
 
+#[cfg(feature = "debug")]
+fn draw_intents(
+    w: &WorldConfig,
+    intents: Query<(&Intent, &Position), With<IndividualIndex>>,
+    gizmos: &mut Gizmos<PathGizmos>,
+    color: Color,
+) {
     for (intent, position) in intents {
         let_some!((_, path) = intent.0.path(), continue);
-        let mut previous = ScreenVec2::from_(position.0, &g.w);
+        let mut previous = ScreenVec2::from_(position.0, w);
         for point in path.iter() {
-            let point = ScreenVec2::from_(*point, &g.w);
+            let point = ScreenVec2::from_(*point, w);
             let start = Vec3::new(previous.x, previous.y, ingame::draw::Z_PATH);
             let stop = Vec3::new(point.x, point.y, ingame::draw::Z_PATH);
 

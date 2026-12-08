@@ -19,6 +19,7 @@ use oc_utils::{let_some, true_};
 use oc_world::spawn::SpawnZone;
 
 use crate::entity::individual::{Behavior, IndividualIndex, Intent, Orders, Side};
+#[cfg(feature = "debug")]
 use crate::ingame::behavior::{
     DespawnIndividualOrder, DespawnIndividualOrders, RefreshIndividualOrdersEvent,
 };
@@ -367,6 +368,8 @@ pub fn on_insert_individual(
     flashes.insert(MuzzleFlashOf(individual.0), flash);
 
     state.insert(individual.0, entity);
+
+    #[cfg(feature = "debug")]
     commands.trigger(RefreshIndividualOrdersEvent(
         individual.0,
         individual.1.orders.clone(),
@@ -641,7 +644,7 @@ fn on_accomplished_event(
     mut query: Query<&mut Orders>,
     state: Res<EntityMapping<oc_individual::IndividualIndex>>,
     mut world: ResMut<crate::world::World>,
-    mut commands: Commands,
+    #[cfg(feature = "debug")] mut commands: Commands,
 ) {
     let_some!(entity = state.get(&accomplished.0), return);
     let_ok!(mut orders = query.get_mut(*entity), return);
@@ -655,8 +658,9 @@ fn on_accomplished_event(
     }
 
     if !orders.0.is_empty() {
-        let order = orders.0.remove(0);
-        commands.trigger(DespawnIndividualOrder(accomplished.0, order))
+        let _order = orders.0.remove(0);
+        #[cfg(feature = "debug")]
+        commands.trigger(DespawnIndividualOrder(accomplished.0, _order));
     }
 }
 
@@ -665,7 +669,7 @@ fn on_set_orders_event(
     mut query: Query<&mut Orders>,
     state: Res<EntityMapping<oc_individual::IndividualIndex>>,
     mut world: ResMut<crate::world::World>,
-    mut commands: Commands,
+    #[cfg(feature = "debug")] mut commands: Commands,
 ) {
     let_some!(entity = state.get(&orders.0), return);
     let_ok!(mut orders_ = query.get_mut(*entity), return);
@@ -676,7 +680,8 @@ fn on_set_orders_event(
     individual.orders = orders.1.clone();
 
     tracing::trace!(name = "ingame-behavior-on-set-individual-orders-trigger-refresh-orders", i=?orders.0, events=?orders);
-    commands.trigger(RefreshIndividualOrdersEvent(orders.0, orders.1.clone()))
+    #[cfg(feature = "debug")]
+    commands.trigger(RefreshIndividualOrdersEvent(orders.0, orders.1.clone()));
 }
 
 /// Battle is ended: individuals stop (no more forces) and become idle
@@ -713,7 +718,7 @@ fn on_set_status_event(
     state: Res<EntityMapping<oc_individual::IndividualIndex>>,
     mut orders: Query<&mut Orders>,
     mut world: ResMut<crate::world::World>,
-    mut commands: Commands,
+    #[cfg(feature = "debug")] mut commands: Commands,
 ) {
     let_some!(entity = state.get(&status.0), return);
     let_ok!(mut status_ = query.get_mut(*entity), return);
@@ -729,6 +734,7 @@ fn on_set_status_event(
         if let Ok(mut orders) = orders.get_mut(*entity) {
             orders.0.clear();
         }
+        #[cfg(feature = "debug")]
         commands.trigger(DespawnIndividualOrders(status.0));
     }
 }
@@ -760,6 +766,7 @@ pub fn on_forgot_individual(
     if let Some(entity) = individuals.remove(&individual.0) {
         tracing::trace!(name = "remove-individual", i=?individual);
         commands.entity(entity).despawn();
+        #[cfg(feature = "debug")]
         commands.trigger(DespawnIndividualOrders(individual.0));
     }
 }
