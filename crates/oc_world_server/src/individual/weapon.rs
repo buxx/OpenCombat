@@ -217,12 +217,19 @@ impl Processor<'_> {
         let_some!(shot = weapon.shots().first(), return vec![]);
         let repeat = 1;
 
+        // Each round of the shot (burst) consumes a bullet
         let mut weapons = individual.weapons.clone();
-        if let Some(weapon) = weapons.get_mut(&kind) {
-            weapon.filled_count = weapon.filled_count.saturating_sub(1);
-            if weapon.filled_count == 0 {
-                weapon.filled = None;
-            }
+        let rounds = (repeat * shot.rounds()) as u16;
+        let rounds = match weapons.get_mut(&kind) {
+            Some(weapon) => weapon.consume(rounds),
+            None => rounds,
+        };
+        let set_weapons = runner::update::Update::UpdateIndividual(
+            self.i,
+            oc_individual::Update::SetWeapons(weapons.clone()),
+        );
+        if rounds == 0 {
+            return vec![set_weapons];
         }
 
         let from = self.weapon_position(individual);
@@ -238,7 +245,7 @@ impl Processor<'_> {
         };
         #[cfg(not(feature = "debug"))]
         let spread = self.inaccuracy(individual, weapon);
-        let directions = (0..(repeat * shot.rounds()))
+        let directions = (0..rounds)
             .map(|_| {
                 let aim = aim_with_inaccuracy(
                     Vec3::from(from),
@@ -269,13 +276,7 @@ impl Processor<'_> {
         };
         tracing::trace!(name="individual-processor-spawn-projectiles", i=?self.i, spawn=?spawn, weapons=?weapons);
 
-        vec![
-            runner::update::Update::SpawnProjectiles(spawn),
-            runner::update::Update::UpdateIndividual(
-                self.i,
-                oc_individual::Update::SetWeapons(weapons),
-            ),
-        ]
+        vec![runner::update::Update::SpawnProjectiles(spawn), set_weapons]
     }
 
     /// Ground altitude (pixels) at `xy`

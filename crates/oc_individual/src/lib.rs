@@ -706,6 +706,19 @@ pub struct Weapon {
     pub filled_count: u16,
 }
 
+impl Weapon {
+    /// Consume `rounds` from filled magazine (less if there are not enough) and return the
+    /// consumed count. Weapon is no more filled when its magazine is empty.
+    pub fn consume(&mut self, rounds: u16) -> u16 {
+        let consumed = rounds.min(self.filled_count);
+        self.filled_count -= consumed;
+        if self.filled_count == 0 {
+            self.filled = None;
+        }
+        consumed
+    }
+}
+
 #[oc_derive::archivable]
 #[derive(Debug, PartialEq, Clone)]
 pub enum WeaponKind {
@@ -732,6 +745,29 @@ mod test {
     fn individual_with_xp(xp: u8) -> Individual {
         let w = WorldConfig::new(1000, 1000);
         Individual::fresh(&w, Side::A, WorldVec3::new(10., 10., 0.)).with_xp(Xp(xp))
+    }
+
+    fn filled_weapon(count: u16) -> Weapon {
+        let filled = Some((MagazineIndex(0), AmmunitionIndex(0)));
+        Weapon::new(WeaponIndex(0), filled, count)
+    }
+
+    #[test]
+    fn consume_burst_rounds() {
+        let mut weapon = filled_weapon(10);
+
+        assert_eq!(weapon.consume(3), 3);
+        assert_eq!(weapon.filled_count, 7);
+        assert!(weapon.filled.is_some());
+    }
+
+    #[test]
+    fn consume_no_more_than_filled() {
+        let mut weapon = filled_weapon(2);
+
+        assert_eq!(weapon.consume(6), 2);
+        assert_eq!(weapon.filled_count, 0);
+        assert!(weapon.filled.is_none());
     }
 
     #[test]
