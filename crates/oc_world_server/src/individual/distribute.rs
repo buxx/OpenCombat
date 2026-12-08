@@ -213,6 +213,17 @@ impl Processor<'_> {
         &self,
         reference: WorldVec3,
     ) -> Option<Vec<(IndividualIndex, WorldVec2)>> {
+        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let order = squad.orders.first().unwrap_or(&Order::Idle);
+        self.order_formation_places(reference, order)
+    }
+
+    /// Like `formation_places`, but for given squad `order` instead of the current one
+    pub fn order_formation_places(
+        &self,
+        reference: WorldVec3,
+        order: &Order,
+    ) -> Option<Vec<(IndividualIndex, WorldVec2)>> {
         let squad_i = self.index.individual_squad(self.i);
         let squad = self.world.squad(squad_i);
         let leader = self.world.individual(squad.leader());
@@ -220,7 +231,7 @@ impl Processor<'_> {
         let xy: Vec2 = reference.into();
         let individual_position = |i| self.world.individual(i).position.into();
 
-        match squad.orders.first().unwrap_or(&Order::Idle) {
+        match order {
             Order::Idle => {
                 let direction = leader.gesture.direction();
                 let angle = direction.angle(V::Server);

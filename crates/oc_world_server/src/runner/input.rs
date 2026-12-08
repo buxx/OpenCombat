@@ -5,6 +5,7 @@ use oc_deployment::deployment::Deployments as Deployment;
 use oc_deployment::deployment::place::PlacementPolicy;
 use oc_geo::region::WorldRegionIndex;
 use oc_geo::tile::WorldTileIndex;
+use oc_individual::order::Order;
 use oc_individual::squad::SquadIndex;
 use oc_mod::Mod;
 use oc_network::{SquadMessage, ToClient, ToServer};
@@ -232,10 +233,27 @@ impl<'a, E: Client> Dealer<'a, E> {
     fn squad_message(&self, squad: SquadIndex, message: SquadMessage) -> Vec<Update> {
         match message {
             SquadMessage::SetOrders(orders) => {
-                vec![Update::UpdateSquad(
+                let world = self.state.world();
+                let mut updates = vec![Update::UpdateSquad(
                     squad,
-                    oc_individual::squad::Update::SetOrders(orders),
-                )]
+                    oc_individual::squad::Update::SetOrders(orders.clone()),
+                )];
+                // During deployment, members are directly placed on the new order formation
+                // (like when squad is dropped)
+                if world.phase == BattlePhase::Deployment
+                    && orders.first().is_some_and(|order| order.holds())
+                {
+                    let position = world.squad(squad).position;
+                    updates.extend(set_leader_position_with_orders(
+                        &world,
+                        &self.state.indexes(),
+                        squad,
+                        position,
+                        Angle::zero(),
+                        &orders,
+                    ));
+                }
+                updates
             }
             SquadMessage::SetPositionOrderPosition(index, position) => {
                 vec![Update::UpdateSquad(
@@ -318,6 +336,19 @@ pub fn set_leader_position(
     position: WorldVec2,
     angle: Angle,
 ) -> Vec<Update> {
+    let orders = &world.squad(squad).orders;
+    set_leader_position_with_orders(world, indexes, squad, position, angle, orders)
+}
+
+/// Like `set_leader_position`, but members are placed according to given squad `orders`
+pub fn set_leader_position_with_orders(
+    world: &oc_world::World,
+    indexes: &Indexes,
+    squad: SquadIndex,
+    position: WorldVec2,
+    angle: Angle,
+    orders: &[Order],
+) -> Vec<Update> {
     let squad_ = world.squad(squad);
     let tiles = &world.tiles;
     let count = squad_.members.len();
@@ -356,14 +387,15 @@ pub fn set_leader_position(
     // Members (out of vehicle) take places of squad order formation (as leader distributes them), so
     // they don't have to move there once dropped. When these places leave spawn zones, keep
     // deployment places.
-    let held = squad_.orders.first().filter(|order| order.holds());
+    let order = orders.first().unwrap_or(&Order::Idle);
+    let held = Some(order).filter(|order| order.holds());
     let leader_place = places.first().copied();
     let formation = match (vehicle, leader_place) {
         (None, Some(leader_place)) => {
             let tile_i = WorldTileIndex::from_(leader_place, &world.w);
             let reference = leader_place.extend(world.tile_z(&world.w, tile_i));
             individual::Processor::new(world, indexes, squad_.leader())
-                .formation_places(reference)
+                .order_formation_places(reference, order)
                 .filter(|formation| formation.iter().all(|(_, p)| inside(*p)))
         }
         _ => None,
@@ -430,28 +462,19 @@ mod tests {
         }
     }
 
-    // Hiding squad dropped during deployment: members are directly placed on their order formation
-    // places, holding the order, so leader distributes them no move.
-    #[test]
-    fn test_set_leader_position_places_members_on_order_formation() {
-        // Given
-        let w = WorldConfig::new(100, 100);
-        let order = Order::Hide(Direction::EST);
+    fn deployment_world(w: &WorldConfig, orders: Vec<Order>) -> oc_world::World {
         let positions = [(100., 100.), (110., 100.), (120., 100.), (130., 100.)];
         let individuals = positions
             .iter()
             .map(|(x, y)| {
                 let position = WorldVec3::new(*x, *y, 0.);
-                TestIndividual::builder()
-                    .position(position)
-                    .build()
-                    .make(&w)
+                TestIndividual::builder().position(position).build().make(w)
             })
             .collect::<Vec<_>>();
         let squad = TestSquad::builder()
             .members((0..individuals.len()).map(IndividualIndex::from).collect())
             .position(WorldVec2::new(100., 100.))
-            .orders(vec![order.clone()])
+            .orders(orders)
             .build()
             .make();
         let mut world = TestWorld::builder()
@@ -459,7 +482,7 @@ mod tests {
             .individuals(individuals)
             .squads(vec![squad])
             .build()
-            .make(&w);
+            .make(w);
         world.side_spawn_zones.a = vec![SpawnZone {
             name: SpawnZoneName::new("A"),
             start: WorldVec2::new(10., 10.),
@@ -470,19 +493,15 @@ mod tests {
                 WorldVec2::new(0., 1600.),
             ],
         }];
+        world
+    }
+
+    /// Members stand on their squad order formation places and hold this order
+    fn assert_on_formation(world: &oc_world::World, w: &WorldConfig, order: &Order) {
         let squad = SquadIndex(0);
-
-        // When
-        let indexes = Indexes::new(&world, &w);
-        let drop = WorldVec2::new(400., 400.);
-        let updates = set_leader_position(&world, &indexes, squad, drop, Angle::zero());
-        assert!(!updates.is_empty());
-        apply(&mut world, updates);
-
-        // Then: members stand on their formation places and hold squad order
-        let indexes = Indexes::new(&world, &w);
+        let indexes = Indexes::new(world, w);
         let leader = world.squad(squad).leader();
-        let processor = individual::Processor::new(&world, &indexes, leader);
+        let processor = individual::Processor::new(world, &indexes, leader);
         let formation = processor
             .formation_places(world.individual(leader).position)
             .unwrap();
@@ -496,6 +515,61 @@ mod tests {
             );
             assert_eq!(individual.orders, vec![order.clone()]);
         }
+    }
+
+    // Hide order given during deployment: members are directly placed on the new order formation
+    #[test]
+    fn test_set_leader_position_with_orders_places_members_on_new_order_formation() {
+        // Given
+        let w = WorldConfig::new(100, 100);
+        let mut world = deployment_world(&w, vec![]);
+        let squad = SquadIndex(0);
+        let order = Order::Hide(Direction::EST);
+
+        // When
+        let indexes = Indexes::new(&world, &w);
+        let position = world.squad(squad).position;
+        let orders = vec![order.clone()];
+        let updates = set_leader_position_with_orders(
+            &world,
+            &indexes,
+            squad,
+            position,
+            Angle::zero(),
+            &orders,
+        );
+        assert!(!updates.is_empty());
+        apply(&mut world, updates);
+        world
+            .squad_mut(squad)
+            .apply(&oc_individual::squad::Update::SetOrders(orders));
+
+        // Then
+        assert_on_formation(&world, &w, &order);
+    }
+
+    // Hiding squad dropped during deployment: members are directly placed on their order formation
+    // places, holding the order, so leader distributes them no move.
+    #[test]
+    fn test_set_leader_position_places_members_on_order_formation() {
+        // Given
+        let w = WorldConfig::new(100, 100);
+        let order = Order::Hide(Direction::EST);
+        let mut world = deployment_world(&w, vec![order.clone()]);
+        let squad = SquadIndex(0);
+
+        // When
+        let indexes = Indexes::new(&world, &w);
+        let drop = WorldVec2::new(400., 400.);
+        let updates = set_leader_position(&world, &indexes, squad, drop, Angle::zero());
+        assert!(!updates.is_empty());
+        apply(&mut world, updates);
+
+        // Then: members stand on their formation places and hold squad order
+        assert_on_formation(&world, &w, &order);
+        let indexes = Indexes::new(&world, &w);
+        let leader = world.squad(squad).leader();
+        let processor = individual::Processor::new(&world, &indexes, leader);
 
         // Then: leader distributes no move
         for update in processor.distribute() {
