@@ -409,6 +409,10 @@ fn on_refresh_individual_orders(event: On<RefreshIndividualOrdersEvent>, mut com
 
     // Despawn all then spawn all to ensure a total refresh
     commands.trigger(DespawnIndividualOrders(i));
+    // Individual order markers are only displayed for debug
+    if !cfg!(feature = "debug") {
+        return;
+    }
     for order in orders_ {
         commands.trigger(SpawnIndividualOrder(i, order.clone()));
     }
