@@ -321,7 +321,7 @@ impl WorldConfig {
         let opacity_inaccuracy_min_distance_factor = 0.25;
         let opacity_inaccuracy_max_distance_factor = 3.0;
         let inaccuracy_down_factor = 0.25;
-        let ignore_firsts_lov_tiles = 2;
+        let ignore_firsts_lov_tiles = 5;
         let ignore_firsts_physics_pixels = (geo_pixels_per_tile * 13).clamp(0, 255) as u8;
         let ignore_lasts_fire_opacity_pixels = (geo_pixels_per_tile * 4).clamp(0, 255) as u8;
 

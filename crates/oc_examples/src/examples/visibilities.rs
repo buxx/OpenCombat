@@ -61,9 +61,14 @@ struct Args {
 impl Args {
     fn timeout(&self) -> Duration {
         match self.case {
-            TestCase::Direct | TestCase::Through | TestCase::NotVisible | TestCase::Hidden => {
-                Duration::from_secs(10)
-            }
+            TestCase::Direct
+            | TestCase::Through
+            | TestCase::NotVisible
+            | TestCase::Hidden
+            | TestCase::VisibilityNearWall
+            | TestCase::VisibilityNearWall2
+            | TestCase::LovNearWall
+            | TestCase::LovNearWall2 => Duration::from_secs(10),
             TestCase::Discover | TestCase::AlteredWall => Duration::from_secs(20),
             TestCase::MoveThenEnemyVisible => Duration::from_secs(40),
             TestCase::EnnemyVisibleAfterShot => Duration::from_secs(40),
@@ -87,6 +92,30 @@ enum TestCase {
     /// Individual hidden behind walls becomes visible once an explosion destroyed them
     AlteredWall,
     EnnemyVisibleAfterShot,
+    /// Watcher stands inside the BrickWall square, against its east wall: firsts lov tiles are
+    /// ignored (`ignore_firsts_lov_tiles`), so enemies behind the east wall (first ignored tile)
+    /// and behind the west wall (last ignored tile) are visible.
+    VisibilityNearWall,
+    /// Like [`TestCase::VisibilityNearWall`] (same enemies), but watcher stands against the west
+    /// wall: east wall is now the last ignored tile, west wall the first one.
+    VisibilityNearWall2,
+    /// Same individuals than [`TestCase::VisibilityNearWall`]: lov paths (like displayed for a
+    /// suppress order) from watcher to both enemies must ignore firsts tiles too (final opacity
+    /// is 0.0)
+    LovNearWall,
+    /// Same individuals than [`TestCase::VisibilityNearWall2`], lov paths like
+    /// [`TestCase::LovNearWall`]
+    LovNearWall2,
+}
+
+impl TestCase {
+    fn near_wall_watcher(&self) -> Option<[f32; 3]> {
+        match self {
+            TestCase::VisibilityNearWall | TestCase::LovNearWall => Some(VNW_WATCHER),
+            TestCase::VisibilityNearWall2 | TestCase::LovNearWall2 => Some(VNW2_WATCHER),
+            _ => None,
+        }
+    }
 }
 
 const ENNEMY_SUPPRESS_ORDER_DELAY: Duration = Duration::from_secs(5);
@@ -98,6 +127,20 @@ const ENNEMY_MAGAZINES: usize = 4;
 const DESTRUCTION_SHELL: ShellIndex = ShellIndex(3); // "Destruction Only (10 meters)"
 #[allow(unused)]
 const ALTERED_WALL_EXPLOSION_POSITION: [f32; 2] = [60., 78.];
+
+// VisibilityNearWall(2): meadow1 BrickWall square (5 pixels tiles) has walls on tiles x=3 (pixels
+// 15..20) and x=9 (pixels 45..50), from tile y=12 to y=18, with Concrete inside. The whole square
+// is an interior (targets inside it are hidden), so watchers stand inside it and enemies stand
+// outside, east and west of it. With 5 ignored firsts lov tiles:
+//   - VisibilityNearWall: watcher against the east wall (tile x=8). Toward east, east wall (x=9)
+//     is the first ignored tile. Toward west, west wall (x=3) is the last ignored one (x=7..3).
+//   - VisibilityNearWall2: watcher against the west wall (tile x=4). Toward west, west wall (x=3)
+//     is the first ignored tile. Toward east, east wall (x=9) is the last ignored one (x=5..9).
+// Both enemies must be visible in both cases (one ignored tile less and the last one is hidden).
+const VNW_WATCHER: [f32; 3] = [42.5, 77.5, 0.];
+const VNW2_WATCHER: [f32; 3] = [22.5, 77.5, 0.];
+const VNW_EAST_ENEMY: [f32; 3] = [82.5, 77.5, 0.];
+const VNW_WEST_ENEMY: [f32; 3] = [7.5, 77.5, 0.];
 
 // FIXME BS NOW: Pour que les soldats qui se cachent soient vraiment mieux protégés que ceux qui tirent:
 //   - Ajouter aux tuiles une probabilité d'intercepter projectile quand hide
@@ -161,6 +204,17 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
         TestCase::Discover | TestCase::MoveThenEnemyVisible => ([250., 225., 0.], [450., 140., 0.]),
         TestCase::Hidden => ([25., 224., 0.], [387., 198., 0.]),
         TestCase::AlteredWall => ([130., 75., 0.], [33., 78., 0.]),
+        TestCase::VisibilityNearWall
+        | TestCase::VisibilityNearWall2
+        | TestCase::LovNearWall
+        | TestCase::LovNearWall2 => {
+            let watcher = args.case.near_wall_watcher().unwrap();
+            return vec![
+                utils::soldier(w, Side::A, watcher),
+                utils::soldier(w, Side::B, VNW_EAST_ENEMY),
+                utils::soldier(w, Side::B, VNW_WEST_ENEMY),
+            ];
+        }
         TestCase::EnnemyVisibleAfterShot => {
             return vec![
                 utils::armed_soldier(w, mod_, Side::A, [120., 224., 0.], WEAPON),
@@ -192,16 +246,24 @@ fn squads(
         // Enemy is visible from about y=124 to y=152 (whatever gestures). Destination is in the
         // middle of it, because when fast, individual can stop some pixels after destination.
         TestCase::MoveThenEnemyVisible => vec![Order::MoveTo(WorldVec2::new(250., 140.))],
-        TestCase::EnnemyVisibleAfterShot => vec![],
+        TestCase::EnnemyVisibleAfterShot
+        | TestCase::VisibilityNearWall
+        | TestCase::VisibilityNearWall2
+        | TestCase::LovNearWall
+        | TestCase::LovNearWall2 => vec![],
     };
     let ennemy_orders = match args.case {
         TestCase::EnnemyVisibleAfterShot => vec![Order::Hide(Direction::WEST)],
         _ => vec![],
     };
-    vec![
+    let mut squads = vec![
         utils::squad(individuals, &[0], orders),
         utils::squad(individuals, &[1], ennemy_orders),
-    ]
+    ];
+    if args.case.near_wall_watcher().is_some() {
+        squads.push(utils::squad(individuals, &[2], vec![]));
+    }
+    squads
 }
 
 static SUCCESS: AtomicBool = AtomicBool::new(false);
@@ -236,7 +298,9 @@ fn install(app: &mut bevy::app::App) {
         | TestCase::NotVisible
         | TestCase::Discover
         | TestCase::MoveThenEnemyVisible
-        | TestCase::Hidden => {
+        | TestCase::Hidden
+        | TestCase::VisibilityNearWall
+        | TestCase::VisibilityNearWall2 => {
             #[cfg(feature = "test")]
             app.add_systems(Update, tracking)
                 .add_observer(on_set_gesture);
@@ -248,6 +312,11 @@ fn install(app: &mut bevy::app::App) {
             #[cfg(feature = "debug")]
             app.add_systems(Update, fire_explosion);
         }
+        TestCase::LovNearWall | TestCase::LovNearWall2 => {
+            app.add_systems(Update, spawn_near_wall_lovs);
+            #[cfg(feature = "test")]
+            app.add_systems(Update, lov_tracking);
+        }
         TestCase::EnnemyVisibleAfterShot => {
             #[cfg(feature = "test")]
             app.add_systems(Update, tracking)
@@ -255,6 +324,56 @@ fn install(app: &mut bevy::app::App) {
                 .add_observer(on_set_status);
             app.add_systems(Update, order_suppress);
         }
+    }
+}
+
+/// Spawn lovs from watcher to both enemies, like suppress order does (from watcher weapon height
+/// to a prone target height)
+fn spawn_near_wall_lovs(
+    mut commands: Commands,
+    mut spawned: Local<bool>,
+    g: Res<oc_battle_gui::states::GameConfig>,
+    world: Res<oc_battle_gui::world::World>,
+) {
+    use oc_battle_gui::ingame::lov::{Lov, UpdateLovFor};
+
+    if *spawned {
+        return;
+    }
+    let Some(g) = &g.0 else { return };
+    let Some(watcher) = world.individual(oc_individual::IndividualIndex(0)) else {
+        return;
+    };
+    let position = WorldVec2::from(watcher.position);
+    let Some(tile) = world.tile_at(&g.w, position) else {
+        return;
+    };
+    let z = tile.z_pixels(&g.w) + watcher.gesture.body.weapon_z().pixels(&g.w);
+    let start = position.extend(z);
+
+    for target in [VNW_EAST_ENEMY, VNW_WEST_ENEMY] {
+        let lov = Lov {
+            start,
+            stop: start,
+            stop_plus_z: oc_individual::BodyGesture::Prone(Direction::NORTH).target_z(),
+            sections: vec![],
+            max: None,
+            fade: false,
+            opacity: None,
+        };
+        let entity = commands.spawn(lov).id();
+        commands.trigger(UpdateLovFor(entity, WorldVec2::new(target[0], target[1])));
+    }
+    *spawned = true;
+}
+
+/// Both lovs (to east and west enemies) must be fully transparent
+#[cfg(feature = "test")]
+fn lov_tracking(mut state: ResMut<State>, lovs: Query<&oc_battle_gui::ingame::lov::Lov>) {
+    let opacities: Vec<_> = lovs.iter().filter_map(|lov| lov.opacity).collect();
+    if state.success.is_none() && opacities.len() == 2 && opacities.iter().all(|o| o.0 == 0.0) {
+        state.success = Some(Instant::now());
+        SUCCESS.store(true, Ordering::Relaxed);
     }
 }
 
@@ -382,6 +501,9 @@ fn tracking(
         .iter()
         .filter_map(|(i, _, g)| (i.0 == oc_individual::IndividualIndex(1)).then_some(&g.0.body))
         .next();
+    let i3_visible = query
+        .iter()
+        .any(|(i, v, _)| i.0 == oc_individual::IndividualIndex(2) && v == Visibility::Visible);
 
     if !i2_visible && I2_INVISIBLE_SINCE.lock().unwrap().is_none() {
         *I2_INVISIBLE_SINCE.lock().unwrap() = Some(Instant::now());
@@ -432,6 +554,11 @@ fn tracking(
                     .lock()
                     .unwrap()
                     .is_some_and(|s| s.elapsed().as_secs_f32() >= 1. / g.w.speed())
+        }
+        // Tracked by `lov_tracking`
+        TestCase::LovNearWall | TestCase::LovNearWall2 => false,
+        TestCase::VisibilityNearWall | TestCase::VisibilityNearWall2 => {
+            i1_visible && i2_visible && i3_visible
         }
         TestCase::EnnemyVisibleAfterShot => {
             !I2_VISIBLE_BEFORE_SUPPRESS.load(Ordering::Relaxed)

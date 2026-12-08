@@ -6,6 +6,7 @@ use oc_geo::tile::TileXy;
 use oc_mod::DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS;
 use oc_root::WcfgFrom;
 use oc_root::geo::{ScreenVec2, WorldVec2, WorldVec3};
+use oc_root::opacity::CumulatedOpacity;
 use oc_root::{Wcfg, WorldConfig, physics::Meters};
 use oc_utils::{d2::Xy, let_ok, let_some};
 use strum_macros::{Display, EnumIter};
@@ -73,6 +74,8 @@ pub struct Lov {
     pub max: Option<Meters>,
     /// When true (and `max` is set), color fades to black until `max`
     pub fade: bool,
+    /// Cumulated opacity at the end of the path (`None` until path is computed)
+    pub opacity: Option<CumulatedOpacity>,
 }
 
 #[cfg(feature = "debug")]
@@ -137,6 +140,7 @@ fn on_spawn_beginning_lov(
         sections: vec![],
         max: spawn.max,
         fade: spawn.fade,
+        opacity: None,
     });
 }
 
@@ -171,6 +175,7 @@ fn on_set_beginning_lovs(
                     sections: vec![],
                     max: profile.max,
                     fade: profile.fade,
+                    opacity: None,
                 });
             }
         }
@@ -243,7 +248,9 @@ fn on_update_lov_for(
     let stop = position.extend(stop_tile.z_pixels(&g.w) + lov.stop_plus_z.pixels(&g.w));
     let at = |xy, z| path_objects_at(&g.w, &g.mod_, &world, xy, z);
     let modifier = oc_lov::Modifier::None(false);
-    let path = oc_lov::PathBuilder::new(&g.w, at).build(start, stop, 0, modifier);
+    // Like server visibilities, ignore firsts tiles (like the wall the individual stands against)
+    let ignore = g.w.ignore_firsts_lov_tiles() as usize;
+    let path = oc_lov::PathBuilder::new(&g.w, at).build(start, stop, ignore, modifier);
 
     let max_distance = lov.max.map(|m| m.pixels(&g.w));
     let origin = Vec2::from(WorldVec2::from(start));
@@ -261,6 +268,7 @@ fn on_update_lov_for(
     lov.start = start;
     lov.stop = stop;
     lov.sections = sections;
+    lov.opacity = path.sections.last().map(|section| section.opacity);
 }
 
 /// Part of the section further than max distance from origin is black. When `fade`, color

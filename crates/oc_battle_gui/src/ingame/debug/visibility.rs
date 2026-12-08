@@ -54,6 +54,7 @@ pub fn show_visibilities(
             sections,
             max: None,
             fade: false,
+            opacity: Some(visibility.opacity),
         }));
     }
 }

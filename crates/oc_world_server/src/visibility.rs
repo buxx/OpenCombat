@@ -337,6 +337,12 @@ mod tests {
     const TARGET: IndividualIndex = IndividualIndex(1);
     const SHOOT_TEST_SMOKE: u8 = 15;
 
+    /// World config with a fixed `ignore_firsts_lov_tiles`, so obstacles near the watcher in these
+    /// tests are not ignored whatever the default value is
+    fn world_config() -> WorldConfig {
+        WorldConfig::new(100, 100).with_ignore_firsts_lov_tiles(2)
+    }
+
     fn interior_around(center: WorldVec2) -> Interior {
         let points = vec![
             WorldVec2::new(center.x - 10., center.y - 10.),
@@ -363,7 +369,7 @@ mod tests {
         watcher_position: WorldVec3,
         target_on_altered_tile: bool,
     ) -> bool {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let mut individuals = vec![
             TestIndividual::builder()
                 .side(Side::A)
@@ -410,7 +416,7 @@ mod tests {
 
     #[test]
     fn test_smoke_between_watcher_and_target_hides_target() {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let individuals = vec![
             TestIndividual::builder()
                 .side(Side::A)
@@ -444,7 +450,7 @@ mod tests {
     /// Side A watcher at (10, 10) and side B target at (50, 50), with given smoke on every tile.
     /// Target just fired if `shoot`.
     fn smoked_target_visibility(smoke: u8, shoot: bool) -> Visibility {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let individuals = vec![
             TestIndividual::builder()
                 .side(Side::A)
@@ -477,7 +483,7 @@ mod tests {
 
     #[test]
     fn test_shooting_target_is_easier_to_see() {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let until = w.individual_visibility_until().0;
         let bonus = w.shoot_visibility_bonus().0;
         // Smoke making target opacity just above visibility limit, but below limit + bonus
@@ -503,7 +509,7 @@ mod tests {
 
     #[test]
     fn test_wreck_between_watcher_and_target_hides_target() {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let individuals = vec![
             TestIndividual::builder()
                 .side(Side::A)
@@ -539,7 +545,7 @@ mod tests {
     /// Side A watcher at `watcher` (embarked in the vehicle if `embarked`), side B target at
     /// (50, 50) and a side A vehicle chassis at `vehicle`. Returns visibility of the target.
     fn target_visible_with_vehicle(watcher: WorldVec3, embarked: bool, vehicle: WorldVec3) -> bool {
-        let w = WorldConfig::new(100, 100);
+        let w = world_config();
         let embarked = embarked.then_some((VehicleIndex(0), oc_mod::vehicle::CrewRole::Commander));
         let individuals = vec![
             TestIndividual::builder()

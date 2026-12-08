@@ -170,6 +170,7 @@ fn on_setup_lovs(_: On<SetupLovs>, _: Res<Wcfg>, mut commands: Commands) {
             sections: vec![],
             max: None,
             fade: false,
+            opacity: None,
         };
         let entity = commands.spawn(lov);
         let update = UpdateLovFor(entity.id(), WorldVec2::new(end.x, end.y));

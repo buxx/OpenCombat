@@ -134,6 +134,10 @@ test-e2e speed="" jobs="4":
         test-visibilities-move-then-enemy-visible
         test-visibilities-altered-wall
         test-visibilities-ennemy-visible-after-shot
+        test-visibilities-visibility-near-wall
+        test-visibilities-visibility-near-wall2
+        test-visibilities-lov-near-wall
+        test-visibilities-lov-near-wall2
         test-engaging-direct
         test-engaging-direct2
         test-engaging-far-machine-gun
@@ -329,6 +333,18 @@ test-visibilities-altered-wall:
 
 test-visibilities-ennemy-visible-after-shot:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- visibilities ennemy-visible-after-shot --test
+
+test-visibilities-visibility-near-wall:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- visibilities visibility-near-wall --test
+
+test-visibilities-visibility-near-wall2:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- visibilities visibility-near-wall2 --test
+
+test-visibilities-lov-near-wall:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- visibilities lov-near-wall --test
+
+test-visibilities-lov-near-wall2:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- visibilities lov-near-wall2 --test
 
 test-engaging-direct:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging direct --test
