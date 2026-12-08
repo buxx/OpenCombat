@@ -145,7 +145,7 @@ struct TankSetup {
     chassis: Direction,
     turret: Option<Direction>,
     crew: Vec<CrewRole>,
-    reload_progress: f32,
+    reload_progress: oc_root::utils::Progress,
     shells: u32,
     /// Crew squad receives the case orders
     ordered: bool,
@@ -176,7 +176,7 @@ impl TankSetup {
         self
     }
 
-    fn with_reload_progress(mut self, value: f32) -> Self {
+    fn with_reload_progress(mut self, value: oc_root::utils::Progress) -> Self {
         self.reload_progress = value;
         self
     }
@@ -328,7 +328,7 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
                     CrewRole::Gunner,
                     CrewRole::Loader,
                 ])
-                .with_reload_progress(0.),
+                .with_reload_progress(oc_root::utils::Progress::ZERO),
         ],
         // Tank facing est, ordered to move north: rotates its chassis then moves. Gun not loaded.
         TestCase::TankMoveRotation => vec![
@@ -339,7 +339,7 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
                     CrewRole::Gunner,
                     CrewRole::Loader,
                 ])
-                .with_reload_progress(0.),
+                .with_reload_progress(oc_root::utils::Progress::ZERO),
         ],
         // Tank facing north, ordered to move far north, enemy visible at est of its path
         TestCase::TankMoveDuringTarget => vec![
