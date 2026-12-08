@@ -413,7 +413,14 @@ impl<E: Client> super::State<E> {
     }
 
     fn spawn_projectiles(&self, spawns: SpawnProjectiles) -> Vec<(Listening, Vec<ToClient>)> {
-        for (i, (instant, fx)) in spawns.schedule((&self.w, &self._mod)).iter().enumerate() {
+        // Individual shots have a direction per consumed round (less than shot rounds when the
+        // magazine is emptied). Others (like debug) reuse the first direction for each round.
+        let rounds = match spawns.shooter {
+            Some(_) => spawns.directions.len(),
+            None => usize::MAX,
+        };
+        let schedule = spawns.schedule((&self.w, &self._mod));
+        for (i, (instant, fx)) in schedule.iter().take(rounds).enumerate() {
             let direction = match spawns.directions.get(i) {
                 Some(direction) => *direction,
                 None => match spawns.directions.first() {
