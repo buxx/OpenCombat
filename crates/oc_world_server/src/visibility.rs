@@ -1,9 +1,12 @@
 use derive_more::Constructor;
 use oc_geo::tile::{TileXy, WorldTileIndex};
-use oc_individual::{BodyGesture, IndividualIndex, behavior::Behavior};
+use oc_individual::{BodyGesture, Individual, IndividualIndex, behavior::Behavior};
 use oc_lov::Modifier;
 use oc_root::side::{BySide, Side};
-use oc_root::{WcfgFrom, WorldConfig, opacity::CumulatedOpacity};
+use oc_root::{
+    WcfgFrom, WorldConfig,
+    opacity::{CumulatedOpacity, FireOpacity},
+};
 use oc_utils::index::AtIndex;
 use oc_utils::{d2::Xy, polygon::Polygon};
 use oc_vehicle::VehicleIndex;
@@ -95,17 +98,7 @@ impl<'a> Processor<'a> {
                 .position
                 .add_z(individual2.gesture.body.target_z().pixels(w));
 
-            let is_crawling = matches!(
-                individual2.gesture.body,
-                BodyGesture::Crawling(_) | BodyGesture::Prone(_)
-            );
-            let is_hiding = matches!(individual2.behavior, Behavior::Hide(_));
-
-            let modifier = match (is_hiding, is_crawling) {
-                (true, _) => Modifier::Hiding,
-                (_, true) => Modifier::Crawling,
-                _ => Modifier::None(true),
-            };
+            let modifier = target_modifier(individual2);
 
             // Watcher and target own vehicles (when embarked) don't block the view
             let ignore: Vec<VehicleIndex> = [individual1.embarked, individual2.embarked]
@@ -271,6 +264,40 @@ pub fn visibility_with_bonus<I: IntoIterator<Item = oc_lov::Step>>(
             .map(|s| (s.start, s.stop, s.opacity))
             .collect::<Vec<_>>(),
     );
+}
+
+/// Lov modifier to look at `target` individual (hiding or crawling individuals are harder to see)
+pub fn target_modifier(target: &Individual) -> Modifier {
+    let is_crawling = matches!(
+        target.gesture.body,
+        BodyGesture::Crawling(_) | BodyGesture::Prone(_)
+    );
+    let is_hiding = matches!(target.behavior, Behavior::Hide(_));
+
+    match (is_hiding, is_crawling) {
+        (true, _) => Modifier::Hiding,
+        (_, true) => Modifier::Crawling,
+        _ => Modifier::None(true),
+    }
+}
+
+/// Opacity between a fire origin (`from`) and its `target` (see [`FireOpacity`]). Like
+/// [`visibility`], but tiles nature in the first [`oc_root::WorldConfig::ignore_firsts_physics_pixels`]
+/// are ignored, as projectile physics are.
+pub fn fire_opacity<I: IntoIterator<Item = oc_lov::Step>>(
+    w: &WorldConfig,
+    at: impl Fn(Xy, f32) -> I,
+    from: oc_root::geo::WorldVec3,
+    target: oc_root::geo::WorldVec3,
+    modifier: Modifier,
+) -> FireOpacity {
+    let ignore = w.ignore_firsts_lov_tiles() as usize;
+    let lov = oc_lov::PathBuilder::new(w, at)
+        .with_ignorable_pixels(w.ignore_firsts_physics_pixels() as f32)
+        .build(from, target, ignore, modifier);
+    let opacity = lov.fire_opacity(w);
+    tracing::trace!(name="visibility-fire-opacity", from=?from, target=?target, opacity=?opacity);
+    opacity
 }
 
 /// Lov steps at given position. Vehicles chassis block the view, except `ignore` ones (like

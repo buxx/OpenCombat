@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use glam::{Vec2, Vec3};
-use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{
     Individual, IndividualIndex, Update,
     behavior::{Behavior, Intent},
@@ -14,18 +13,16 @@ use oc_projectile::Projectile;
 #[cfg(feature = "debug")]
 use oc_root::WorldConfig;
 use oc_root::{
-    WcfgFrom,
     geo::{WorldVec2, WorldVec3},
-    opacity::CumulatedOpacity,
-    physics::Meters,
+    opacity::FireOpacity,
 };
-use oc_utils::{d2::Direction, random::direction_with_inaccuracy_down};
+use oc_utils::{d2::Direction, random::aim_with_inaccuracy};
 use oc_vehicle::{AIMED, LOADED, Vehicle, VehicleIndex};
 
 use super::Processor;
 use crate::{
     runner,
-    visibility::{path_objects_at, visibility},
+    visibility::{fire_opacity, path_objects_at},
 };
 
 /// Driver translates the vehicle only when chassis is oriented to its destination with this
@@ -527,9 +524,7 @@ impl Processor<'_> {
             vehicle.position.y,
             vehicle.position.z + type_.height.pixels(w),
         );
-        let tile = WorldTileIndex::from_(TileXy::from_(target, w), w);
-        let ground = self.world.tile(tile).map_or(0., |tile| tile.z_pixels(w));
-        let target = target.extend(ground);
+        let target = target.extend(self.ground_z(target));
         let velocity = self.world.mod_.shell(shell).inner().velocity;
         // Lost target (only its trace is known) movement can't be anticipated
         let target_individual = self
@@ -544,18 +539,25 @@ impl Processor<'_> {
             None => target,
         };
         let target_vehicle = target_individual.and_then(|i| i.embarked.map(|(v, _)| v));
-        let direction = Vec3::from(target - from).normalize_or_zero();
         let opacity = self.fire_opacity(from, target, target_vehicle);
-        let distance = Meters::from_pixels(from.distance(target), w);
+        // Opacity makes the gunner aim at a perceived target, it doesn't change the fire spread
+        let (perceived, ground_z) = self.perceived_target(from, target, opacity);
         #[cfg(feature = "debug")]
         let spread = match WorldConfig::inaccuracy_spread_enabled() {
             true => WorldConfig::inaccuracy_spread(),
-            false => self.shell_inaccuracy(individual, vehicle, opacity, distance),
+            false => self.shell_inaccuracy(individual, vehicle),
         };
         #[cfg(not(feature = "debug"))]
-        let spread = self.shell_inaccuracy(individual, vehicle, opacity, distance);
-        let direction =
-            direction_with_inaccuracy_down(direction, spread, w.inaccuracy_down_factor());
+        let spread = self.shell_inaccuracy(individual, vehicle);
+        let aim = aim_with_inaccuracy(
+            Vec3::from(from),
+            perceived,
+            ground_z,
+            spread,
+            w.inaccuracy_depth_factor(),
+            w.inaccuracy_lateral_factor(),
+        );
+        let direction = (aim - Vec3::from(from)).normalize_or_zero();
         let direction = WorldVec3::new(direction.x, direction.y, direction.z);
         let forces = vec![Force::Translation(direction, velocity)];
         let projectile = Projectile::Shell(oc_projectile::shell::Shell::new(
@@ -615,8 +617,8 @@ impl Processor<'_> {
         ))
     }
 
-    /// Opacity between the gun (`from`) and the fire `target`, ignoring the vehicle itself and the
-    /// `target_vehicle` (if any). When there is a `target_vehicle`, obstacles in the last
+    /// Opacity between the gun (`from`) and the fire `target` (see [`fire_opacity`]), ignoring the
+    /// vehicle itself and the `target_vehicle` (if any). When there is a `target_vehicle`, obstacles in the last
     /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity_pixels`] before the target are ignored too: the
     /// target individual is in (or near) a chassis, which is what the gunner really aims.
     fn fire_opacity(
@@ -624,11 +626,11 @@ impl Processor<'_> {
         from: WorldVec3,
         target: WorldVec3,
         target_vehicle: Option<VehicleIndex>,
-    ) -> CumulatedOpacity {
+    ) -> FireOpacity {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
         let Some(target) = self.fire_opacity_target(from, target, target_vehicle) else {
-            return CumulatedOpacity(0.);
+            return FireOpacity::ZERO;
         };
 
         let ignore: Vec<_> = self
@@ -641,19 +643,13 @@ impl Processor<'_> {
             .collect();
         let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
         let modifier = oc_lov::Modifier::None(false);
-        visibility(w, at, from, target, modifier).opacity
+        fire_opacity(w, at, from, target, modifier)
     }
 
     /// Shell fire inaccuracy (degrees), like individual fire: base inaccuracy plus gunner
-    /// experience and suppression, vehicle gun, vehicle movement and target opacity (scaled by
-    /// fire `distance`).
-    pub fn shell_inaccuracy(
-        &self,
-        gunner: &Individual,
-        vehicle: &Vehicle,
-        opacity: CumulatedOpacity,
-        distance: Meters,
-    ) -> f32 {
+    /// experience and suppression, vehicle gun and vehicle movement. Target opacity is not part
+    /// of it: it makes an aim error instead (see [`Self::perceived_target`]).
+    pub fn shell_inaccuracy(&self, gunner: &Individual, vehicle: &Vehicle) -> f32 {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let gunner_xp_inaccuracy = gunner.xp_inaccuracy(w);
@@ -663,7 +659,6 @@ impl Processor<'_> {
             true => 0.,
             false => w.vehicle_moving_inaccuracy(),
         };
-        let opacity_inaccuracy = opacity.inaccuracy(w, distance);
         let base_inaccuracy = w.base_inaccuracy();
 
         tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i,
@@ -672,9 +667,6 @@ impl Processor<'_> {
             gunner_suppress_inaccuracy=gunner_suppress_inaccuracy,
             gun_inaccuracy=gun_inaccuracy,
             moving_inaccuracy=moving_inaccuracy,
-            opacity=opacity.0,
-            distance=distance.0,
-            opacity_inaccuracy=opacity_inaccuracy,
         );
 
         base_inaccuracy
@@ -682,7 +674,6 @@ impl Processor<'_> {
             + gunner_suppress_inaccuracy
             + gun_inaccuracy
             + moving_inaccuracy
-            + opacity_inaccuracy
     }
 
     /// Loader always loads the gun when it is not loaded
@@ -726,7 +717,7 @@ mod tests {
         inaccurate_w()
             .with_base_inaccuracy(0.)
             .with_vehicle_moving_inaccuracy(0.)
-            .with_opacity_inaccuracy(0.)
+            .with_opacity_aim_error(0.)
     }
 
     /// Config with default inaccuracy values
@@ -1519,19 +1510,11 @@ mod tests {
         assert_eq!(turret_target(&updates), Some(Some(Direction::EST)));
     }
 
-    fn shell_inaccuracy(world: &World, opacity: CumulatedOpacity) -> f32 {
-        shell_inaccuracy_at(
-            world,
-            opacity,
-            world.w.opacity_inaccuracy_reference_distance(),
-        )
-    }
-
-    fn shell_inaccuracy_at(world: &World, opacity: CumulatedOpacity, distance: Meters) -> f32 {
+    fn shell_inaccuracy(world: &World) -> f32 {
         let indexes = Indexes::new(world, &world.w);
         let processor = Processor::new(world, &indexes, IndividualIndex(1));
         let gunner = world.individual(IndividualIndex(1));
-        processor.shell_inaccuracy(gunner, world.vehicle(VEHICLE), opacity, distance)
+        processor.shell_inaccuracy(gunner, world.vehicle(VEHICLE))
     }
 
     #[test]
@@ -1539,7 +1522,7 @@ mod tests {
         let w = inaccurate_w();
         let world = firing_world(&w, |vehicle| vehicle);
 
-        let inaccuracy = shell_inaccuracy(&world, CumulatedOpacity(0.));
+        let inaccuracy = shell_inaccuracy(&world);
 
         assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
     }
@@ -1552,7 +1535,7 @@ mod tests {
             vehicle
         });
 
-        let inaccuracy = shell_inaccuracy(&world, CumulatedOpacity(0.));
+        let inaccuracy = shell_inaccuracy(&world);
 
         let expected = w.base_inaccuracy() + w.vehicle_moving_inaccuracy();
         assert!((inaccuracy - expected).abs() < 1e-6);
@@ -1564,44 +1547,10 @@ mod tests {
         let mut world = firing_world(&w, |vehicle| vehicle);
         world.individual_mut(IndividualIndex(1)).suppress = oc_root::behavior::Suppress(255);
 
-        let inaccuracy = shell_inaccuracy(&world, CumulatedOpacity(0.));
+        let inaccuracy = shell_inaccuracy(&world);
 
         let expected = w.base_inaccuracy() + w.suppress_inaccuracy();
         assert!((inaccuracy - expected).abs() < 1e-6);
-    }
-
-    #[test]
-    fn shell_inaccuracy_increased_by_opacity() {
-        let w = inaccurate_w();
-        let world = firing_world(&w, |vehicle| vehicle);
-
-        let inaccuracy = shell_inaccuracy(&world, CumulatedOpacity(0.5));
-
-        let expected = w.base_inaccuracy() + 0.5 * w.opacity_inaccuracy();
-        assert!((inaccuracy - expected).abs() < 1e-6);
-    }
-
-    #[test]
-    fn shell_opacity_inaccuracy_increased_by_distance() {
-        let w = inaccurate_w();
-        let world = firing_world(&w, |vehicle| vehicle);
-        let reference = w.opacity_inaccuracy_reference_distance();
-
-        let near = shell_inaccuracy_at(&world, CumulatedOpacity(0.5), reference);
-        let far = shell_inaccuracy_at(&world, CumulatedOpacity(0.5), reference * 2.);
-
-        let expected = 0.5 * w.opacity_inaccuracy();
-        assert!((far - near - expected).abs() < 1e-6);
-    }
-
-    #[test]
-    fn shell_inaccuracy_without_opacity_ignores_distance() {
-        let w = inaccurate_w();
-        let world = firing_world(&w, |vehicle| vehicle);
-
-        let inaccuracy = shell_inaccuracy_at(&world, CumulatedOpacity(0.), Meters(1000.));
-
-        assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
     }
 
     /// Gun of `tank` (at 250,250, Tank1 height 2.5m)
@@ -1623,7 +1572,7 @@ mod tests {
         w: &WorldConfig,
         others: Vec<Vehicle>,
         target_vehicle: Option<VehicleIndex>,
-    ) -> CumulatedOpacity {
+    ) -> FireOpacity {
         let crew = [(CrewRole::Gunner, vec![])];
         let mut world = tank_world(w, tank(w, Direction::NORTH), &crew, vec![], vec![]);
         world.vehicles.extend(others);
@@ -1642,7 +1591,7 @@ mod tests {
         let opacity = fire_opacity(&w, others, None);
 
         // Then
-        assert!(opacity.0 >= 1.0);
+        assert!(opacity.opacity.0 >= 1.0);
     }
 
     #[test]
@@ -1686,7 +1635,7 @@ mod tests {
         let opacity = fire_opacity(&w, others, None);
 
         // Then
-        assert!(opacity.0 >= 1.0);
+        assert!(opacity.opacity.0 >= 1.0);
     }
 
     #[test]
@@ -1699,7 +1648,7 @@ mod tests {
         let opacity = fire_opacity(&w, others, Some(VehicleIndex(2)));
 
         // Then
-        assert!(opacity.0 >= 1.0);
+        assert!(opacity.opacity.0 >= 1.0);
     }
 
     #[test]
@@ -1712,7 +1661,7 @@ mod tests {
         let opacity = fire_opacity(&w, others, Some(VehicleIndex(2)));
 
         // Then
-        assert_eq!(opacity, CumulatedOpacity(0.));
+        assert_eq!(opacity, FireOpacity::ZERO);
     }
 
     #[test]
@@ -1725,9 +1674,10 @@ mod tests {
         });
         let from = world.vehicle(VEHICLE).position;
         let distance = Meters::from_pixels(Vec2::new(250. - from.x, 400. - from.y).length(), &w);
-        // Fire distance is 3d (target on the ground, gun above): use a generous bound
-        let distance = Meters(distance.0 * 2.);
-        let spread = shell_inaccuracy_at(&world, CumulatedOpacity(1.), distance).to_radians();
+        // Maximum aim error (whole 3d line of fire opaque, bounded by twice the horizontal
+        // distance) seen from the gun, plus spread
+        let aim_error = w.opacity_aim_error() * distance.0 * 2.;
+        let spread = shell_inaccuracy(&world).to_radians() + (aim_error / distance.0).atan();
         let expected = Vec2::new(250. - from.x, 400. - from.y).normalize();
 
         // When: fire several times
