@@ -2,6 +2,7 @@ use glam::Vec2;
 use oc_individual::{IndividualIndex, Status, order::Order, squad::SquadIndex};
 use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters, side::Side};
 use oc_utils::{d2::Angle, polygon::Polygon};
+use crate::ratio::{BattleProgress, Cover, Morale};
 use oc_world::{
     World,
     flag::{Flag, Ownership},
@@ -26,10 +27,9 @@ pub struct Perception {
     pub flags: Vec<FlagView>,
     /// Supports of the side (with their available count)
     pub supports: Vec<SupportView>,
-    /// Elapsed part of the battle duration (0.0 at fight start, 1.0 at its end)
-    pub progress: f32,
-    /// Morale of the side: part (0.0 to 1.0) of its individuals still operational
-    pub morale: f32,
+    pub progress: BattleProgress,
+    /// Morale of the side
+    pub morale: Morale,
     /// Center of each enemy spawn zone (where enemy comes from)
     pub enemy_spawns: Vec<WorldVec2>,
     /// Positions where a squad can be deployed (only during deployment phase, see
@@ -47,8 +47,8 @@ pub struct Candidate {
     pub kind: CandidateKind,
     /// Angle of the squad line formation (along the wall for interiors)
     pub angle: Angle,
-    /// Mean opacity (0.0 to 1.0) of tiles around the position
-    pub cover: f32,
+    /// Mean opacity of tiles around the position
+    pub cover: Cover,
 }
 
 /// Kind of deployment position
@@ -403,24 +403,24 @@ fn enemies_in_flag(world: &World, side: Side, flag: &Flag) -> Vec<WorldVec2> {
 }
 
 /// Elapsed part (0.0 to 1.0) of the battle duration
-fn progress(world: &World) -> f32 {
+fn progress(world: &World) -> BattleProgress {
     let duration = world.duration.as_secs_f32();
     match (world.elapsed(), duration > 0.0) {
-        (Some(elapsed), true) => (elapsed.as_secs_f32() / duration).min(1.0),
-        _ => 0.0,
+        (Some(elapsed), true) => BattleProgress((elapsed.as_secs_f32() / duration).min(1.0)),
+        _ => BattleProgress::ZERO,
     }
 }
 
-/// Part (0.0 to 1.0) of `side` individuals still operational (1.0 if it has none)
-fn morale(world: &World, side: Side) -> f32 {
+/// Part of `side` individuals still operational (full if it has none)
+fn morale(world: &World, side: Side) -> Morale {
     let individuals = world.individuals().iter().filter(|i| i.side == side);
     let total = individuals.clone().count();
     let operational = individuals
         .filter(|i| matches!(i.status, Status::Operational))
         .count();
     match total {
-        0 => 1.0,
-        _ => operational as f32 / total as f32,
+        0 => Morale::FULL,
+        _ => Morale(operational as f32 / total as f32),
     }
 }
 

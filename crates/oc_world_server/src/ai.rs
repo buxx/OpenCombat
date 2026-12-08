@@ -5,6 +5,7 @@ use glam::Vec2;
 use oc_ai::{
     AiKind, Command, Commander, Perception, combat,
     perception::{Candidate, CandidateKind, EnemyView, centroid},
+    ratio::Cover,
 };
 use oc_deployment::deployment::Deployments as Deployment;
 use oc_deployment::deployment::place::PlacementPolicy;
@@ -35,7 +36,7 @@ use crate::{
 /// Distance (meters) between two open deployment candidates
 const OPEN_CANDIDATES_STEP: Meters = Meters(10.0);
 /// Minimal cover of an open deployment candidate
-const OPEN_CANDIDATES_MIN_COVER: f32 = 0.3;
+const OPEN_CANDIDATES_MIN_COVER: Cover = Cover(0.3);
 /// Radius (meters) around a position used to compute its cover
 const COVER_RADIUS: Meters = Meters(3.0);
 /// Minimal opacity of a wall tile
@@ -47,7 +48,7 @@ const COVER_STEP: Meters = Meters(2.0);
 /// Distance (meters) from a position, toward enemy, where tiles protect it
 const COVER_PROTECT_DISTANCE: Meters = Meters(3.0);
 /// Minimal protection of a cover position (see [`protection`])
-const COVER_MIN: f32 = 0.25;
+const COVER_MIN: Cover = Cover(0.25);
 /// AI ticks during which a squad stays under fire after a member was shot at (near projectile) or lost
 const UNDER_FIRE_TICKS: u64 = 8;
 /// AI ticks during which an enemy not seen anymore is remembered (at its last seen position)
@@ -364,10 +365,10 @@ fn grid(center: WorldVec2, radius: f32, step: f32) -> Vec<WorldVec2> {
         .collect()
 }
 
-/// Protection (0.0 to 1.0) of `position` against fire from `enemy`: sum of protections of tiles
-/// from `position` toward `enemy`, until [`COVER_PROTECT_DISTANCE`] meters. A tile protects as
+/// Protection of `position` against fire from `enemy`: sum of protections of tiles from
+/// `position` toward `enemy`, until [`COVER_PROTECT_DISTANCE`]. A tile protects as
 /// much as it intercepts projectiles or is opaque (fully if it denies projectiles).
-fn protection(world: &World, position: WorldVec2, enemy: WorldVec2) -> f32 {
+fn protection(world: &World, position: WorldVec2, enemy: WorldVec2) -> Cover {
     let w = &world.w;
     let tile = w.geo_pixels_per_tile() as f32;
     let toward = (Vec2::from(enemy) - Vec2::from(position)).normalize_or_zero();
@@ -388,7 +389,7 @@ fn protection(world: &World, position: WorldVec2, enemy: WorldVec2) -> f32 {
             }
         })
         .sum();
-    protection.min(1.0)
+    Cover(protection.min(1.0))
 }
 
 /// True if an individual lying at `position` (ground at `z`) sees `enemy`
@@ -662,9 +663,9 @@ fn squad_fits(world: &World, side: Side, position: WorldVec2, angle: Angle, coun
     .all(|p| zones.iter().any(|z| z.contains(p)))
 }
 
-/// Mean cover (0.0 to 1.0) of tiles around position. Tile cover is its opacity, hiding opacity
+/// Mean cover of tiles around position. Tile cover is its opacity, hiding opacity
 /// bonus and hiding save (see [`oc_mod::nature::Nature::hiding_cover`]), bounded to 1.0.
-fn cover(world: &World, position: WorldVec2) -> f32 {
+fn cover(world: &World, position: WorldVec2) -> Cover {
     let w = &world.w;
     let tile = w.geo_pixels_per_tile() as f32;
     let radius = (COVER_RADIUS.pixels(w) / tile).ceil() as i32;
@@ -680,9 +681,9 @@ fn cover(world: &World, position: WorldVec2) -> f32 {
         .collect();
 
     if opacities.is_empty() {
-        return 0.0;
+        return Cover::ZERO;
     }
-    opacities.iter().sum::<f32>() / opacities.len() as f32
+    Cover(opacities.iter().sum::<f32>() / opacities.len() as f32)
 }
 
 /// Min and max corners of the rectangle containing all points

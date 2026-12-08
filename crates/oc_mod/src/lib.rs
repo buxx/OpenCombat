@@ -231,10 +231,10 @@ impl Mod {
             series: raw.series,
             shells_by_serie: raw.shells_by_serie,
             radius: raw.radius,
-            prepare_seconds: raw.prepare_seconds,
-            serie_interval_ms: raw.serie_interval_ms,
-            shell_interval_ms: raw.shell_interval_ms,
-            between_wait_s: raw.between_wait_s,
+            prepare: raw.prepare,
+            serie_interval: raw.serie_interval,
+            shell_interval: raw.shell_interval,
+            between_wait: raw.between_wait,
         })
     }
 

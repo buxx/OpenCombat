@@ -276,7 +276,7 @@ mod test {
             Vec<oc_physics::Event<MyObjectId>>,
         ) = oc_physics::step(
             &w,
-            w.physics_tick().period(),
+            w.physics_tick().period().0,
             &mod_,
             (MyObjectId(0), &object),
             objects,

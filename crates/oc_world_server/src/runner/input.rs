@@ -303,7 +303,7 @@ pub fn request_support(
         tracing::warn!(name="runner-input-request-support-unknown", type_=%type_);
         return vec![];
     };
-    let wait = support.between_wait().div_f32(world.w.speed());
+    let wait = support.between_wait.duration().div_f32(world.w.speed());
 
     // Minimum delay to wait to be able to start new support (this simulate the preparation time of
     // support to be able to fire again)

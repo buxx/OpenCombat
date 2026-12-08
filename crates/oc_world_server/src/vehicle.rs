@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(before.0, WorldVec2::new(250., 250.));
 
         // When: no move
-        let (_, effects) = write(&mut world, Update::SetReloadProgress(0.5), VehicleIndex(0));
+        let (_, effects) = write(&mut world, Update::SetReloadProgress(oc_root::utils::Progress(0.5)), VehicleIndex(0));
         assert!(effects.is_empty());
     }
 }

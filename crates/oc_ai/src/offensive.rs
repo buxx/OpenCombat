@@ -200,6 +200,7 @@ mod tests {
     use oc_utils::d2::{Angle, Direction};
 
     use crate::perception::{Candidate, CandidateKind, EnemyView, FlagView};
+    use crate::ratio::{BattleProgress, Cover, Losses, Morale};
 
     fn perception(phase: BattlePhase) -> Perception {
         Perception {
@@ -229,8 +230,8 @@ mod tests {
                 },
             ],
             supports: vec![],
-            progress: 0.0,
-            morale: 1.0,
+            progress: BattleProgress::ZERO,
+            morale: Morale::FULL,
             enemy_spawns: vec![],
             candidates: vec![],
             covers: vec![],
@@ -329,7 +330,7 @@ mod tests {
                 position: WorldVec2::new(x, y),
                 kind,
                 angle: Angle::zero(),
-                cover,
+                cover: Cover(cover),
             },
         )
     }
@@ -760,8 +761,8 @@ mod tests {
         );
 
         // Wave lost too much: squad hides at its position
-        perception.morale = 1.0 - crate::pace::WAVE_LOSSES - 0.01;
-        perception.progress = 0.2;
+        perception.morale = (crate::pace::WAVE_LOSSES + Losses(0.01)).morale();
+        perception.progress = BattleProgress(0.2);
         assert_eq!(
             offensive.tick(&perception),
             vec![Command::SetOrders(
@@ -774,7 +775,8 @@ mod tests {
         );
 
         // Regroup ended: attack again
-        perception.progress = 0.2 + crate::pace::regroup_duration(1.0 - perception.morale);
+        perception.progress =
+            BattleProgress(0.2) + crate::pace::regroup_duration(perception.morale.losses());
         assert_eq!(
             offensive.tick(&perception),
             vec![Command::SetOrders(

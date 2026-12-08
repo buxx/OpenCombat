@@ -885,7 +885,7 @@ mod tests {
     ) -> StepResult {
         step(
             w,
-            w.physics_tick().period(),
+            w.physics_tick().period().0,
             &load_mod(),
             (MyObjectId(0), object),
             collision_at,

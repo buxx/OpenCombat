@@ -6,6 +6,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
     material::MaterialKind,
     side::Side,
+    utils::Progress,
 };
 use oc_utils::d2::Direction;
 
@@ -17,9 +18,9 @@ oc_utils::index_type! {
 
 // FIXME: manage multiple weapons (and so, reload per weapons)
 /// Main weapon is loaded when its reload progress reach this value
-pub const LOADED: f32 = 1.0;
+pub const LOADED: Progress = Progress::DONE;
 /// Main weapon is aimed when its aim progress reach this value
-pub const AIMED: f32 = 1.0;
+pub const AIMED: Progress = Progress::DONE;
 /// Tolerance (pixels) to consider the vehicle reached its destination
 pub const DESTINATION_TOLERANCE: f32 = 5.0;
 
@@ -36,10 +37,10 @@ pub struct Vehicle {
     pub chassis_target: Option<Direction>,
     pub turret_target: Option<Direction>,
     pub destination: Option<WorldVec2>,
-    // FIXME BS NOW: refactor U8Progress to be f32 Progress and use it.
-    pub reload_progress: f32,
+    /// Main weapon reload progress, loaded when reach [`LOADED`]
+    pub reload_progress: Progress,
     /// Gunner aiming progress (turret oriented to the target), fire when reach [`AIMED`]
-    pub aim_progress: f32,
+    pub aim_progress: Progress,
     /// Shells stored in the vehicle: count by shell type
     pub shells: Vec<(ShellIndex, u32)>,
     /// Vehicle destroyed
@@ -56,8 +57,8 @@ pub enum Update {
     SetChassisTarget(Option<Direction>),
     SetTurretTarget(Option<Direction>),
     SetDestination(Option<WorldVec2>),
-    SetReloadProgress(f32),
-    SetAimProgress(f32),
+    SetReloadProgress(Progress),
+    SetAimProgress(Progress),
     SetShells(Vec<(ShellIndex, u32)>),
     SetDestroyed(bool),
 }
@@ -84,13 +85,13 @@ impl Vehicle {
             turret_target: None,
             destination: None,
             reload_progress: LOADED,
-            aim_progress: 0.,
+            aim_progress: Progress::ZERO,
             shells: vec![],
             destroyed: false,
         }
     }
 
-    pub fn with_reload_progress(mut self, value: f32) -> Self {
+    pub fn with_reload_progress(mut self, value: Progress) -> Self {
         self.reload_progress = value;
         self
     }
@@ -139,7 +140,7 @@ impl Vehicle {
                 }
             }
             CrewRole::Gunner => {
-                if self.aim_progress > 0. {
+                if !self.aim_progress.is_zero() {
                     "Aiming"
                 } else if gunner_loads && !self.loaded() {
                     "Reloading"

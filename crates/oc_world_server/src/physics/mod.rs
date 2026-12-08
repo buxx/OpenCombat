@@ -110,7 +110,7 @@ impl<'x, E: Client> Processor<'x, E> {
         let Some(chunk) = chunk(&all, self.ctx.cpus, i) else {
             return vec![];
         };
-        let delta = state.w.physics_tick().period() * state.w.speed();
+        let delta = (state.w.physics_tick().period() * state.w.speed()).0;
 
         crate::vehicle::step(&world, &indexes, chunk, &state.w, &state._mod, delta)
     }
@@ -206,7 +206,7 @@ impl<'x, E: Client> Processor<'x, E> {
             .map(|(i, subject)| {
                 let (position, forces, events_) = oc_physics::step(
                     &self.ctx.state.w,
-                    self.ctx.state.w.physics_tick().period() * self.ctx.state.w.speed(),
+                    (self.ctx.state.w.physics_tick().period() * self.ctx.state.w.speed()).0,
                     &self.ctx.state._mod,
                     (*i, *subject),
                     collision_objects,

@@ -95,7 +95,7 @@ impl PendingSupport {
 
     /// `support` is the mod declaration of this pending support type
     pub fn is_ready(&self, support: &oc_mod::support::Support, speed: f32) -> bool {
-        let prepare = support.prepare().div_f32(speed);
+        let prepare = support.prepare.duration().div_f32(speed);
         self.start
             .map(|s| s.elapsed() >= prepare)
             .unwrap_or_default()

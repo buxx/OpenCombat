@@ -24,6 +24,7 @@ use crate::{
     offensive,
     pace::Pace,
     perception::{Candidate, CandidateKind, Perception, SquadView},
+    ratio::Cover,
     support,
 };
 
@@ -35,7 +36,7 @@ pub const SPACING: Meters = Meters(20.0);
 /// range duel kills exposed defenders for nothing, they fire when the enemy comes closer
 pub const HIDE_DISTANCE: Meters = Meters(100.0);
 /// Cover value (see [`Candidate::cover`]) under which a defender position (not interior) is poor
-pub const POOR_POSITION_COVER: f32 = 0.5;
+pub const POOR_POSITION_COVER: Cover = Cover(0.5);
 
 const PROXIMITY_WEIGHT: f32 = 2.0;
 const INTERIOR_WEIGHT: f32 = 1.5;
@@ -214,7 +215,7 @@ pub(crate) fn kind_score(candidate: &Candidate) -> f32 {
 
 /// Higher when tiles around candidate are opaque
 pub(crate) fn cover_score(candidate: &Candidate) -> f32 {
-    candidate.cover.clamp(0.0, 1.0) * COVER_WEIGHT
+    candidate.cover.0.clamp(0.0, 1.0) * COVER_WEIGHT
 }
 
 /// 1.0 on the anchor, 0.0 at protect distance, down to -1.0 far from it (weighted)
@@ -444,7 +445,7 @@ mod tests {
             position: WorldVec2::new(x, y),
             kind,
             angle: Angle::zero(),
-            cover,
+            cover: Cover(cover),
         }
     }
 
@@ -469,8 +470,8 @@ mod tests {
                 },
             ],
             supports: vec![],
-            progress: 0.0,
-            morale: 1.0,
+            progress: crate::ratio::BattleProgress::ZERO,
+            morale: crate::ratio::Morale::FULL,
             enemy_spawns: vec![WorldVec2::new(0.0, -1000.0)],
             candidates: vec![],
             covers: vec![],

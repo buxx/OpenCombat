@@ -9,6 +9,7 @@ use oc_root::{geo::WorldVec2, physics::Meters};
 use crate::{
     command::Command,
     perception::{Perception, SupportView, centroid},
+    ratio::{BattleProgress, Morale},
 };
 
 /// Minimal count of seen enemies in the target area to request a support (late battle or low
@@ -21,9 +22,9 @@ pub const SUPPORT_TARGET_FACTOR: f32 = 0.6;
 /// request (its members are spread around its position)
 pub const SUPPORT_FRIENDLY_MARGIN: Meters = Meters(10.0);
 /// Battle progress (see [`Perception::progress`]) from which supports are used
-pub const SUPPORT_FROM_PROGRESS: f32 = 0.5;
+pub const SUPPORT_FROM_PROGRESS: BattleProgress = BattleProgress(0.5);
 /// Side morale (see [`Perception::morale`]) under which supports are used
-pub const SUPPORT_UNDER_MORALE: f32 = 0.75;
+pub const SUPPORT_UNDER_MORALE: Morale = Morale(0.75);
 /// Seen enemies count, within [`CROWD_RADIUS`], above which a support is used at any time
 pub const CROWD_MIN_ENEMIES: usize = 10;
 /// Radius (meters) of a crowd area (50 meters wide)
@@ -42,7 +43,7 @@ pub fn requests(perception: &Perception) -> Vec<Command> {
         .filter(|s| s.available > 0)
         .filter_map(|support| {
             let position = target(perception, support)?;
-            tracing::debug!(name="ai-support-request", side=?perception.side, type_=%support.type_, position=?position, progress=perception.progress, morale=perception.morale);
+            tracing::debug!(name="ai-support-request", side=?perception.side, type_=%support.type_, position=?position, progress=?perception.progress, morale=?perception.morale);
             Some(Command::RequestSupport(support.type_.clone(), position))
         })
         .collect()
@@ -169,8 +170,8 @@ mod tests {
             ],
             flags: vec![],
             supports: vec![artillery(1)],
-            progress: 0.6,
-            morale: 1.0,
+            progress: BattleProgress(0.6),
+            morale: Morale::FULL,
             enemy_spawns: vec![],
             candidates: vec![],
             covers: vec![],
@@ -193,25 +194,25 @@ mod tests {
     #[test]
     fn keep_support_during_first_half() {
         let mut perception = perception();
-        perception.progress = 0.4;
+        perception.progress = BattleProgress(0.4);
         assert!(requests(&perception).is_empty());
     }
 
     #[test]
     fn request_when_morale_under_threshold() {
         let mut perception = perception();
-        perception.progress = 0.1;
-        perception.morale = 0.7;
+        perception.progress = BattleProgress(0.1);
+        perception.morale = Morale(0.7);
         assert_eq!(requests(&perception), request(200.0, 5.0));
 
-        perception.morale = 0.8;
+        perception.morale = Morale(0.8);
         assert!(requests(&perception).is_empty());
     }
 
     #[test]
     fn request_on_crowd_at_any_time() {
         let mut perception = perception();
-        perception.progress = 0.0;
+        perception.progress = BattleProgress::ZERO;
         perception.enemies = crowd(11);
         assert_eq!(requests(&perception), request(200.0, 0.0));
 

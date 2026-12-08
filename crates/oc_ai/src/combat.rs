@@ -17,6 +17,7 @@ use oc_utils::d2::Direction;
 use crate::{
     defensive,
     perception::{Candidate, Perception, SquadView},
+    ratio::Cover,
 };
 
 /// Distance (meters) under which a squad engages an enemy seen by its members
@@ -70,7 +71,7 @@ pub const WITHDRAW_MIN_GAIN: Meters = Meters(10.0);
 /// its exposed moves with smoke
 pub const SMOKE_THREAT_DISTANCE: Meters = Meters(150.0);
 /// Cover value (see [`Candidate::cover`]) under which a destination is exposed (smoke needed)
-pub const SMOKE_EXPOSED_COVER: f32 = 0.5;
+pub const SMOKE_EXPOSED_COVER: Cover = Cover(0.5);
 /// Distance (meters) from squad, toward the enemy, of the smoke screen
 pub const SMOKE_SCREEN_DISTANCE: Meters = Meters(20.0);
 

@@ -131,6 +131,15 @@ impl Deref for MetersSeconds {
     }
 }
 
+/// Distance covered at this speed during given time
+impl std::ops::Mul<Seconds> for MetersSeconds {
+    type Output = Meters;
+
+    fn mul(self, rhs: Seconds) -> Self::Output {
+        Meters(self.0 * rhs.0)
+    }
+}
+
 /// Rotation speed
 #[oc_derive::archivable(serde)]
 #[derive(Debug, PartialEq, Clone, Copy, PartialOrd)]

@@ -110,7 +110,7 @@ impl<E: Client> super::State<E> {
             for position in serie {
                 let instant = Instant::now() + decal;
                 let explosion = shell.inner().clone().into();
-                decal += bombard.shell_interval().div_f32(speed);
+                decal += bombard.shell_interval.duration().div_f32(speed);
                 tracing::debug!(name="runner-update-realize-support-bombard-spawn-explosion", explosion=?explosion, position=?position, decal=?decal);
                 self.schedule(
                     instant,
@@ -121,7 +121,7 @@ impl<E: Client> super::State<E> {
                     ),
                 );
             }
-            decal += bombard.serie_interval().div_f32(speed);
+            decal += bombard.serie_interval.duration().div_f32(speed);
         }
     }
 

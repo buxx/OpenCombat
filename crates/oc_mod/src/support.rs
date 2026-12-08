@@ -1,6 +1,6 @@
-use std::{collections::HashSet, path::Path, time::Duration};
+use std::{collections::HashSet, path::Path};
 
-use oc_root::physics::Meters;
+use oc_root::physics::{Meters, Seconds};
 use thiserror::Error;
 
 pub const SUPPORT_RON: &str = "support.ron";
@@ -15,31 +15,17 @@ pub struct Support<S: ArchivedDebug = ShellIndex> {
     pub series: u32,
     pub shells_by_serie: u32,
     pub radius: Meters,
-    pub prepare_seconds: u64,
-    pub serie_interval_ms: u64,
-    pub shell_interval_ms: u64,
-    pub between_wait_s: u64,
+    /// Time between the request and the first shell
+    pub prepare: Seconds,
+    /// Time between two series of shells
+    pub serie_interval: Seconds,
+    /// Time between two shells of a serie
+    pub shell_interval: Seconds,
+    /// Time before this support can be requested again
+    pub between_wait: Seconds,
 }
 
 pub type SupportRaw = Support<String>;
-
-impl Support {
-    pub fn prepare(&self) -> Duration {
-        Duration::from_secs(self.prepare_seconds)
-    }
-
-    pub fn serie_interval(&self) -> Duration {
-        Duration::from_millis(self.serie_interval_ms)
-    }
-
-    pub fn between_wait(&self) -> Duration {
-        Duration::from_secs(self.between_wait_s)
-    }
-
-    pub fn shell_interval(&self) -> Duration {
-        Duration::from_millis(self.shell_interval_ms)
-    }
-}
 
 pub fn load(path: &Path) -> Result<Vec<SupportRaw>, Error> {
     let supports: Vec<SupportRaw> = read_ron::<_, Error>(path, SUPPORT_RON)?;

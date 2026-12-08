@@ -393,7 +393,7 @@ pub fn progress_(
     progress: U8Progress,
     total: Seconds, // FIXME BS NOW: Duration ? (replace Seconds by Duration ?)
 ) -> (U8Progress, Duration) {
-    let total_ticks = total.0 / tick.period();
+    let total_ticks = total.0 / tick.period().0;
     let u8_tick = (255. / total_ticks).ceil() as u8;
     let (progress, exceedance) = progress.tick(u8_tick);
 

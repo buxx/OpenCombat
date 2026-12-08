@@ -10,6 +10,7 @@ pub mod kind;
 pub mod offensive;
 pub mod pace;
 pub mod perception;
+pub mod ratio;
 pub mod support;
 
 pub use command::Command;
@@ -37,6 +38,6 @@ pub(crate) fn instrument(
         side = ?perception.side,
         squad = squad.index.0,
         reason = reason,
-        progress = perception.progress,
+        progress = ?perception.progress,
     );
 }

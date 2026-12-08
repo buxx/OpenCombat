@@ -15,9 +15,10 @@ use oc_root::WorldConfig;
 use oc_root::{
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
+    utils::Progress,
 };
 use oc_utils::{d2::Direction, random::aim_with_inaccuracy};
-use oc_vehicle::{AIMED, LOADED, Vehicle, VehicleIndex};
+use oc_vehicle::{Vehicle, VehicleIndex};
 
 use super::Processor;
 use crate::{
@@ -288,14 +289,14 @@ impl Processor<'_> {
                 Ok(()) => {
                     let (vehicle_updates, fired) = self.fire(individual, vehicle, target, shell);
                     updates.extend(vehicle_updates);
-                    updates.push(oc_vehicle::Update::SetAimProgress(0.));
+                    updates.push(oc_vehicle::Update::SetAimProgress(Progress::ZERO));
                     others.extend(fired);
                 }
                 Err(progress) => updates.push(oc_vehicle::Update::SetAimProgress(progress)),
             },
             None => {
-                if vehicle.aim_progress != 0. {
-                    updates.push(oc_vehicle::Update::SetAimProgress(0.));
+                if !vehicle.aim_progress.is_zero() {
+                    updates.push(oc_vehicle::Update::SetAimProgress(Progress::ZERO));
                 }
             }
         }
@@ -303,18 +304,17 @@ impl Processor<'_> {
         (updates, others)
     }
 
-    // FIXME: super type Progress instead f32 (U8Progress in Progress f32)
     /// Progress aiming during one tick. Ok when aiming is finished, Err with the new progress
     /// otherwise.
-    fn aim(&self, vehicle: &Vehicle) -> Result<(), f32> {
+    fn aim(&self, vehicle: &Vehicle) -> Result<(), Progress> {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let elapsed = w.individual_tick().period() * w.speed();
-        let needed = (AIMED - vehicle.aim_progress).max(0.) * type_.aim_duration.0;
+        let needed = vehicle.aim_progress.remaining(type_.aim_duration);
 
         match elapsed >= needed {
             true => Ok(()),
-            false => Err(vehicle.aim_progress + elapsed / type_.aim_duration.0),
+            false => Err(vehicle.aim_progress.advance(elapsed, type_.aim_duration)),
         }
     }
 
@@ -342,7 +342,7 @@ impl Processor<'_> {
             .iter()
             .fold(position, |position, force| match force {
                 Force::Translation(direction, speed) => {
-                    let pixels = speed.0 * elapsed * w.geo_pixels_per_meters();
+                    let pixels = (*speed * elapsed).pixels(w);
                     position + Vec2::new(direction.x, direction.y) * pixels
                 }
             });
@@ -583,7 +583,7 @@ impl Processor<'_> {
 
         (
             vec![
-                oc_vehicle::Update::SetReloadProgress(0.),
+                oc_vehicle::Update::SetReloadProgress(Progress::ZERO),
                 oc_vehicle::Update::SetShells(shells),
             ],
             others,
@@ -685,7 +685,7 @@ impl Processor<'_> {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let elapsed = w.individual_tick().period() * w.speed();
-        let progress = (vehicle.reload_progress + elapsed / type_.reload_duration.0).min(LOADED);
+        let progress = vehicle.reload_progress.advance(elapsed, type_.reload_duration);
 
         vec![oc_vehicle::Update::SetReloadProgress(progress)]
     }
@@ -1069,7 +1069,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut tank = tank(w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        tank.aim_progress = 0.5;
+        tank.aim_progress = Progress(0.5);
         let vehicle = vehicle(tank);
         let crew = [
             (CrewRole::Commander, vec![]),
@@ -1091,7 +1091,7 @@ mod tests {
         })
     }
 
-    fn aim_progress(updates: &[runner::update::Update]) -> Option<f32> {
+    fn aim_progress(updates: &[runner::update::Update]) -> Option<Progress> {
         updates.iter().find_map(|u| match u {
             runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetAimProgress(p)) => {
                 Some(*p)
@@ -1105,7 +1105,7 @@ mod tests {
         // Given: turret on target, aiming not started
         let w = w();
         let world = firing_world(&w, |mut vehicle| {
-            vehicle.aim_progress = 0.;
+            vehicle.aim_progress = Progress::ZERO;
             vehicle
         });
 
@@ -1114,7 +1114,7 @@ mod tests {
 
         // Then: half aimed (2 seconds aim duration), not fired
         assert_eq!(shell_fired(&updates), None);
-        assert!((aim_progress(&updates).unwrap() - 0.5).abs() < 1e-4);
+        assert!((aim_progress(&updates).unwrap().0 - 0.5).abs() < 1e-4);
     }
 
     #[test]
@@ -1130,7 +1130,7 @@ mod tests {
         let updates = step(&world, 1);
 
         // Then
-        assert_eq!(aim_progress(&updates), Some(0.));
+        assert_eq!(aim_progress(&updates), Some(Progress::ZERO));
     }
 
     #[test]
@@ -1145,7 +1145,7 @@ mod tests {
 
         // Then: shell fired from the tank toward the target, gun emptied, aiming restarts, shell
         // consumed
-        assert_eq!(aim_progress(&updates), Some(0.));
+        assert_eq!(aim_progress(&updates), Some(Progress::ZERO));
         let fired = shell_fired(&updates).unwrap();
         let from = world.vehicle(VEHICLE).position;
         assert_eq!(fired.shell, shell);
@@ -1156,7 +1156,7 @@ mod tests {
         let expected = (Vec2::new(250., 400.) - Vec2::new(from.x, from.y)).normalize();
         let direction = Vec2::new(direction.x, direction.y).normalize();
         assert!(direction.distance(expected) < 1e-4);
-        assert!(updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(0.))));
+        assert!(updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(Progress::ZERO))));
         assert!(
             updates.contains(&vehicle_update(oc_vehicle::Update::SetShells(vec![(
                 shell, 1
@@ -1180,7 +1180,7 @@ mod tests {
     #[test]
     fn gunner_does_not_fire_when_gun_not_loaded() {
         let w = w();
-        let world = firing_world(&w, |vehicle| vehicle.with_reload_progress(0.5));
+        let world = firing_world(&w, |vehicle| vehicle.with_reload_progress(Progress(0.5)));
 
         let updates = step(&world, 1);
 
@@ -1204,7 +1204,7 @@ mod tests {
     fn loader_loads_gun() {
         // Given: gun not loaded (mods/tests1 "Tank1" reload duration is 6 seconds)
         let w = w();
-        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(0.);
+        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(Progress::ZERO);
         let crew = [(CrewRole::Commander, vec![]), (CrewRole::Loader, vec![])];
         let world = tank_world(&w, vehicle, &crew, vec![], vec![]);
 
@@ -1218,10 +1218,10 @@ mod tests {
             }
             _ => None,
         });
-        assert!((progress.unwrap() - 1. / 6.).abs() < 1e-4);
+        assert!((progress.unwrap().0 - 1. / 6.).abs() < 1e-4);
     }
 
-    fn reload_progress(updates: &[runner::update::Update]) -> Option<f32> {
+    fn reload_progress(updates: &[runner::update::Update]) -> Option<Progress> {
         updates.iter().find_map(|u| match u {
             runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetReloadProgress(p)) => {
                 Some(*p)
@@ -1234,7 +1234,7 @@ mod tests {
     fn gunner_loads_gun_without_loader() {
         // Given: gun not loaded, no loader in the crew
         let w = w();
-        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(0.);
+        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(Progress::ZERO);
         let crew = [(CrewRole::Commander, vec![]), (CrewRole::Gunner, vec![])];
         let world = tank_world(&w, vehicle, &crew, vec![], vec![]);
 
@@ -1242,14 +1242,14 @@ mod tests {
         let updates = step(&world, 1);
 
         // Then: one second of loading
-        assert!((reload_progress(&updates).unwrap() - 1. / 6.).abs() < 1e-4);
+        assert!((reload_progress(&updates).unwrap().0 - 1. / 6.).abs() < 1e-4);
     }
 
     #[test]
     fn gunner_does_not_load_gun_with_loader() {
         // Given: gun not loaded, loader in the crew
         let w = w();
-        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(0.);
+        let vehicle = tank(&w, Direction::SOUTH).with_reload_progress(Progress::ZERO);
         let crew = [
             (CrewRole::Commander, vec![]),
             (CrewRole::Gunner, vec![]),
@@ -1383,7 +1383,7 @@ mod tests {
         let elapsed = w.individual_tick().period() * w.speed();
         let next = Vec2::new(
             250.,
-            250. + TANK_SPEED.0 * elapsed * w.geo_pixels_per_meters(),
+            250. + (TANK_SPEED * elapsed).pixels(&w),
         );
         let expected = Direction::from_points2d(next, Vec2::new(enemy.x, enemy.y));
         let target = turret_target(&updates).flatten().unwrap();
@@ -1398,7 +1398,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(&w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut vehicle = tank(&w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        vehicle.aim_progress = 0.5;
+        vehicle.aim_progress = Progress(0.5);
         vehicle.forces = vec![Force::Translation(WorldVec3::new(0., 1., 0.), TANK_SPEED)];
         let enemy = WorldVec3::new(250., 400., 0.);
         let world = natural_target_world(&w, vehicle, vec![], enemy, true);
@@ -1428,7 +1428,7 @@ mod tests {
             .index();
         let mut vehicle =
             tank(&w, Direction::SOUTH).with_shells(vec![(penetrating, 2), (killing, 2)]);
-        vehicle.aim_progress = 0.5;
+        vehicle.aim_progress = Progress(0.5);
         let enemy = WorldVec3::new(250., 400., 0.);
         let mut world = natural_target_world(&w, vehicle, vec![], enemy, true);
         if embarked {
@@ -1460,7 +1460,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(&w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut vehicle = tank(&w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        vehicle.aim_progress = 0.5;
+        vehicle.aim_progress = Progress(0.5);
         let enemy = WorldVec3::new(250., 400., 0.);
         let distance = Meters::from_pixels(150., &w);
         assert!(distance.0 > w.individual_hide_engage_distance().0 * 2.);

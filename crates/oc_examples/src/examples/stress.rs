@@ -172,11 +172,11 @@ impl Bombard {
             .support(NAVAL_BOMBARD)
             .expect("Mod must declare naval bombard support");
         let shells = support.shells_by_serie;
-        let serie = support.shell_interval() * shells + support.serie_interval();
+        let serie = support.shell_interval.duration() * shells + support.serie_interval.duration();
         // Last explosion of the last shell of the last serie
-        let last = support.prepare()
+        let last = support.prepare.duration()
             + serie * support.series.saturating_sub(1)
-            + support.shell_interval() * shells.saturating_sub(1);
+            + support.shell_interval.duration() * shells.saturating_sub(1);
 
         Self {
             width: w.world_width_pixels() as f32,

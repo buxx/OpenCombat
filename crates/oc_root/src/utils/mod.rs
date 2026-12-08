@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use crate::physics::Seconds;
+
 pub fn remove_numeric_suffix(s: &str) -> &str {
     // Find last '_' followed by only digits until end of string
     if let Some(pos) = s.rfind('_')
@@ -32,6 +34,34 @@ impl U8Progress {
     }
     pub fn f32(&self) -> f32 {
         self.0 as f32 / 255.
+    }
+}
+
+/// Progress of an action, from 0.0 (not started) to 1.0 (done)
+#[oc_derive::archivable(serde)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+pub struct Progress(pub f32);
+
+impl Progress {
+    pub const ZERO: Self = Self(0.0);
+    pub const DONE: Self = Self(1.0);
+
+    pub fn is_zero(&self) -> bool {
+        self.0 == 0.0
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.0 >= Self::DONE.0
+    }
+
+    /// Progress after `elapsed` more time on an action lasting `duration` (bounded to done)
+    pub fn advance(self, elapsed: Seconds, duration: Seconds) -> Self {
+        Self((self.0 + elapsed.0 / duration.0).min(Self::DONE.0))
+    }
+
+    /// Time left, on an action lasting `duration`, to be done
+    pub fn remaining(&self, duration: Seconds) -> Seconds {
+        Seconds((Self::DONE.0 - self.0).max(0.0) * duration.0)
     }
 }
 
@@ -72,8 +102,8 @@ impl Frequency {
         self.hz
     }
 
-    pub fn period(&self) -> f32 {
-        self.period
+    pub fn period(&self) -> Seconds {
+        Seconds(self.period)
     }
 }
 
