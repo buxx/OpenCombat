@@ -8,7 +8,12 @@ use oc_root::{
 };
 use oc_utils::{d2::Direction, let_ok, let_some};
 
-use crate::{cursor_to, states::GameConfig, utils::selected};
+use crate::{
+    cursor_to,
+    ingame::hud::minimap::{self, Minimap},
+    states::GameConfig,
+    utils::selected,
+};
 
 #[derive(Debug, Resource, Default, Deref, DerefMut)]
 pub struct Cursor(pub Option<(WorldVec2, bool)>); // Start dragging position of cursor; bool = entity under cursor was already selected
@@ -145,14 +150,19 @@ pub fn on_drag_stop<T>(
     mut dragged: Query<&mut selected::Selected, With<Dragged<T>>>,
     mut cursor: ResMut<Cursor>,
     camera: Single<(&Camera, &GlobalTransform)>,
+    minimap: Option<Single<(&ComputedNode, &UiGlobalTransform), With<Minimap>>>,
 ) where
     T: Dragging + std::fmt::Debug + Send + Sync + 'static,
 {
     let_some!(g = &g.0, return);
     tracing::trace!(name = "utils-drag-on-drag-stop");
 
-    let point = event.pointer.position;
-    let point = cursor_to!(point, camera, &g.w, WorldVec2);
+    let cursor_ = event.pointer.position;
+    // Dropped on minimap: the drop point is the world point it represents
+    let point = match minimap.and_then(|minimap| minimap::world_point(cursor_, *minimap, g)) {
+        Some(point) => point,
+        None => cursor_to!(cursor_, camera, &g.w, WorldVec2),
+    };
     let_some!(cursor_ = cursor.0, return);
     let_ok!(mut dragged = dragged.get_mut(event.dropped), return);
     let point = WorldVec2::new(point.x, point.y);
