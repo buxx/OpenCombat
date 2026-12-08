@@ -14,6 +14,7 @@ use oc_mod::{
 use oc_root::{
     WcfgFrom,
     geo::{WorldVec2, WorldVec3},
+    opacity::FireOpacity,
     physics::Seconds,
     utils::U8Progress,
 };
@@ -22,7 +23,7 @@ use oc_utils::{d2::Direction, let_some};
 use super::{Processor, situation::Situation};
 use crate::{
     runner::{self, update::ExplosionOrigin},
-    visibility::{path_objects_at, visibility},
+    visibility::{fire_opacity, path_objects_at, target_modifier},
 };
 
 /// Duration of each step (reload, aim) of grenade throwing
@@ -114,11 +115,10 @@ impl Processor<'_> {
         body: &BodyGesture,
     ) -> (HandsGesture, Updates) {
         let target_ = self.world.individual(target);
-        let_some!(
-            visible = situation.visible(target),
-            // Should not happen as engage gesture is used when target is visible
-            return (HandsGesture::Idle, vec![])
-        );
+        // Should not happen as engage gesture is used when target is visible
+        if situation.visible(target).is_none() {
+            return (HandsGesture::Idle, vec![]);
+        }
 
         match self.weapon(individual, target_) {
             // Individual own weapon adapted to this target
@@ -134,8 +134,8 @@ impl Processor<'_> {
                         target_.position.y,
                         target_.position.z + plus_z,
                     );
-                    let opacity = visible.visibility.opacity;
                     let from = self.weapon_position(individual);
+                    let opacity = self.engage_fire_opacity(individual, target_, from, target);
                     let velocity = weapon.velocity();
                     let target = self.anticipate(individual, target_, from, target, velocity, lag);
                     self.spawn_projectile(
@@ -150,6 +150,28 @@ impl Processor<'_> {
                 (HandsGesture::Idle, vec![])
             }
         }
+    }
+
+    /// Fire opacity from `from` (`individual` weapon) to `target` (`target_` individual aimed
+    /// position). Unlike `individual` visibility on `target_`, obstacles near `from` ignored by
+    /// projectile physics are ignored.
+    fn engage_fire_opacity(
+        &self,
+        individual: &Individual,
+        target_: &Individual,
+        from: WorldVec3,
+        target: WorldVec3,
+    ) -> FireOpacity {
+        let w = &self.world.w;
+        let mod_ = &self.world.mod_;
+        // Shooter and target own vehicles (when embarked) don't block the view
+        let ignore: Vec<_> = [individual.embarked, target_.embarked]
+            .into_iter()
+            .flatten()
+            .map(|(vehicle, _)| vehicle)
+            .collect();
+        let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
+        fire_opacity(w, at, from, target, target_modifier(target_))
     }
 
     pub fn suppress_gesture(
@@ -174,8 +196,9 @@ impl Processor<'_> {
         let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
         let target_ = target.extend(tile_z);
         let modifier = oc_lov::Modifier::None(false);
-        let visibility = visibility(w, at, individual.position, target_, modifier);
-        tracing::trace!(name="individual-processor-suppress-gesture-visibility", i=?self.i, target=?target, tile_z=tile_z, visibility=?visibility);
+        let from = self.weapon_position(individual);
+        let opacity = fire_opacity(w, at, from, target_, modifier);
+        tracing::trace!(name="individual-processor-suppress-gesture-opacity", i=?self.i, target=?target, tile_z=tile_z, opacity=?opacity);
 
         let (hands, updates) = match self.primary_weapon(individual, target) {
             // Individual own weapon adapted to this target
@@ -186,7 +209,6 @@ impl Processor<'_> {
                 WeaponKind::Primary,
                 |weapon, ammunition, lag| {
                     let target = WorldVec3::new(target.x, target.y, tile_z);
-                    let opacity = visibility.opacity;
                     self.spawn_projectile(
                         individual,
                         weapon,

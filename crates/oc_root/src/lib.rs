@@ -152,23 +152,24 @@ pub struct WorldConfig {
     /// Inaccuracy value of a vehicle gun fired while the vehicle is moving
     #[getset(set_with = "pub")]
     vehicle_moving_inaccuracy: f32,
-    /// Inaccuracy value for 100% opacity (50% opacity will by 50% of this value)
+    /// Aim error radius (meters) per opaque meter on the line of fire: a shooter who doesn't see
+    /// its target well aims at a perceived target, chosen around the real one (see
+    /// `oc_utils::random::perceived_target`). Opaque meters are accumulated by line of fire
+    /// section (`section length * section cumulated opacity`, see
+    /// [`opacity::FireOpacity`]): an obstacle near the shooter hides more than one near the
+    /// target. It does not change the fire spread (dispersion).
     #[getset(set_with = "pub")]
-    opacity_inaccuracy: f32,
-    /// Fire distance at which opacity inaccuracy is exactly [`Self::opacity_inaccuracy`]. Opacity
-    /// inaccuracy is scaled by `distance / reference` (bounded by min/max factors below), so bad
-    /// visibility matters more on far targets.
+    opacity_aim_error: f32,
+    /// When a deviated shot is aimed under the ground at target, it is aimed at the ground around
+    /// the target, at a depth (along the line of fire) up to this factor of the deviation radius
+    /// (see `oc_utils::random::aim_with_inaccuracy`)
     #[getset(set_with = "pub")]
-    opacity_inaccuracy_reference_distance: Meters,
-    /// Minimum distance factor applied to opacity inaccuracy (close targets)
+    inaccuracy_depth_factor: f32,
+    /// Factor applied to the width (lateral part) of fire deviation discs, fire spread and aim
+    /// error (see `oc_utils::random::deviated_aim`): > 1.0 makes them wider than high, < 1.0
+    /// higher than wide. The height is not changed.
     #[getset(set_with = "pub")]
-    opacity_inaccuracy_min_distance_factor: f32,
-    /// Maximum distance factor applied to opacity inaccuracy (far targets)
-    #[getset(set_with = "pub")]
-    opacity_inaccuracy_max_distance_factor: f32,
-    /// Factor applied to the downward part of the shot deviation (0.0..=1.0)
-    #[getset(set_with = "pub")]
-    inaccuracy_down_factor: f32,
+    inaccuracy_lateral_factor: f32,
     /// To prevent problems due to "square 3d" (when gunner is close to the edge)
     #[getset(set_with = "pub")]
     ignore_firsts_lov_tiles: u8,
@@ -316,11 +317,9 @@ impl WorldConfig {
         let crawling_inaccuracy = 1.8;
         let prone_inaccuracy = 0.0;
         let vehicle_moving_inaccuracy = 3.0;
-        let opacity_inaccuracy = 2.0;
-        let opacity_inaccuracy_reference_distance = Meters(100.);
-        let opacity_inaccuracy_min_distance_factor = 0.25;
-        let opacity_inaccuracy_max_distance_factor = 3.0;
-        let inaccuracy_down_factor = 0.25;
+        let opacity_aim_error = 0.05;
+        let inaccuracy_depth_factor = 15.0;
+        let inaccuracy_lateral_factor = 5.0;
         let ignore_firsts_lov_tiles = 5;
         let ignore_firsts_physics_pixels = (geo_pixels_per_tile * 13).clamp(0, 255) as u8;
         let ignore_lasts_fire_opacity_pixels = (geo_pixels_per_tile * 4).clamp(0, 255) as u8;
@@ -395,11 +394,9 @@ impl WorldConfig {
             crawling_inaccuracy,
             prone_inaccuracy,
             vehicle_moving_inaccuracy,
-            opacity_inaccuracy,
-            opacity_inaccuracy_reference_distance,
-            opacity_inaccuracy_min_distance_factor,
-            opacity_inaccuracy_max_distance_factor,
-            inaccuracy_down_factor,
+            opacity_aim_error,
+            inaccuracy_depth_factor,
+            inaccuracy_lateral_factor,
             ignore_firsts_lov_tiles,
             ignore_firsts_physics_pixels,
             ignore_lasts_fire_opacity_pixels,

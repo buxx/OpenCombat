@@ -12,6 +12,7 @@ fn step(opacity: f32) -> Step {
         opacity: Opacity(opacity),
         crawling_opacity_bonus: 0.0,
         hiding_opacity_bonus: 0.0,
+        collision_ignorable: false,
     }
 }
 

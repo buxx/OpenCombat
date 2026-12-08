@@ -6,6 +6,8 @@ use crate::ingame::camera::WindowResizeWhenWorldMap;
 #[cfg(feature = "debug")]
 use crate::ingame::camera::debug::tile::ToggleShowTiles;
 use crate::ingame::camera::map::SaveCurrentWindowCenterAsBattleCenter;
+#[cfg(feature = "debug")]
+use crate::ingame::debug::accuracy::ToggleShowAccuracy;
 use crate::ingame::input::left_click::{LeftClickMode, SetLeftClick};
 use crate::ingame::lov::SpawnLovConfig;
 use crate::ingame::squad::menu::contextual;
@@ -93,6 +95,10 @@ pub fn on_key_press(
                     .clone()
                     .unwrap_or(window::menu::battle::Window);
                 commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
+            }
+            #[cfg(feature = "debug")]
+            (ButtonState::Released, KeyCode::KeyI) if ctrl => {
+                commands.trigger(ToggleShowAccuracy);
             }
             #[cfg(feature = "debug")]
             (ButtonState::Released, KeyCode::F11) => {

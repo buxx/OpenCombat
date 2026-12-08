@@ -1,19 +1,16 @@
-// derive_more::Constructor triggers a false positive
-#![allow(clippy::redundant_field_names)]
-
-use derive_more::Constructor;
 use line_drawing::Bresenham3d;
 use oc_geo::tile::TileXy;
 use oc_mod::nature::Nature;
 use oc_root::{
     WcfgFrom, WorldConfig,
     geo::WorldVec3,
-    opacity::{CumulatedOpacity, Opacity},
+    opacity::{CumulatedOpacity, FireOpacity, Opacity},
+    physics::Meters,
 };
 use oc_utils::d2::Xy;
 use oc_utils::percent::Percent;
 
-#[derive(Debug, Constructor)]
+#[derive(Debug)]
 pub struct PathBuilder<'a, F, I>
 where
     F: Fn(Xy, f32) -> I,
@@ -21,6 +18,9 @@ where
 {
     w: &'a WorldConfig,
     at: F,
+    /// Steps marked [`Step::collision_ignorable`] are ignored on tiles entered within this
+    /// (horizontal) pixels distance from the path start
+    ignorable_pixels: f32,
 }
 
 impl<'a, F, I> PathBuilder<'a, F, I>
@@ -28,6 +28,22 @@ where
     F: Fn(Xy, f32) -> I,
     I: IntoIterator<Item = Step>,
 {
+    pub fn new(w: &'a WorldConfig, at: F) -> Self {
+        Self {
+            w,
+            at,
+            ignorable_pixels: 0.,
+        }
+    }
+
+    /// Ignore [`Step::collision_ignorable`] steps on tiles entered within `pixels` (horizontal
+    /// distance) from the path start, like physics does with projectiles (see
+    /// [`oc_root::WorldConfig::ignore_firsts_physics_pixels`]).
+    pub fn with_ignorable_pixels(mut self, pixels: f32) -> Self {
+        self.ignorable_pixels = pixels;
+        self
+    }
+
     pub fn build(
         &self,
         start: WorldVec3,
@@ -78,8 +94,15 @@ where
                     continue;
                 }
 
+                let (dx, dy) = (pixel.x - start.x, pixel.y - start.y);
+                let in_ignorable_range = (dx * dx + dy * dy).sqrt() < self.ignorable_pixels;
+
                 let mut new_opacity = opacity.0;
                 for obj in (self.at)(xy, pixel.z) {
+                    if in_ignorable_range && obj.collision_ignorable {
+                        tracing::trace!(name="lov-path-build-bresenham3d-ignorable", pixel=?pixel, xy=?xy, obj=?obj);
+                        continue;
+                    }
                     new_opacity += obj.opacity.0;
                     tracing::trace!(name="lov-path-build-bresenham3d-obj", pixel=?pixel, xy=?xy, obj=?obj, new_opacity=new_opacity);
                 }
@@ -174,6 +197,16 @@ pub struct Path {
     pub sections: Vec<Section>,
 }
 
+impl Path {
+    /// Opacity of this path used as a line of fire (see [`FireOpacity`])
+    pub fn fire_opacity(&self, w: &WorldConfig) -> FireOpacity {
+        FireOpacity::from_sections(self.sections.iter().map(|s| {
+            let length = Meters::from_pixels(s.start.distance(s.stop), w);
+            (length, s.opacity)
+        }))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
     pub start: WorldVec3,
@@ -199,6 +232,9 @@ pub struct Step {
     pub crawling_opacity_bonus: f32,
     /// Tile nature's hiding opacity bonus
     pub hiding_opacity_bonus: f32,
+    /// Ignored near path start when [`PathBuilder::with_ignorable_pixels`] (like tiles nature,
+    /// which projectiles physics ignore near their origin)
+    pub collision_ignorable: bool,
 }
 
 impl Step {
@@ -208,6 +244,7 @@ impl Step {
             opacity,
             crawling_opacity_bonus: nature.crawling_opacity_bonus,
             hiding_opacity_bonus: nature.hiding_opacity_bonus,
+            collision_ignorable: true,
         }
     }
 }
@@ -218,6 +255,7 @@ impl Step {
             opacity: Opacity(1.0),
             crawling_opacity_bonus: 0.0,
             hiding_opacity_bonus: 0.0,
+            collision_ignorable: false,
         }
     }
 
@@ -226,6 +264,7 @@ impl Step {
             opacity: Opacity(opacity.ratio()),
             crawling_opacity_bonus: 0.0,
             hiding_opacity_bonus: 0.0,
+            collision_ignorable: false,
         }
     }
 }
@@ -253,6 +292,7 @@ mod test {
                 // solid: false,
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }]
         };
 
@@ -297,12 +337,14 @@ mod test {
                 // solid: false,
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }],
             _ => vec![Step {
                 opacity: Opacity(0.0),
                 // solid: false,
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }],
         };
 
@@ -347,6 +389,7 @@ mod test {
                 // solid: false,
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }]
         };
 
@@ -391,6 +434,7 @@ mod test {
                 // solid: false,
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }]
         };
 
@@ -430,6 +474,7 @@ mod test {
                 opacity: Opacity(0.0),
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.2,
+                collision_ignorable: false,
             }]
         };
 
@@ -461,6 +506,7 @@ mod test {
                 opacity: Opacity(0.0),
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.2,
+                collision_ignorable: false,
             }]
         };
 
@@ -494,11 +540,13 @@ mod test {
                 opacity: Opacity(0.0),
                 crawling_opacity_bonus: 0.3,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }],
             _ => vec![Step {
                 opacity: Opacity(0.0),
                 crawling_opacity_bonus: 0.0,
                 hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
             }],
         };
 
@@ -517,5 +565,44 @@ mod test {
                 }]
             }
         )
+    }
+
+    #[test]
+    fn test_ignorable_pixels() {
+        // Given: each tile has an ignorable nature and a not ignorable obstacle
+        let w = WorldConfig::new(6, 1).with_geo_pixels_per_tile(5);
+        let start = [0., 0., 0.];
+        let end = [29., 0., 0.];
+        let at = |_, _| {
+            vec![
+                Step {
+                    opacity: Opacity(0.1),
+                    crawling_opacity_bonus: 0.0,
+                    hiding_opacity_bonus: 0.0,
+                    collision_ignorable: true,
+                },
+                Step {
+                    opacity: Opacity(0.05),
+                    crawling_opacity_bonus: 0.0,
+                    hiding_opacity_bonus: 0.0,
+                    collision_ignorable: false,
+                },
+            ]
+        };
+
+        // When: tiles entered at 5, 10 and 15 pixels are in the ignorable range
+        let path = PathBuilder::new(&w, at).with_ignorable_pixels(16.).build(
+            start.into(),
+            end.into(),
+            0,
+            Modifier::None(false),
+        );
+
+        // Then: 3 tiles with only obstacle, 2 tiles with both
+        let opacity = path.sections.last().unwrap().opacity.0;
+        assert!(
+            (opacity - (3. * 0.05 + 2. * 0.15)).abs() < 1e-5,
+            "{opacity}"
+        );
     }
 }

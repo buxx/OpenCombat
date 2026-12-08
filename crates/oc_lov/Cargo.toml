@@ -16,7 +16,6 @@ oc_geo = { path = "../oc_geo" }
 oc_mod = { path = "../oc_mod" }
 oc_physics = { path = "../oc_physics" }
 oc_world = { path = "../oc_world" }
-derive_more = { workspace = true, features = ["constructor"] }
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

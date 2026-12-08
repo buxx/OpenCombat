@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use glam::Vec3;
+use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{Individual, WeaponKind, order::Order};
 use oc_mod::grenade::{GrenadeNature, IndexedGrenade};
 use oc_physics::Force;
@@ -10,10 +11,13 @@ use oc_root::WorldConfig;
 use oc_root::{
     WcfgFrom,
     geo::{WorldVec2, WorldVec3},
-    opacity::CumulatedOpacity,
+    opacity::FireOpacity,
     physics::{Meters, MetersSeconds},
 };
-use oc_utils::{if_true, let_some, random::direction_with_inaccuracy_down};
+use oc_utils::{
+    if_true, let_some,
+    random::{aim_with_inaccuracy, perceived_target},
+};
 
 use super::Processor;
 use crate::runner;
@@ -206,7 +210,7 @@ impl Processor<'_> {
         ammunition: oc_mod::ammunition::AmmunitionIndex,
         kind: WeaponKind,
         target: WorldVec3,
-        opacity: CumulatedOpacity,
+        opacity: FireOpacity,
         lag: Duration,
     ) -> Vec<runner::update::Update> {
         // FIXME BS NOW: how choose mode ?
@@ -224,27 +228,32 @@ impl Processor<'_> {
         let from = self.weapon_position(individual);
 
         let distance = Meters::from_pixels(from.distance(target), &self.world.w);
-        let direction = (target - from).normalize_or_zero();
-        let direction = Vec3::new(direction.x, direction.y, direction.z);
+        // Opacity makes the shooter aim at a perceived target (the same for the whole burst), it
+        // doesn't change the fire spread around it
+        let (perceived, ground_z) = self.perceived_target(from, target, opacity);
+        #[cfg(feature = "debug")]
+        let spread = match WorldConfig::inaccuracy_spread_enabled() {
+            true => WorldConfig::inaccuracy_spread(),
+            false => self.inaccuracy(individual, weapon),
+        };
+        #[cfg(not(feature = "debug"))]
+        let spread = self.inaccuracy(individual, weapon);
         let directions = (0..(repeat * shot.rounds()))
             .map(|_| {
-                // FIXME BS NOW: inaccuracy could be different :
-                //     - bad opacity should make random target, not increase inaccuracy
-                #[cfg(feature = "debug")]
-                let spread = match WorldConfig::inaccuracy_spread_enabled() {
-                    true => WorldConfig::inaccuracy_spread(),
-                    false => self.inaccuracy(individual, weapon, opacity, distance),
-                };
-                #[cfg(not(feature = "debug"))]
-                let spread = self.inaccuracy(individual, weapon, opacity, distance);
-                let direction = direction_with_inaccuracy_down(
-                    direction,
+                let aim = aim_with_inaccuracy(
+                    Vec3::from(from),
+                    perceived,
+                    ground_z,
                     spread,
-                    self.world.w.inaccuracy_down_factor(),
+                    self.world.w.inaccuracy_depth_factor(),
+                    self.world.w.inaccuracy_lateral_factor(),
                 );
+                let direction = (aim - Vec3::from(from)).normalize_or_zero();
                 WorldVec3::new(direction.x, direction.y, direction.z)
             })
             .collect::<Vec<_>>();
+        tracing::trace!(name="individual-processor-spawn-projectiles-aim", i=?self.i,
+            opacity=?opacity, distance=distance.0, target=?target, perceived=?perceived);
 
         let spawn = SpawnProjectiles {
             weapon: weapon.index(),
@@ -269,6 +278,35 @@ impl Processor<'_> {
         ]
     }
 
+    /// Ground altitude (pixels) at `xy`
+    pub fn ground_z(&self, xy: WorldVec2) -> f32 {
+        let w = &self.world.w;
+        self.world
+            .tile_z(w, WorldTileIndex::from_(TileXy::from_(xy, w), w))
+    }
+
+    /// Target perceived by the shooter from `from`, depending on the fire `opacity` (see
+    /// [`oc_root::opacity::FireOpacity::aim_error`]), and ground altitude (pixels) under it
+    pub fn perceived_target(
+        &self,
+        from: WorldVec3,
+        target: WorldVec3,
+        opacity: FireOpacity,
+    ) -> (Vec3, f32) {
+        let w = &self.world.w;
+        let radius = opacity.aim_error(w).pixels(w);
+        let target_ground_z = self.ground_z(WorldVec2::new(target.x, target.y));
+        let perceived = perceived_target(
+            Vec3::from(from),
+            Vec3::from(target),
+            target_ground_z,
+            radius,
+            w.inaccuracy_lateral_factor(),
+        );
+        let ground_z = self.ground_z(WorldVec2::new(perceived.x, perceived.y));
+        (perceived, ground_z)
+    }
+
     /// Position from where the individual weapon fires
     pub fn weapon_position(&self, individual: &Individual) -> WorldVec3 {
         let plus_z = individual.gesture.body.weapon_z().pixels(&self.world.w);
@@ -280,29 +318,21 @@ impl Processor<'_> {
     }
 
     // TODO: introduce inaccuracy with recoil ?
-    fn inaccuracy(
-        &self,
-        individual: &Individual,
-        weapon: &oc_mod::weapons::IndexedWeapon,
-        opacity: CumulatedOpacity,
-        distance: Meters,
-    ) -> f32 {
+    /// Fire spread (degrees). Target opacity is not part of it: it makes an aim error instead (see
+    /// [`Self::perceived_target`]).
+    fn inaccuracy(&self, individual: &Individual, weapon: &oc_mod::weapons::IndexedWeapon) -> f32 {
         // TODO: Add time to aim factor ?
         let w = &self.world.w;
         let individual_xp_inaccuracy = individual.xp_inaccuracy(w);
         let individual_gesture_inaccuracy = individual.gesture.inaccuracy(w);
         let weapon_inaccuracy = weapon.inaccuracy(w);
         let individual_suppress_inaccuracy = individual.suppress_inaccuracy(w);
-        let opacity_inaccuracy = opacity.inaccuracy(w, distance);
 
         tracing::trace!(name="individual-processor-inaccuracy", i=?self.i,
             individual_xp_inaccuracy=individual_xp_inaccuracy,
             individual_gesture_inaccuracy=individual_gesture_inaccuracy,
             weapon_inaccuracy=weapon_inaccuracy,
             individual_suppress_inaccuracy=individual_suppress_inaccuracy,
-            opacity=opacity.0,
-            distance=distance.0,
-            opacity_inaccuracy=opacity_inaccuracy,
         );
 
         w.base_inaccuracy()
@@ -310,7 +340,6 @@ impl Processor<'_> {
             + individual_gesture_inaccuracy
             + weapon_inaccuracy
             + individual_suppress_inaccuracy
-            + opacity_inaccuracy
     }
 
     /// Weapon adapted to `target`: anti-tank weapon against an individual embarked in a vehicle,

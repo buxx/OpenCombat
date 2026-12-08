@@ -233,8 +233,19 @@ impl Plugin for IngamePlugin {
 
         #[cfg(feature = "debug")]
         app.init_gizmo_group::<debug::behavior::HideEngageDistanceGizmos>()
+            .init_gizmo_group::<debug::accuracy::AccuracyGizmos>()
             .init_resource::<ShowVisibility>()
+            .init_resource::<debug::accuracy::ShowAccuracy>()
+            .init_resource::<debug::accuracy::Accuracies>()
             .add_systems(Startup, debug::behavior::setup)
+            .add_systems(Startup, debug::accuracy::setup)
+            .add_observer(debug::accuracy::on_toggle_show_accuracy)
+            .add_systems(
+                bevy_egui::EguiPrimaryContextPass,
+                debug::accuracy::show_accuracies_panel
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::Battle)),
+            )
             .add_observer(region::debug::on_listening_region)
             .add_observer(region::debug::on_spawn_region_wire_frame_debug)
             .add_observer(region::debug::on_forgotten_region)
@@ -245,6 +256,11 @@ impl Plugin for IngamePlugin {
                 (
                     debug::visibility::show_visibilities,
                     debug::behavior::show_hide_engage_distances,
+                    (
+                        debug::accuracy::compute_accuracies,
+                        debug::accuracy::draw_accuracies,
+                    )
+                        .chain(),
                 )
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::Battle)),
