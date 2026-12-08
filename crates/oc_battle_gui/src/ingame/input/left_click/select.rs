@@ -143,6 +143,11 @@ pub fn area(
     }
 }
 
+/// Forget started area: its release must not replace the selection
+pub fn abort_area(mut state: ResMut<crate::ingame::input::State>) {
+    state.first_left_press = None;
+}
+
 /// Un select all. Observer which select must stop propagation to avoid execute this observer.
 pub fn unselect(click: On<PointerClick>, mut state: ResMut<State>, mut commands: Commands) {
     if click.button == PointerButton::Primary {
