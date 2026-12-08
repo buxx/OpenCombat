@@ -1,5 +1,5 @@
 use oc_root::geo::WorldVec2;
-use oc_root::side::Side;
+use oc_root::side::{BySide, Side};
 #[cfg(feature = "bevy")]
 use oc_root::{WcfgInto, WorldConfig};
 use oc_utils::polygon::Polygon;
@@ -46,6 +46,28 @@ impl SpawnZone {
             .collect();
         geo::Polygon::new(geo::LineString::new(points), vec![])
     }
+}
+
+/// Zones given to both sides are disputed: they are owned by none of them
+pub fn exclusive_spawn_zones(zones: BySide<Vec<SpawnZone>>) -> BySide<Vec<SpawnZone>> {
+    let shared = |zone: &SpawnZone, others: &[SpawnZone]| {
+        return others.iter().any(|z| z.name == zone.name);
+    };
+
+    let a = zones
+        .a
+        .iter()
+        .filter(|z| !shared(z, &zones.b))
+        .cloned()
+        .collect();
+    let b = zones
+        .b
+        .iter()
+        .filter(|z| !shared(z, &zones.a))
+        .cloned()
+        .collect();
+
+    BySide::new(a, b)
 }
 
 /// Names of `zones` owned by `side` according to flags. A zone is owned when each flag in it
@@ -143,6 +165,20 @@ mod tests {
             owned_spawn_zones(&zones, &b_owned, &flags, Side::B),
             names(&["Z2"])
         );
+    }
+
+    #[test]
+    fn shared_zones_are_not_owned() {
+        let zones = BySide::new(
+            vec![zone("Z1", 0.), zone("Z2", 200.)],
+            vec![zone("Z2", 200.), zone("Z3", 400.)],
+        );
+
+        let zones = exclusive_spawn_zones(zones)
+            .map(|zones| zones.into_iter().map(|zone| zone.name).collect::<Vec<_>>());
+
+        assert_eq!(zones.a, names(&["Z1"]));
+        assert_eq!(zones.b, names(&["Z3"]));
     }
 
     #[test]

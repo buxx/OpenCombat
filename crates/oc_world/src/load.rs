@@ -18,7 +18,7 @@ use crate::{
     meta::Meta,
     reader::{MapReader, MapReaderError},
     snapshot::Snapshot,
-    spawn::SpawnZone,
+    spawn::{SpawnZone, exclusive_spawn_zones},
     utils::image::crop::crop_polygon,
 };
 
@@ -64,6 +64,8 @@ impl WorldLoader {
                 .collect()
         });
         let flags = Flags::from_control(flags, &side_spawn_zones.a, &side_spawn_zones.b);
+        // Flags of shared zones are owned by both sides, but zones themselves by none
+        let side_spawn_zones = exclusive_spawn_zones(side_spawn_zones);
 
         tracing::debug!("World built");
         Ok(World {
