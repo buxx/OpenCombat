@@ -1,6 +1,7 @@
 use crate::states::GuiFiles;
 use bevy::prelude::*;
 use oc_root::Wcfg;
+use oc_root::geo::ScreenVec3;
 use oc_utils::let_some;
 
 use crate::{
@@ -52,7 +53,7 @@ pub fn on_spawn_minimap(
         Sprite::from_image(assets.load(minimap)),
         Transform {
             scale: Vec3::new(scale_x, scale_y, 1.0),
-            translation: Vec3::new(x, y, Z_WORLD_MAP_MINIMAP),
+            translation: ScreenVec3::new(x, y, Z_WORLD_MAP_MINIMAP).into(),
             ..default()
         },
     ));

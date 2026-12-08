@@ -1,7 +1,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 use oc_geo::region::WorldRegionIndex;
 use oc_physics::update::bevy::Region;
-use oc_root::y::Y;
+use oc_root::{WcfgFrom, geo::ScreenVec2};
 use oc_utils::let_some;
 
 use crate::{
@@ -47,10 +47,10 @@ fn on_insert_craters(
             CraterSprite,
             Region(insert.0),
             sprites.sprite(crater.type_, crater.sprite, crater.size),
-            Transform::from_xyz(
-                crater.position.x,
-                crater.position.y.to_gui_y(&g.w),
-                Z_CRATER,
+            Transform::from_translation(
+                ScreenVec2::from_(crater.position, &g.w)
+                    .extend(Z_CRATER)
+                    .into(),
             ),
             Anchor::CENTER,
         ));

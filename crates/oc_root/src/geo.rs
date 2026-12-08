@@ -237,6 +237,16 @@ impl From<ScreenVec2> for BevyVec2 {
     }
 }
 
+impl WcfgFrom<ScreenVec3> for WorldVec3 {
+    fn from_(value: ScreenVec3, w: &crate::WorldConfig) -> Self {
+        Self {
+            x: value.x,
+            y: value.y.to_world_y(w),
+            z: value.z,
+        }
+    }
+}
+
 impl WcfgFrom<WorldVec3> for ScreenVec3 {
     fn from_(value: WorldVec3, w: &crate::WorldConfig) -> Self {
         Self {
@@ -244,6 +254,13 @@ impl WcfgFrom<WorldVec3> for ScreenVec3 {
             y: value.y.to_gui_y(w),
             z: value.z,
         }
+    }
+}
+
+#[cfg(feature = "bevy")]
+impl From<BevyVec3> for ScreenVec3 {
+    fn from(value: BevyVec3) -> Self {
+        Self::new(value.x, value.y, value.z)
     }
 }
 

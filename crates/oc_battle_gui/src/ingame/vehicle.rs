@@ -2,6 +2,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use oc_geo::region::WorldRegionIndex;
 use oc_network::{SquadMessage, ToServer};
 use oc_physics::update::bevy::Region;
+use oc_root::geo::ScreenVec3;
 use oc_root::{
     WcfgFrom, WcfgInto,
     geo::{ScreenVec2, WorldVec2},
@@ -102,7 +103,7 @@ const Z_MUZZLE_FLASH: f32 = 0.01;
 
 pub fn shadow_translation(chassis_rotation: Quat, z: f32) -> Vec3 {
     let offset = chassis_rotation.inverse() * SHADOW_OFFSET.extend(0.);
-    Vec3::new(offset.x, offset.y, z)
+    ScreenVec3::new(offset.x, offset.y, z).into()
 }
 
 pub fn chassis_shadow(sprites: &VehicleSprites, row: u8, chassis_rotation: Quat) -> impl Bundle {

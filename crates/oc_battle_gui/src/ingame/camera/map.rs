@@ -13,7 +13,7 @@ pub fn on_save_current_window_center_as_battle_center(
 ) {
     let point = camera.translation;
     tracing::debug!("Save {point:?} as battle center");
-    state.previously = Some(point);
+    state.previously = Some(point.into());
 }
 
 pub fn window_point_to_world_map_point(w: &WorldConfig, point: Vec2, window: Vec2) -> Vec2 {

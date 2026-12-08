@@ -2,7 +2,8 @@ use crate::states::GuiFiles;
 use bevy::prelude::*;
 use oc_geo::region::{RegionXy, WorldRegionIndex};
 use oc_physics::update::bevy::Region;
-use oc_root::{WcfgInto, y::Y};
+use oc_root::geo::{ScreenVec3, WorldVec3};
+use oc_root::{WcfgFrom, WcfgInto};
 
 use crate::{
     entity::world::region::RegionBackground, ingame::draw::Z_REGION_BACKGROUND, states::GameConfig,
@@ -41,7 +42,6 @@ pub fn on_listening_region(
     let y = region.0.1 as f32 * height;
     let x = x + width / 2.;
     let y = y + height / 2.;
-    let y = y.to_gui_y(&g.w);
     let i: WorldRegionIndex = region.into_(&g.w);
     let background = files.asset(oc_root::files::File::Region {
         index: i.0,
@@ -56,7 +56,7 @@ pub fn on_listening_region(
         Sprite::from_image(assets.load(background)),
         Transform {
             scale: Vec3::new(1.0, 1.0, 1.0),
-            translation: Vec3::new(x, y, Z_REGION_BACKGROUND),
+            translation: ScreenVec3::from_(WorldVec3::new(x, y, Z_REGION_BACKGROUND), &g.w).into(),
             ..default()
         },
     ));

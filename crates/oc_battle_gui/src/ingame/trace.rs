@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use oc_root::y::Y;
+use oc_root::{WcfgFrom, geo::ScreenVec2};
 use oc_utils::{every, let_some};
 use rustc_hash::FxHashMap;
 
@@ -59,7 +59,7 @@ fn sync_trace_sprites(
     let_some!(g = &g.0, return);
     every!(timer, time, TRACES_REFRESH);
     let translation = |position: oc_root::geo::WorldVec2| {
-        Vec3::new(position.x, position.y.to_gui_y(&g.w), Z_TRACE)
+        Vec3::from(ScreenVec2::from_(position, &g.w).extend(Z_TRACE))
     };
     let mut traces: FxHashMap<_, _> = world.traces.iter().collect();
 

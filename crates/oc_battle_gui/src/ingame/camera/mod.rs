@@ -1,6 +1,7 @@
 use bevy::{prelude::*, window::WindowResized};
 #[cfg(feature = "debug")]
 use oc_geo::tile::{WorldHeightIndex, WorldTileIndex};
+use oc_root::geo::ScreenVec3;
 use oc_root::geo::WorldVec2;
 #[cfg(feature = "debug")]
 use oc_utils::bevy::EntityMapping;
@@ -141,7 +142,7 @@ pub struct State {
     pub regions: Option<Vec<Region>>,
     pub focus: Focus, // FIXME: use InGameState instead
     /// Previous camera translation before focus change
-    pub previously: Option<Vec3>,
+    pub previously: Option<ScreenVec3>,
     /// Tile currently under cursor
     #[cfg(feature = "debug")]
     pub tile: Option<WorldTileIndex>,

@@ -231,7 +231,7 @@ fn on_fx(
                 commands.spawn((
                     Emitter,
                     Bus(*bus),
-                    Transform::from_translation(Vec3::new(position.x, position.y, 0.0)),
+                    Transform::from_translation(position.extend(0.0).into()),
                     AudioPlayer::new(asset_server.load(path)),
                     PlaybackSettings::DESPAWN
                         .with_spatial(true)

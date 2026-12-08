@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use oc_root::geo::ScreenVec3;
 use oc_root::{
     Wcfg, WcfgFrom,
     geo::{ScreenVec2, WorldVec2},
@@ -147,14 +148,14 @@ pub fn move_in_world_map(
         let_some!(cursor = window.cursor_position(), return);
 
         let point = window_point_to_world_map_point(w, cursor, window.size());
-        let center = Vec3::new(
+        let center = ScreenVec3::new(
             point.x - window.width() / 2.,
             point.y - window.height() / 2.,
             0.,
         );
 
         tracing::debug!("change battle camera center for {center:?}");
-        state.previously = Some(Vec3::new(point.x, point.y, 0.0));
+        state.previously = Some(ScreenVec3::new(point.x, point.y, 0.0));
 
         tracing::debug!("Request update region for {point:?}");
         commands.trigger(UpdateRegions(point));

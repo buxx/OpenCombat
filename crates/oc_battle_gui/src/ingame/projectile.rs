@@ -6,7 +6,6 @@ use oc_physics::collision::Material_;
 use oc_physics::update::bevy::{Forces, PhysicsPlugin, Position, Region, Tile, Volumes};
 use oc_root::WcfgFrom;
 use oc_root::geo::ScreenVec2;
-use oc_root::y::Y;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::{let_ok, let_some, true_};
 
@@ -99,7 +98,8 @@ fn on_update_position(
     let_ok!(mesh = query.get(*entity), return);
     let_some!(mut mesh = meshes.get_mut(mesh), return);
 
-    let relative = previous.to_gui_y(&g.w) - position.to_gui_y(&g.w);
+    let relative = Vec2::from(ScreenVec2::from_(previous, &g.w))
+        - Vec2::from(ScreenVec2::from_(position, &g.w));
     *mesh = Polyline2d::new(vec![Vec2::new(0.0, 0.0), Vec2::new(relative.x, relative.y)]).into();
 }
 

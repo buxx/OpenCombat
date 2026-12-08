@@ -128,9 +128,9 @@ pub fn draw(
         // let mut previous: [f32; 2] = [position.0[0], position.0[1]];
         for point in &path.segments {
             let point = ScreenVec2::from_(*point, &g.w);
-            let start = Vec3::new(previous.x, previous.y, ingame::draw::Z_PATH);
-            let stop = Vec3::new(point.x, point.y, ingame::draw::Z_PATH);
-            gizmos.line(start, stop, color);
+            let start = previous.extend(ingame::draw::Z_PATH);
+            let stop = point.extend(ingame::draw::Z_PATH);
+            gizmos.line(start.into(), stop.into(), color);
 
             previous = point;
         }
@@ -155,10 +155,10 @@ fn draw_intents(
         let mut previous = ScreenVec2::from_(position.0, w);
         for point in path.iter() {
             let point = ScreenVec2::from_(*point, w);
-            let start = Vec3::new(previous.x, previous.y, ingame::draw::Z_PATH);
-            let stop = Vec3::new(point.x, point.y, ingame::draw::Z_PATH);
+            let start = previous.extend(ingame::draw::Z_PATH);
+            let stop = point.extend(ingame::draw::Z_PATH);
 
-            gizmos.line(start, stop, color);
+            gizmos.line(start.into(), stop.into(), color);
             previous = point;
         }
     }

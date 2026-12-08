@@ -8,10 +8,11 @@ use oc_physics::Physic;
 use oc_physics::collision::{Material, Material_};
 use oc_physics::update::bevy::{Forces, PhysicsPlugin, Position, Region, Tile, Volumes};
 use oc_root::WcfgFrom;
+use oc_root::geo::ScreenVec3;
 use oc_root::geo::WorldVec2;
 use oc_root::geo::{ScreenVec2, WorldVec3};
 use oc_root::identity::Identity;
-use oc_root::y::{V, Y};
+use oc_root::y::V;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::let_ok;
 use oc_utils::polygon::Polygon;
@@ -601,8 +602,7 @@ fn on_set_position_event(
     if squad.leader() != position.0 {
         return;
     }
-    let translation: Vec3 = position.1.into();
-    let translation = translation.to_gui_y(&g.w);
+    let translation = ScreenVec3::from_(position.1, &g.w);
     for (mut transform, marker) in markers.iter_mut() {
         if marker.squad() == squad_i {
             transform.translation.x = translation.x;

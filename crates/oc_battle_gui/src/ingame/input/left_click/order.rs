@@ -9,7 +9,7 @@ use oc_individual::order::OrderType;
 use oc_network::ToServer;
 use oc_root::WcfgFrom;
 use oc_root::WorldConfig;
-use oc_root::geo::WorldVec2;
+use oc_root::geo::{ScreenVec2, WorldVec2};
 use oc_root::physics::Meters;
 use oc_root::y::V;
 use oc_utils::d2::Direction;
@@ -568,7 +568,6 @@ pub fn cursor_sprite(
     mut cursors: Query<(Entity, &mut Sprite, &mut Transform), With<OrderCursor>>,
 ) {
     use crate::sprites::{SpriteRect, order::SquadOrderSprite};
-    use oc_root::y::Y;
 
     // When dragging an existing marker, its phantom is the only sprite to show
     let LeftClickMode::Order(
@@ -605,11 +604,9 @@ pub fn cursor_sprite(
         _ => SquadOrderSprite::Suppress,
     }
     .rect();
-    let translation = Vec3::new(
-        point.x,
-        point.y.to_gui_y(&g.w),
-        crate::ingame::draw::Z_SQUAD_ORDER,
-    );
+    let translation: Vec3 = ScreenVec2::from_(point, &g.w)
+        .extend(crate::ingame::draw::Z_SQUAD_ORDER)
+        .into();
 
     match cursors.single_mut() {
         // When sprite already exist, update its rect (to adapt hover target or not)

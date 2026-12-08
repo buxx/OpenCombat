@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use oc_geo::region::WorldRegionIndex;
 use oc_geo::tile::{TileXy, WorldHeightIndex, WorldTileIndex};
+use oc_root::geo::{ScreenVec3, WorldVec3};
 use oc_root::y::Y;
 use oc_root::{WcfgFrom, WcfgInto};
 use oc_utils::bevy::EntityMapping;
@@ -186,7 +187,7 @@ pub fn on_spawn_region<E, I, T, S>(
             let x = xy.0 * g.w.geo_pixels_per_tile();
             let y = xy.1 * g.w.geo_pixels_per_tile();
             let z = tileset.z();
-            let point = Vec3::new(x as f32, (y as f32).to_gui_y(&g.w), z);
+            let point = ScreenVec3::from_(WorldVec3::new(x as f32, y as f32, z), &g.w);
 
             let entity = commands
                 .spawn((
@@ -200,7 +201,7 @@ pub fn on_spawn_region<E, I, T, S>(
                         }),
                         ..Default::default()
                     },
-                    Transform::from_translation(point),
+                    Transform::from_translation(point.into()),
                     Anchor::TOP_LEFT,
                 ))
                 .id();

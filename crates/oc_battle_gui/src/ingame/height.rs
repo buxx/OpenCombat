@@ -9,6 +9,7 @@ use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_physics::Physic;
 use oc_physics::volume::Volume;
 use oc_root::files::File;
+use oc_root::geo::{ScreenVec3, WorldVec3};
 use oc_root::y::{V, Y};
 use oc_root::{Wcfg, WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::d2::Xy;
@@ -34,7 +35,7 @@ pub struct CursorCircle;
 
 /// Resource holding the current world-space cursor position
 #[derive(Resource, Default)]
-pub struct CursorWorldPos(pub Option<Vec3>);
+pub struct CursorWorldPos(pub Option<ScreenVec3>);
 
 impl Plugin for HeightPlugin {
     fn build(&self, app: &mut App) {
@@ -128,7 +129,6 @@ fn on_spawn(
         let y = region_.0.1 as f32 * height;
         let x = x + width / 2.;
         let y = y + height / 2.;
-        let y = y.to_gui_y(&g.w);
 
         commands.spawn((
             Height::default(),
@@ -143,7 +143,7 @@ fn on_spawn(
                 ..default()
             })),
             Transform {
-                translation: Vec3::new(x, y, 0.),
+                translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
                 scale: Vec3::new(
                     width,
                     height,
@@ -303,7 +303,7 @@ fn update_cursor_world_pos(
 
     // --- Récupère la vraie hauteur du terrain à (x, y) ---
     let terrain_z = if let Some(cfg) = &w.0 {
-        sample_terrain_z(cfg, &world, &approx_hit)
+        sample_terrain_z(cfg, &world, &approx_hit.into())
     } else {
         0.0
     };
@@ -312,7 +312,7 @@ fn update_cursor_world_pos(
     let t1 = (terrain_z - ray.origin.z) / ray.direction.z;
     let hit = ray.origin + ray.direction * t1;
 
-    cursor_pos.0 = Some(hit);
+    cursor_pos.0 = Some(hit.into());
 }
 fn update_cursor_circle_transform(
     cursor_pos: Res<CursorWorldPos>,
@@ -331,7 +331,7 @@ fn update_cursor_circle_transform(
             let radius = 5.0_f32;
 
             // pos.z est déjà terrain_z, on ajoute juste l'offset anti z-fight
-            transform.translation = Vec3::new(pos.x, pos.y, pos.z + 0.5);
+            transform.translation = ScreenVec3::new(pos.x, pos.y, pos.z + 0.5).into();
             transform.scale = Vec3::new(radius, radius, 1.0);
         }
     }
@@ -339,10 +339,11 @@ fn update_cursor_circle_transform(
 
 /// Optional: look up the terrain height at (x, y) the same way on_spawn does.
 /// If you don't need the circle to hug the terrain, just return 0.0.
-fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &Vec3) -> f32 {
+fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
+    let pos = WorldVec3::from_(*pos, w);
     let (x, y) = (
         (pos.x / w.geo_pixels_per_tile() as f32) as u64,
-        (pos.y.to_gui_y(w) / w.geo_pixels_per_tile() as f32) as u64,
+        (pos.y / w.geo_pixels_per_tile() as f32) as u64,
     );
     let tile = TileXy(Xy(x, y));
     let tile = WorldTileIndex::from_(tile, w);

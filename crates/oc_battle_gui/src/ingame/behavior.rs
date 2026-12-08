@@ -5,10 +5,9 @@ use oc_individual::{
 };
 use oc_network::{SquadMessage, ToServer};
 use oc_physics::update::bevy::SetPositionEvent;
-use oc_root::{
-    geo::WorldVec2,
-    y::{V, Y},
-};
+use oc_root::WcfgFrom;
+use oc_root::geo::{ScreenVec2, ScreenVec3};
+use oc_root::{geo::WorldVec2, y::V};
 use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
 use oc_world::trace::TargetIndividual;
 use rustc_hash::FxHashMap;
@@ -347,8 +346,6 @@ fn update_dragged_engage_sprites(
     markers: Query<&PositionSquadOrder>,
     mut phantoms: Query<(&Phantom, &mut Sprite)>,
 ) {
-    use oc_root::WcfgFrom;
-
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
     let_some!(cursor = window.cursor_position(), return);
@@ -402,11 +399,9 @@ fn follow_engage_targets(
         let_some!(TargetIndividual::Visible(target) = target, continue);
         let_some!(target = world.individual(target), continue);
         let position: WorldVec2 = target.position.into();
-        let translation = Vec3::new(
-            position.x,
-            position.y.to_gui_y(&g.w),
-            transform.translation.z,
-        );
+        let translation: Vec3 = ScreenVec2::from_(position, &g.w)
+            .extend(transform.translation.z)
+            .into();
         if transform.translation != translation {
             transform.translation = translation;
         }
@@ -472,9 +467,9 @@ fn on_spawn_individual_order(
     let image = asset_server.load(UI_FILE);
     let_some!(position = event.1.position(), return);
     let rect = crate::sprites::IntoIndividualSprite::individual_sprite(&event.1).rect();
-    let x = position.x;
-    let y = position.y;
-    let translation = Vec3::new(x, y.to_gui_y(&g.w), draw::Z_INDIV_ORDER);
+    let translation: Vec3 = ScreenVec2::from_(position, &g.w)
+        .extend(draw::Z_INDIV_ORDER)
+        .into();
 
     tracing::trace!(name = "ingame-behavior-on-spawn-individual-order-spawn", i=?event.0, position=?position, rect=?rect, translation=?translation);
 
@@ -579,9 +574,9 @@ fn on_spawn_squad_order(
                     position
                 }
             };
-            let x = position.x;
-            let y = position.y;
-            let translation = Vec3::new(x, y.to_gui_y(&g.w), draw::Z_SQUAD_ORDER);
+            let translation: Vec3 = ScreenVec2::from_(position, &g.w)
+                .extend(draw::Z_SQUAD_ORDER)
+                .into();
             let transform = Transform::from_translation(translation);
 
             tracing::trace!(name = "ingame-behavior-on-spawn-squad-orders-spawn-position", i=?squad, order=?order);
@@ -619,7 +614,9 @@ fn on_spawn_squad_order(
             let_some!(squad_ = world.squad(squad), return);
             let point = squad_.position;
             let rotation = direction.bquat(V::Gui);
-            let transform = Transform::from_xyz(point.x, point.y.to_gui_y(&g.w), Z_SQUAD_ORDER);
+            let transform = Transform::from_translation(
+                ScreenVec2::from_(point, &g.w).extend(Z_SQUAD_ORDER).into(),
+            );
             let transform = transform.with_rotation(rotation);
 
             tracing::trace!(name = "ingame-behavior-on-spawn-squad-orders-spawn-direction", i=?squad, order=?order);
@@ -732,8 +729,7 @@ fn on_set_position(
     for (mut transform, marker) in markers.iter_mut() {
         let_some!(squad = world.squad(marker.squad()), continue);
         if position.0 == squad.leader() {
-            transform.translation = position.1.into();
-            transform.translation = transform.translation.to_gui_y(&g.w);
+            transform.translation = ScreenVec3::from_(position.1, &g.w).into();
         }
     }
 }

@@ -437,8 +437,9 @@ fn impacts(
     spread: f32,
     aim_error: Meters,
 ) -> Vec<Impact> {
-    let from_ = Vec3::new(from.x, from.y, from.z);
-    let target_ = Vec3::new(target.x, target.y, target.z);
+    // World space math (oc_utils::random works on glam Vec3)
+    let from_ = Vec3::from(from);
+    let target_ = Vec3::from(target);
     let horizontal = from_.truncate().distance(target_.truncate());
     if horizontal <= 0. {
         return vec![];
@@ -536,7 +537,7 @@ pub fn draw_accuracies(
     let w = &g.w;
     let screen = |p: WorldVec2| {
         let p = ScreenVec2::from_(p, w);
-        Vec3::new(p.x, p.y, draw::Z_LOV)
+        Vec3::from(p.extend(draw::Z_LOV))
     };
 
     for accuracy in &accuracies.0 {

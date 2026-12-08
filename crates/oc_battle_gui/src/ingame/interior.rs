@@ -37,13 +37,13 @@ pub fn spawn(
     // Cropped image starts at top left rect of polygon
     let start = WorldVec2::new(interior.start.x, interior.start.y);
     let position: ScreenVec2 = start.into_(w);
-    let position = Vec3::new(position.x, position.y, Z_INTERIOR);
+    let position = position.extend(Z_INTERIOR);
 
     tracing::trace!(name="spawn-interior", id=interior.id, path=?path);
     commands.spawn((
         Sprite::from_image(assets.load(path)),
         Anchor::TOP_LEFT,
-        Transform::from_translation(position),
+        Transform::from_translation(position.into()),
         Visibility::Hidden,
         interior,
     ));
