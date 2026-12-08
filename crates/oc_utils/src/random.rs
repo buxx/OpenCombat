@@ -1,88 +1,241 @@
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 // FIXME BS NOW: use fastrand ?
 use rand::RngExt;
 
-// WARNING: AI generated method
-/// Computes a shooting direction from start to end, with inaccuracy applied.
+/// Point aimed by a fire from `from` to `target` with an inaccuracy of `spread` degrees: the
+/// projectile direction is from `from` to this point (and continues beyond it).
 ///
-/// `spread` is the maximum deviation angle (in degrees) from the
-/// perfect aim direction. 0.0 = perfect accuracy, higher = less accurate.
-/// A soldier who is bad at aiming might have spread = 5.0-15.0,
-/// while a sniper might use 0.1-1.0.
-pub fn direction_with_inaccuracy(original: Vec3, spread: f32) -> Vec3 {
-    if spread <= 0.0 || original == Vec3::ZERO {
-        return original;
+/// Instead of deviating the fire direction by an angle (which, with a grazing line of fire, makes
+/// any downward deviation hit the ground well before the target), the deviation is chosen around
+/// the target:
+///  - a point is uniformly chosen in the disc of radius `distance * tan(spread)`, centered on
+///    `target` and perpendicular to the line of fire, its width multiplied by `lateral_factor`
+///    (an ellipse when not 1.0);
+///  - if this point is above `ground_z` (ground altitude at target), it is the aimed point (the
+///    projectile passes near the target and lands behind it, or flies away);
+///  - otherwise, the projectile is aimed at the ground around the target: same lateral deviation,
+///    and a depth (along the line of fire) uniformly chosen in `±radius * depth_factor`. Ground
+///    impacts are then distributed around the target, before and behind it.
+///
+/// See [`deviated_aim`] for the deterministic version.
+pub fn aim_with_inaccuracy(
+    from: Vec3,
+    target: Vec3,
+    ground_z: f32,
+    spread: f32,
+    depth_factor: f32,
+    lateral_factor: f32,
+) -> Vec3 {
+    if spread <= 0.0 {
+        return target;
     }
 
     let mut rng = rand::rng();
-
-    // Build an orthonormal basis around perfect_direction so we can
-    // rotate it randomly within a cone.
-    let arbitrary = if original.x.abs() < 0.99 {
-        Vec3::X
-    } else {
-        Vec3::Y
-    };
-    let tangent = original.cross(arbitrary).normalize();
-    let bitangent = original.cross(tangent);
-
-    let max_angle_rad = spread.to_radians();
-
-    // Uniform sampling over the spherical cap defined by max_angle_rad.
-    // Using cos(theta) uniformly distributed gives uniform area sampling
-    // on the cap (avoids bunching near the center or edge).
-    let range = (max_angle_rad.cos())..1.0;
-    if range.is_empty() {
-        return original;
-    }
-    let cos_theta = rng.random_range(range);
-    let theta = cos_theta.acos();
-    let phi = rng.random_range(0.0..std::f32::consts::TAU);
-
-    let sin_theta = theta.sin();
-    let random_offset = tangent * (sin_theta * phi.cos())
-        + bitangent * (sin_theta * phi.sin())
-        + original * cos_theta;
-
-    random_offset.normalize_or_zero()
+    deviated_aim(
+        from,
+        target,
+        ground_z,
+        spread,
+        depth_factor,
+        lateral_factor,
+        (rng.random(), rng.random(), rng.random()),
+    )
 }
 
-/// Like [`direction_with_inaccuracy`], but the downward part of the deviation (pitch lower
-/// than `original` one) is multiplied by `down_factor` (0.0 = never below aim, 1.0 = same as
-/// [`direction_with_inaccuracy`]). Horizontal deviation is unchanged.
-pub fn direction_with_inaccuracy_down(original: Vec3, spread: f32, down_factor: f32) -> Vec3 {
-    let deviated = direction_with_inaccuracy(original, spread);
-    let original_ = original.normalize_or_zero();
-    let pitch = |d: Vec3| d.z.clamp(-1.0, 1.0).asin();
-    let (from, to) = (pitch(original_), pitch(deviated));
-    if to >= from {
-        return deviated;
+/// Deterministic part of [`aim_with_inaccuracy`]: `uvw` (each in `[0, 1)`) choose the deviation
+/// (`u` the distance from target in the disc, 0 = target itself, `v` the orientation in the disc,
+/// `w` the depth when aiming the ground, 0.5 = at target distance). Uniform values give uniform
+/// sampling over the disc (and depth).
+pub fn deviated_aim(
+    from: Vec3,
+    target: Vec3,
+    ground_z: f32,
+    spread: f32,
+    depth_factor: f32,
+    lateral_factor: f32,
+    (u, v, w): (f32, f32, f32),
+) -> Vec3 {
+    let line = target - from;
+    let distance = line.length();
+    if spread <= 0.0 || distance <= f32::EPSILON {
+        return target;
     }
 
-    let horizontal = glam::Vec2::new(deviated.x, deviated.y).normalize_or_zero();
-    if horizontal == glam::Vec2::ZERO {
-        return deviated;
+    let (horizontal, lateral, up) = basis(line / distance);
+    let radius = distance * spread.to_radians().tan();
+    let (dx, dz) = in_disc(radius, u, v);
+    let dx = dx * lateral_factor.max(0.0);
+
+    let point = target + lateral * dx + up * dz;
+    if point.z >= ground_z {
+        return point;
     }
-    let to = from + (to - from) * down_factor.clamp(0.0, 1.0);
-    Vec3::new(horizontal.x * to.cos(), horizontal.y * to.cos(), to.sin())
+
+    let depth = radius * depth_factor.max(0.0) * (2.0 * w.clamp(0.0, 1.0) - 1.0);
+    let xy =
+        Vec2::new(target.x, target.y) + Vec2::new(lateral.x, lateral.y) * dx + horizontal * depth;
+    xy.extend(ground_z)
+}
+
+/// Target perceived by a shooter from `from` who doesn't see its `target` well (see
+/// `oc_root::WorldConfig::opacity_aim_error`): a point uniformly
+/// chosen in the disc of `radius` centered on `target`, perpendicular to the line of fire (lateral
+/// and vertical error, width multiplied by `lateral_factor`), never under `ground_z` (ground
+/// altitude at target).
+///
+/// This is an aim error, independent of the fire spread: it must be chosen once per aim (a whole
+/// burst is fired at the same perceived target), then fire spread is applied around it (see
+/// [`aim_with_inaccuracy`]).
+///
+/// See [`deviated_perceived_target`] for the deterministic version.
+pub fn perceived_target(
+    from: Vec3,
+    target: Vec3,
+    ground_z: f32,
+    radius: f32,
+    lateral_factor: f32,
+) -> Vec3 {
+    if radius <= 0.0 {
+        return target;
+    }
+
+    let mut rng = rand::rng();
+    deviated_perceived_target(
+        from,
+        target,
+        ground_z,
+        radius,
+        lateral_factor,
+        (rng.random(), rng.random()),
+    )
+}
+
+/// Deterministic part of [`perceived_target`]: `uv` (each in `[0, 1)`) choose the point in the
+/// disc (`u` the distance from target, 0 = target itself, `v` the orientation in the disc).
+pub fn deviated_perceived_target(
+    from: Vec3,
+    target: Vec3,
+    ground_z: f32,
+    radius: f32,
+    lateral_factor: f32,
+    (u, v): (f32, f32),
+) -> Vec3 {
+    let line = target - from;
+    let distance = line.length();
+    if radius <= 0.0 || distance <= f32::EPSILON {
+        return target;
+    }
+
+    let (_, lateral, up) = basis(line / distance);
+    let (dx, dz) = in_disc(radius, u, v);
+    let dx = dx * lateral_factor.max(0.0);
+    let point = target + lateral * dx + up * dz;
+    point.with_z(point.z.max(ground_z))
+}
+
+/// Basis of a line of fire going to `forward` (normalized): its horizontal direction, its lateral
+/// (horizontal, perpendicular) direction and its up direction (perpendicular to both others)
+fn basis(forward: Vec3) -> (Vec2, Vec3, Vec3) {
+    let horizontal = Vec2::new(forward.x, forward.y).normalize_or(Vec2::X);
+    let lateral = Vec3::new(-horizontal.y, horizontal.x, 0.0);
+    let up = forward.cross(lateral).normalize_or(Vec3::Z);
+    (horizontal, lateral, up)
+}
+
+/// Point (x, y) uniformly chosen in disc of `radius` with `u` and `v` in `[0, 1)` (`u` distance
+/// from center, `v` orientation)
+fn in_disc(radius: f32, u: f32, v: f32) -> (f32, f32) {
+    let r = radius * u.clamp(0.0, 1.0).sqrt();
+    let phi = v.clamp(0.0, 1.0) * std::f32::consts::TAU;
+    (r * phi.cos(), r * phi.sin())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const FROM: Vec3 = Vec3::new(0.0, 0.0, 1.5);
+
     #[test]
-    fn down_deviation_reduced() {
-        let original = Vec3::new(1.0, 0.0, -0.01).normalize();
-        let pitch = original.z.asin();
-        let spread = 5.0_f32.to_radians();
-        for _ in 0..1000 {
-            let d = direction_with_inaccuracy_down(original, 5.0, 0.25);
-            assert!((d.length() - 1.0).abs() < 1e-4);
-            // Never more than a quarter of the spread below the aim
-            assert!(d.z.asin() >= pitch - spread * 0.25 - 1e-4);
-            // Up deviation unchanged
-            assert!(d.z.asin() <= pitch + spread + 1e-4);
+    fn no_spread_is_target() {
+        let target = Vec3::new(100.0, 0.0, 1.0);
+        assert_eq!(
+            deviated_aim(FROM, target, 0.0, 0.0, 2.0, 1.0, (0.7, 0.2, 0.1)),
+            target
+        );
+        assert_eq!(
+            deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (0.0, 0.2, 0.1)),
+            target
+        );
+    }
+
+    #[test]
+    fn deviation_inside_disc() {
+        let target = Vec3::new(100.0, 0.0, 50.0);
+        let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
+        for (u, v) in [(1.0, 0.0), (1.0, 0.25), (0.5, 0.6), (0.99, 0.9)] {
+            let point = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (u, v, 0.5));
+            assert!(point.distance(target) <= radius + 1e-3);
+            // In the plane perpendicular to the line of fire
+            assert!((point - target).dot(target - FROM).abs() < 1e-2);
         }
+    }
+
+    #[test]
+    fn below_ground_aims_ground_around_target() {
+        // Grazing fire: the lower half of the disc is under the ground
+        let target = Vec3::new(100.0, 0.0, 0.0);
+        let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
+        let below = |w| deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (1.0, 0.75, w));
+
+        let short = below(0.0);
+        assert_eq!(short.z, 0.0);
+        assert!((short.x - (target.x - radius * 2.0)).abs() < 1e-2);
+        let long = below(1.0);
+        assert!((long.x - (target.x + radius * 2.0)).abs() < 1e-2);
+        let centered = below(0.5);
+        assert!(centered.distance(target) < 1e-2);
+    }
+
+    #[test]
+    fn perceived_target_without_error_is_target() {
+        let target = Vec3::new(100.0, 0.0, 1.0);
+        assert_eq!(
+            deviated_perceived_target(FROM, target, 0.0, 0.0, 1.0, (0.7, 0.2)),
+            target
+        );
+    }
+
+    #[test]
+    fn perceived_target_inside_disc() {
+        let target = Vec3::new(100.0, 0.0, 50.0);
+        for (u, v) in [(1.0, 0.0), (1.0, 0.25), (0.5, 0.6), (0.99, 0.9)] {
+            let point = deviated_perceived_target(FROM, target, 0.0, 3.0, 1.0, (u, v));
+            assert!(point.distance(target) <= 3.0 + 1e-3);
+            assert!((point - target).dot(target - FROM).abs() < 1e-2);
+        }
+    }
+
+    #[test]
+    fn perceived_target_not_under_ground() {
+        let target = Vec3::new(100.0, 0.0, 0.5);
+        let point = deviated_perceived_target(FROM, target, 0.0, 3.0, 1.0, (1.0, 0.75));
+        assert_eq!(point.z, 0.0);
+    }
+
+    #[test]
+    fn lateral_factor_changes_width_only() {
+        let target = Vec3::new(100.0, 0.0, 50.0);
+        let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
+        // Full right (v = 0) and full up (v = 0.25) deviations
+        let right = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 2.0, (1.0, 0.0, 0.5));
+        let up = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 2.0, (1.0, 0.25, 0.5));
+        assert!((right.distance(target) - 2.0 * radius).abs() < 1e-2);
+        assert!((up.distance(target) - radius).abs() < 1e-2);
+
+        let right = deviated_perceived_target(FROM, target, 0.0, 3.0, 2.0, (1.0, 0.0));
+        let up = deviated_perceived_target(FROM, target, 0.0, 3.0, 2.0, (1.0, 0.25));
+        assert!((right.distance(target) - 6.0).abs() < 1e-2);
+        assert!((up.distance(target) - 3.0).abs() < 1e-2);
     }
 }

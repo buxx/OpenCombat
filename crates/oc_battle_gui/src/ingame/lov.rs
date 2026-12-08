@@ -306,7 +306,7 @@ fn clip_section(
     }
 }
 
-fn path_objects_at(
+pub fn path_objects_at(
     w: &WorldConfig,
     mod_: &oc_mod::Mod,
     world: &World,
