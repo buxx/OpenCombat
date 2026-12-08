@@ -10,6 +10,7 @@ use oc_root::{
     y::{V, Y},
 };
 use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
+use oc_world::trace::TargetIndividual;
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -376,7 +377,8 @@ fn update_dragged_engage_sprites(
     }
 }
 
-/// Engage order has no own position: its marker is placed on, and follows, its target
+/// Engage order has no own position: its marker is placed on, and follows, its target while it
+/// is visible (else it stays where target was last seen)
 fn follow_engage_targets(
     g: Res<GameConfig>,
     world: Res<crate::world::World>,
@@ -396,9 +398,10 @@ fn follow_engage_targets(
         let Order::Engage(target) = order else {
             continue;
         };
-        // Visible target position, or its last seen position when lost (traced).
-        let position = world.target_position(*target, opposite);
-        let_some!(position = position, continue);
+        let target = world.target(*target, opposite);
+        let_some!(TargetIndividual::Visible(target) = target, continue);
+        let_some!(target = world.individual(target), continue);
+        let position: WorldVec2 = target.position.into();
         let translation = Vec3::new(
             position.x,
             position.y.to_gui_y(&g.w),
@@ -562,9 +565,14 @@ fn on_spawn_squad_order(
 
             // Engage has no own position: it is displayed on its target
             let position = match order {
+                // Target may be unknown (not listened region): use its last seen position
                 Order::Engage(target) => {
-                    let_some!(target = world.individual(*target), return);
-                    target.position.into()
+                    let position = world
+                        .individual(*target)
+                        .map(|target| target.position.into())
+                        .or_else(|| world.traces.get(*target).map(|trace| trace.position));
+                    let_some!(position = position, return);
+                    position
                 }
                 _ => {
                     let_some!(position = order.position(), return);
