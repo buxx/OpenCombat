@@ -327,7 +327,7 @@ fn accuracy(
                 factor(FactorKind::Experience, "", individual.xp_inaccuracy(w)),
                 factor(FactorKind::Weapon, &type_.name, type_.inaccuracy),
                 factor(FactorKind::Moving, "", moving),
-                suppression(w, individual),
+                // Vehicle protects its crew against suppression
             ];
             (format!("{} gun", type_.name), from, factors)
         }

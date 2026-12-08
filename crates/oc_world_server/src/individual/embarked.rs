@@ -647,13 +647,13 @@ impl Processor<'_> {
     }
 
     /// Shell fire inaccuracy (degrees), like individual fire: base inaccuracy plus gunner
-    /// experience and suppression, vehicle gun and vehicle movement. Target opacity is not part
-    /// of it: it makes an aim error instead (see [`Self::perceived_target`]).
+    /// experience, vehicle gun and vehicle movement. Gunner suppression is not part of it: vehicle
+    /// protects its crew against suppression. Target opacity is not part of it: it makes an aim
+    /// error instead (see [`Self::perceived_target`]).
     pub fn shell_inaccuracy(&self, gunner: &Individual, vehicle: &Vehicle) -> f32 {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let gunner_xp_inaccuracy = gunner.xp_inaccuracy(w);
-        let gunner_suppress_inaccuracy = gunner.suppress_inaccuracy(w);
         let gun_inaccuracy = type_.inaccuracy;
         let moving_inaccuracy = match vehicle.forces.is_empty() {
             true => 0.,
@@ -664,15 +664,11 @@ impl Processor<'_> {
         tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i,
             base_inaccuracy=base_inaccuracy,
             gunner_xp_inaccuracy=gunner_xp_inaccuracy,
-            gunner_suppress_inaccuracy=gunner_suppress_inaccuracy,
             gun_inaccuracy=gun_inaccuracy,
             moving_inaccuracy=moving_inaccuracy,
         );
 
-        base_inaccuracy
-            + gunner_xp_inaccuracy
-            + gunner_suppress_inaccuracy
-            + gun_inaccuracy
+        base_inaccuracy + gunner_xp_inaccuracy + gun_inaccuracy
             + moving_inaccuracy
     }
 
@@ -1542,15 +1538,14 @@ mod tests {
     }
 
     #[test]
-    fn shell_inaccuracy_increased_by_gunner_suppress() {
+    fn shell_inaccuracy_not_increased_by_gunner_suppress() {
         let w = inaccurate_w();
         let mut world = firing_world(&w, |vehicle| vehicle);
         world.individual_mut(IndividualIndex(1)).suppress = oc_root::behavior::Suppress(255);
 
         let inaccuracy = shell_inaccuracy(&world);
 
-        let expected = w.base_inaccuracy() + w.suppress_inaccuracy();
-        assert!((inaccuracy - expected).abs() < 1e-6);
+        assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
     }
 
     /// Gun of `tank` (at 250,250, Tank1 height 2.5m)
