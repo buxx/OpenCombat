@@ -1661,18 +1661,22 @@ mod tests {
 
     #[test]
     fn fired_shell_deviates_inside_inaccuracy_cone() {
-        // Given: moving tank (high inaccuracy), turret on target
-        let w = inaccurate_w();
+        // Given: moving tank (high inaccuracy), turret on target. No depth factor: shells aimed
+        // at the ground before the target would make the horizontal angle unbounded.
+        let w = inaccurate_w().with_inaccuracy_depth_factor(0.);
         let world = firing_world(&w, |mut vehicle| {
             vehicle.forces = vec![Force::Translation(WorldVec3::new(0., 1., 0.), TANK_SPEED)];
             vehicle
         });
         let from = world.vehicle(VEHICLE).position;
         let distance = Meters::from_pixels(Vec2::new(250. - from.x, 400. - from.y).length(), &w);
-        // Maximum aim error (whole 3d line of fire opaque, bounded by twice the horizontal
-        // distance) seen from the gun, plus spread
+        // Maximum aim error radius (whole 3d line of fire opaque, bounded by twice the horizontal
+        // distance), plus spread radius around the perceived target (at most `distance +
+        // aim_error` from the gun). Both are widened by the lateral factor, seen from the gun.
         let aim_error = w.opacity_aim_error() * distance.0 * 2.;
-        let spread = shell_inaccuracy(&world).to_radians() + (aim_error / distance.0).atan();
+        let spread_radius = (distance.0 + aim_error) * shell_inaccuracy(&world).to_radians().tan();
+        let lateral = w.inaccuracy_lateral_factor() * (aim_error + spread_radius);
+        let spread = (lateral / distance.0).atan();
         let expected = Vec2::new(250. - from.x, 400. - from.y).normalize();
 
         // When: fire several times
