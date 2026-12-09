@@ -5,7 +5,8 @@
 //! the flag.
 //!
 //! Fight phase: at fight start, the nearest squad of each owned flag becomes its defender.
-//! Defenders losing members under fire fall back to a cover farther from the enemy. Defenders
+//! Defenders under fire in a poor position, or losing too many members in a good one, fall back
+//! to a cover farther from the enemy. Defenders
 //! under fire from far enemies (see [`HIDE_DISTANCE`]) or from enemies they don't see hide, else
 //! engage enemies they see nearby from their position, else defend facing the enemy
 //! (they never leave their flag, to take cover or help other squads). Other squads attack like
@@ -37,6 +38,9 @@ pub const SPACING: Meters = Meters(20.0);
 pub const HIDE_DISTANCE: Meters = Meters(100.0);
 /// Cover value (see [`Candidate::cover`]) under which a defender position (not interior) is poor
 pub const POOR_POSITION_COVER: Cover = Cover(0.5);
+/// Ratio of members lost since taking a good position (see [`poor_position`]) from which
+/// defenders fall back: a protected position (trench, walls, etc.) is held despite some losses
+pub const GOOD_POSITION_MAX_LOSSES: f32 = 0.5;
 
 const PROXIMITY_WEIGHT: f32 = 2.0;
 const INTERIOR_WEIGHT: f32 = 1.5;
@@ -283,7 +287,8 @@ fn fight(
         .collect()
 }
 
-/// Defenders losing members under fire fall back (see [`fall_back`]), defenders under fire from
+/// Defenders in a poor position or losing too many members under fire fall back (see
+/// [`fall_back`]), defenders under fire from
 /// far enemies hide (see [`HIDE_DISTANCE`]), else engage enemies they see nearby from their
 /// position (they were deployed in cover), else defend their position. None to keep current
 /// order. `actives` holds active members of defenders when they took their position.
@@ -310,8 +315,8 @@ fn defenders_orders<'a>(
         .collect()
 }
 
-/// Orders of a defender under fire which lost members at its position, or which is in a poor
-/// position (see [`poor_position`]): move to a cover farther from the threat (see
+/// Orders of a defender under fire which is in a poor position (see [`poor_position`]), or which lost too many members at a good position (see
+/// [`GOOD_POSITION_MAX_LOSSES`]): move to a cover farther from the threat (see
 /// [`combat::withdraw_cover`]) and defend there. A defender moving to its
 /// fall back position keeps its orders. None if defender holds its position.
 fn fall_back(
@@ -323,7 +328,7 @@ fn fall_back(
         return Some(squad.orders.clone());
     }
     let initial = *actives.entry(squad.index).or_insert(squad.actives);
-    if !squad.under_fire || (squad.actives >= initial && !poor_position(perception, squad)) {
+    if !squad.under_fire || !must_fall_back(perception, squad, initial) {
         return None;
     }
     let threat = perception.threat(squad.position)?;
@@ -336,6 +341,16 @@ fn fall_back(
             threat.into(),
         )),
     ])
+}
+
+/// True if defender under fire must leave its position: poor position (see [`poor_position`]),
+/// or too many members lost since it took its position (see [`GOOD_POSITION_MAX_LOSSES`])
+fn must_fall_back(perception: &Perception, squad: &SquadView, initial: u8) -> bool {
+    if poor_position(perception, squad) {
+        return true;
+    }
+    let lost = initial.saturating_sub(squad.actives) as f32;
+    lost > 0. && lost >= initial as f32 * GOOD_POSITION_MAX_LOSSES
 }
 
 /// True if squad is not near an interior or an opaque cover position (see
@@ -720,5 +735,45 @@ mod tests {
             Defensive::default().tick(&perception).as_slice(),
             [Command::SetOrders(_, orders)] if matches!(orders.first(), Some(Order::MoveFastTo(_)))
         ));
+    }
+
+    #[test]
+    fn defender_holds_good_position_until_too_many_losses() {
+        let mut perception = perception(BattlePhase::Fight);
+        perception.squads[0].under_fire = true;
+        perception.squads[0].orders = vec![Order::Defend(Direction::from_points2d(
+            Vec2::ZERO,
+            Vec2::new(0.0, -1.0),
+        ))];
+        perception.enemies = vec![EnemyView {
+            index: IndividualIndex(9),
+            position: WorldVec2::new(0.0, -80.0),
+            seen_by: vec![],
+        }];
+        perception.covers = vec![
+            // Current position: good cover (trench, walls, etc.)
+            (SquadIndex(0), candidate(0.0, 0.0, CandidateKind::Open, 0.9)),
+            // Farther from enemy: fall back position
+            (
+                SquadIndex(0),
+                candidate(10.0, 25.0, CandidateKind::Interior, 0.8),
+            ),
+        ];
+        let falls_back = |commands: &[Command]| {
+            matches!(
+                commands,
+                [Command::SetOrders(_, orders)] if matches!(orders.first(), Some(Order::MoveFastTo(_)))
+            )
+        };
+        let mut defensive = Defensive::default();
+        assert!(!falls_back(&defensive.tick(&perception)));
+
+        // One member lost: holds the position
+        perception.squads[0].actives = 3;
+        assert!(!falls_back(&defensive.tick(&perception)));
+
+        // Half of members lost: falls back
+        perception.squads[0].actives = 2;
+        assert!(falls_back(&defensive.tick(&perception)));
     }
 }

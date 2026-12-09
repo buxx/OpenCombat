@@ -1,8 +1,8 @@
+use crate::ratio::{BattleProgress, Cover, Morale};
 use glam::Vec2;
 use oc_individual::{IndividualIndex, Status, order::Order, squad::SquadIndex};
 use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters, side::Side};
 use oc_utils::{d2::Angle, polygon::Polygon};
-use crate::ratio::{BattleProgress, Cover, Morale};
 use oc_world::{
     World,
     flag::{Flag, Ownership},
