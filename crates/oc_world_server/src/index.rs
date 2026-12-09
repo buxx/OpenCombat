@@ -142,7 +142,7 @@ impl Indexes {
         }
 
         for (i, crater) in world.craters.iter().enumerate() {
-            let tile = WorldTileIndex::from_(TileXy::from_(crater.position, w), w);
+            let tile = WorldTileIndex::from_(crater.position, w);
             let region: WorldRegionIndex = tile.into_(&world.w);
             regions_craters.at_mut(region).push(i);
         }
@@ -388,7 +388,7 @@ fn chassis_tiles(
 }
 
 pub fn vehicle_region(position: WorldVec2, w: &WorldConfig) -> WorldRegionIndex {
-    let tile = WorldTileIndex::from_(TileXy::from_(position, w), w);
+    let tile = WorldTileIndex::from_(position, w);
     tile.into_(w)
 }
 

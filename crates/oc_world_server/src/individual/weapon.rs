@@ -1,18 +1,18 @@
 use std::time::Duration;
 
 use glam::Vec3;
-use oc_geo::tile::{TileXy, WorldTileIndex};
-use oc_individual::{Individual, WeaponKind, order::Order};
+use oc_geo::tile::WorldTileIndex;
+use oc_individual::{order::Order, Individual, WeaponKind};
 use oc_mod::grenade::{GrenadeNature, IndexedGrenade};
 use oc_physics::Force;
 use oc_projectile::spawn::SpawnProjectiles;
 #[cfg(feature = "debug")]
 use oc_root::WorldConfig;
 use oc_root::{
-    WcfgFrom,
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
     physics::{Meters, MetersSeconds},
+    WcfgFrom,
 };
 use oc_utils::{
     if_true, let_some,
@@ -282,8 +282,7 @@ impl Processor<'_> {
     /// Ground altitude (pixels) at `xy`
     pub fn ground_z(&self, xy: WorldVec2) -> f32 {
         let w = &self.world.w;
-        self.world
-            .tile_z(w, WorldTileIndex::from_(TileXy::from_(xy, w), w))
+        self.world.tile_z(w, WorldTileIndex::from_(xy, w))
     }
 
     /// Target perceived by the shooter from `from`, depending on the fire `opacity` (see

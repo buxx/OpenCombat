@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
 use glam::Vec2;
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_geo::tile::WorldTileIndex;
 use oc_individual::{
-    BodyGesture, Gesture, HandsGesture, Individual, IndividualIndex, WeaponKind,
-    behavior::Behavior, order::Order,
+    behavior::Behavior, order::Order, BodyGesture, Gesture, HandsGesture, Individual,
+    IndividualIndex, WeaponKind,
 };
 use oc_mod::{
     ammunition::AmmunitionIndex,
@@ -12,7 +12,6 @@ use oc_mod::{
     weapons::IndexedWeapon,
 };
 use oc_root::{
-    WcfgFrom,
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
     physics::Seconds,
@@ -20,7 +19,7 @@ use oc_root::{
 };
 use oc_utils::{d2::Direction, let_some};
 
-use super::{Processor, situation::Situation};
+use super::{situation::Situation, Processor};
 use crate::{
     runner::{self, update::ExplosionOrigin},
     visibility::{fire_opacity, path_objects_at, target_modifier},
@@ -185,9 +184,9 @@ impl Processor<'_> {
         let reference = Vec2::new(individual.position.x, individual.position.y);
         let direction = Direction::from_points2d(reference, Vec2::new(target.x, target.y));
         // TODO: mechanism to cache (perf) ?
-        let tile_i = WorldTileIndex::from_(TileXy::from_(target, w), w);
         let_some!(
-            target_tile = self.world.tile(tile_i),
+            target_tile =
+                WorldTileIndex::try_from_pixels(target, w).and_then(|i| self.world.tile(i)),
             return (Gesture::body(BodyGesture::Prone(direction)), vec![])
         );
         let tile_z = target_tile.z_pixels(w);

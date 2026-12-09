@@ -1,4 +1,4 @@
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_geo::tile::WorldTileIndex;
 use oc_mod::{Mod, nature::Traversability};
 use oc_physics::{Force, IgnoreSide, Physic, collision::Material, volume::Volume};
 use oc_root::{
@@ -47,7 +47,7 @@ impl Wreck {
 
     /// Tile where the wreck center is
     pub fn tile(&self, w: &WorldConfig) -> WorldTileIndex {
-        WorldTileIndex::from_(TileXy::from_(WorldVec2::from(self.position()), w), w)
+        WorldTileIndex::from_(WorldVec2::from(self.position()), w)
     }
 
     /// Tiles covered by the wreck (considering chassis size and orientation)

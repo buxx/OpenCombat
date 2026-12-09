@@ -8,7 +8,7 @@ use crate::routing::Listening;
 use crate::schedule::Schedule;
 use crate::utils::context::Context;
 use oc_geo::region::{Region, WorldRegionIndex};
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_geo::tile::WorldTileIndex;
 use oc_individual::IndividualIndex;
 use oc_individual::squad::SquadIndex;
 use oc_mod::grenade::GrenadeIndex;
@@ -191,7 +191,7 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             let (i, region) = {
                 let mut world = state.world_mut();
                 let position = crater.position;
-                let tile = WorldTileIndex::from_(TileXy::from_(position, &world.w), &world.w);
+                let tile = WorldTileIndex::from_(position, &world.w);
                 let region: WorldRegionIndex = tile.into_(&world.w);
                 world.craters.push(crater.clone());
                 (world.craters.len() - 1, region)

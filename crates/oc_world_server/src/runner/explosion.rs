@@ -6,21 +6,21 @@ use line_drawing::Bresenham3d;
 use oc_geo::region::WorldRegionIndex;
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{IndividualIndex, Status, Update as IndividualUpdate};
-use oc_mod::Mod;
 use oc_mod::nature::NatureIndex;
+use oc_mod::Mod;
 use oc_physics::fx;
 use oc_root::alter::Alter;
 use oc_root::explosion::Explosion;
 use oc_root::geo::{WorldVec2, WorldVec3};
 use oc_root::physics::Meters;
-use oc_root::{Client, TILE_SALT_INTERIOR_DESTRUCTION, WcfgFrom, WcfgInto, WorldConfig};
+use oc_root::{Client, WcfgFrom, WcfgInto, WorldConfig, TILE_SALT_INTERIOR_DESTRUCTION};
 use oc_utils::let_some;
 use oc_utils::polygon::Polygon;
-use oc_world::World;
 use oc_world::crater::Crater;
 use oc_world::interior::Interior;
 use oc_world::smoke::SmokeCloud;
 use oc_world::tile::AlteredTile;
+use oc_world::World;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::update::{ExplosionOrigin, Update};
@@ -81,7 +81,10 @@ impl<E: Client> super::State<E> {
             let mut smoke_fx = None;
 
             // Tiles concerned by largest rayon
-            let tile = WorldTileIndex::from_(TileXy::from_(position, w), w);
+            let_some!(
+                tile = WorldTileIndex::try_from_pixels(position, w),
+                return vec![]
+            );
             let_some!(tile_ = world.tile(tile), return vec![]);
             let region: WorldRegionIndex = tile.into_(w);
             let tiles_rayon = (largest_rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
@@ -385,7 +388,7 @@ fn smoke_tiles(world: &World, position: WorldVec2) -> Vec<(WorldTileIndex, Perce
     let w = &world.w;
     let rayon = SMOKE_RAYON.pixels(w);
     let tiles_rayon = (rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
-    let center = WorldTileIndex::from_(TileXy::from_(position, w), w);
+    let center = WorldTileIndex::from_(position, w);
 
     crate::utils::d2::shape_from_tile(center, tiles_rayon, w)
         .into_iter()
@@ -432,7 +435,7 @@ fn tiles_in_destruction_rayon(
     let w = &world.w;
     let rayon = explosion.destruction_rayon.pixels(w);
     let pixels_per_tile = w.geo_pixels_per_tile() as f32;
-    let center = WorldTileIndex::from_(TileXy::from_(position, w), w);
+    let center = WorldTileIndex::from_(position, w);
     let tiles_rayon = (rayon / pixels_per_tile).ceil() as u64;
 
     crate::utils::d2::shape_from_tile(center, tiles_rayon, w)
@@ -494,7 +497,7 @@ fn protected_by_interior(
 
     // Penetrated if explosion position is on already destructed tile of this interior. A tile
     // outside the interior (like a wall one) can be destructed without penetrating the interior.
-    let explosion_tile = WorldTileIndex::from_(TileXy::from_(position, &world.w), &world.w);
+    let explosion_tile = WorldTileIndex::from_(position, &world.w);
     if world.altered_tiles.at(explosion_tile).is_some()
         && interior.contains(tile_center(&world.w, explosion_tile))
     {
@@ -526,7 +529,7 @@ fn protected_by_nature(
 ) -> bool {
     let w = &world.w;
     let protecting = |at: WorldVec2| {
-        tile_nature(world, WorldTileIndex::from_(TileXy::from_(at, w), w))
+        tile_nature(world, WorldTileIndex::from_(at, w))
             .map(|n| mod_.nature(n))
             .filter(|n| n.explosion_protection)
     };
@@ -702,7 +705,7 @@ fn shrapnels(
         );
         for i in &candidates {
             let p = world.individual(*i).position;
-            let tile = WorldTileIndex::from_(TileXy::from_(WorldVec2::new(p.x, p.y), w), w);
+            let tile = WorldTileIndex::from_(WorldVec2::new(p.x, p.y), w);
             let Some(reached) = tiles.iter().position(|t| *t == tile) else {
                 continue;
             };
@@ -801,8 +804,7 @@ mod tests {
         // Given: two adjacent trench tiles, individual in the first one
         let w = WorldConfig::new(100, 100);
         let ppt = w.geo_pixels_per_tile() as f32;
-        let tile_at =
-            |x: f32, y: f32| WorldTileIndex::from_(TileXy::from_(WorldVec2::new(x, y), &w), &w);
+        let tile_at = |x: f32, y: f32| WorldTileIndex::from_(WorldVec2::new(x, y), &w);
         let individual = WorldVec2::new(ppt * 10.5, ppt * 10.5);
         let in_trench = WorldVec2::new(ppt * 11.5, ppt * 10.5);
         let outside = WorldVec2::new(ppt * 12.5, ppt * 10.5);
@@ -908,8 +910,7 @@ mod tests {
     fn test_line_tiles() {
         let w = WorldConfig::new(100, 100);
         let ppt = w.geo_pixels_per_tile() as f32;
-        let tile_at =
-            |x: f32, y: f32| WorldTileIndex::from_(TileXy::from_(WorldVec2::new(x, y), &w), &w);
+        let tile_at = |x: f32, y: f32| WorldTileIndex::from_(WorldVec2::new(x, y), &w);
 
         // Horizontal line crosses 4 consecutive tiles, without duplicates
         let tiles = line_tiles(

@@ -1,9 +1,9 @@
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_geo::tile::WorldTileIndex;
 use oc_individual::behavior::Behavior;
 use oc_individual::{HandsGesture, Individual, IndividualIndex};
 use oc_mod::Mod;
 use oc_projectile::ProjectileId;
-use oc_root::{Client, WcfgFrom};
+use oc_root::Client;
 use oc_utils::index::AtIndex;
 use oc_world::World;
 
@@ -67,7 +67,9 @@ fn hiding_save(world: &World, mod_: &Mod, individual: &Individual) -> f32 {
         return 0.0;
     }
 
-    let i = WorldTileIndex::from_(TileXy::from_(individual.position, &world.w), &world.w);
+    let Some(i) = WorldTileIndex::try_from_pixels(individual.position.into(), &world.w) else {
+        return 0.0;
+    };
     let Some(tile) = world.tile(i) else {
         return 0.0;
     };
