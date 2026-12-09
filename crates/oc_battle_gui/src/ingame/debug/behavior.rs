@@ -34,7 +34,7 @@ pub fn show_hide_engage_distances(
         }
 
         let position = ScreenVec2::from_(position.0, &g.w);
-        let position = Vec2::new(position.x, position.y);
+        let position: Vec2 = position.into();
         let radius = g.w.individual_hide_engage_distance().pixels(&g.w);
         gizmos.circle_2d(position, radius, HIDE_ENGAGE_DISTANCE_COLOR);
     }

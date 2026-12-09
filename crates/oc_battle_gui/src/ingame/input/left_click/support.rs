@@ -32,7 +32,7 @@ pub fn draw_requested(mut gizmos: Gizmos, g: Res<GameConfig>, requested: Res<Req
 
     for (_, position) in &requested.0 {
         let position = ScreenVec2::from_(*position, &g.w);
-        gizmos.circle_2d(Vec2::new(position.x, position.y), RADIUS, RED);
+        gizmos.circle_2d(Vec2::from(position), RADIUS, RED);
     }
 }
 

@@ -176,7 +176,7 @@ pub fn on_spawn_clicks_line(
     let vertices: Vec<Vec2> = points
         .into_iter()
         .map(|p| ScreenVec2::from_(p, &g.w))
-        .map(|p| Vec2::new(p.x, p.y))
+        .map(|p| p.into())
         .collect();
     let line = Polyline2d::new(vertices);
 

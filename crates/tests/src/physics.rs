@@ -192,7 +192,7 @@ mod test {
         }
 
         fn want_stop(&self) -> Option<(WorldVec2, f32)> {
-            Some((WorldVec2::new(self.1.x, self.1.y), 2.))
+            Some((self.1.to_vec2(), 2.))
         }
     }
 

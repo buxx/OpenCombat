@@ -295,7 +295,7 @@ impl Processor<'_> {
     ) -> (Vec3, f32) {
         let w = &self.world.w;
         let radius = opacity.aim_error(w).pixels(w);
-        let target_ground_z = self.ground_z(WorldVec2::new(target.x, target.y));
+        let target_ground_z = self.ground_z(target.to_vec2());
         let perceived = perceived_target(
             Vec3::from(from),
             Vec3::from(target),

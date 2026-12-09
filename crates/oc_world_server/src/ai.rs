@@ -325,7 +325,7 @@ fn squad_covers(
 ) -> Vec<Candidate> {
     let radius = combat::COVER_SEARCH_DISTANCE;
     let leader = world.individual(world.squad(squad).leader());
-    let center = WorldVec2::new(leader.position.x, leader.position.y);
+    let center = leader.position.to_vec2();
     let near = |p: &WorldVec2| perception.meters(center, *p) <= radius;
 
     let interiors = walls

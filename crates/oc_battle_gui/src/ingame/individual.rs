@@ -197,7 +197,7 @@ fn positions(
         };
         let color = behavior.0.color(alpha);
         let position = ScreenVec2::from_(position.0, &g.w);
-        let position = Vec2::new(position.x, position.y);
+        let position: Vec2 = position.into();
         gizmos.circle_2d(position, 3., color);
     }
 }

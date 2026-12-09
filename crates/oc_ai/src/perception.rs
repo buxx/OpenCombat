@@ -353,7 +353,7 @@ fn enemies(world: &World, side: Side) -> Vec<EnemyView> {
             let seen_by = seen_by(world, &watchers, index);
             (!seen_by.is_empty()).then(|| EnemyView {
                 index,
-                position: WorldVec2::new(individual.position.x, individual.position.y),
+                position: individual.position.to_vec2(),
                 seen_by,
             })
         })
@@ -400,7 +400,7 @@ fn enemies_in_flag(world: &World, side: Side, flag: &Flag) -> Vec<WorldVec2> {
         .individuals()
         .iter()
         .filter(|i| i.side != side && matches!(i.status, Status::Operational))
-        .map(|i| WorldVec2::new(i.position.x, i.position.y))
+        .map(|i| i.position.to_vec2())
         .filter(|position| flag.contains(*position))
         .collect()
 }

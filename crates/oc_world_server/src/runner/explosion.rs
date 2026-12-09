@@ -675,7 +675,7 @@ fn shrapnels(
         // Individuals protected by their tile nature (like trench) are not concerned
         .filter(|i| {
             let p = world.individual(*i).position.into();
-            !protected_by_nature(world, mod_, explosion, p, WorldVec2::new(start.x, start.y))
+            !protected_by_nature(world, mod_, explosion, p, start.to_vec2())
         })
         .collect();
     let mut killed = FxHashSet::default();
@@ -690,21 +690,15 @@ fn shrapnels(
             start.z,
         );
 
-        lines.push((
-            WorldVec2::new(start.x, start.y),
-            WorldVec2::new(end.x, end.y),
-        ));
+        lines.push((start.to_vec2(), end.to_vec2()));
 
         // Individual is killed only if on the line of shrapnel and no tile stop it before
-        let tiles = line_tiles(
-            w,
-            WorldVec2::new(start.x, start.y),
-            WorldVec2::new(end.x, end.y),
-            |i| shrapnel_stop_chance(world, mod_, start, i),
-        );
+        let tiles = line_tiles(w, start.to_vec2(), end.to_vec2(), |i| {
+            shrapnel_stop_chance(world, mod_, start, i)
+        });
         for i in &candidates {
             let p = world.individual(*i).position;
-            let tile = WorldTileIndex::from_(WorldVec2::new(p.x, p.y), w);
+            let tile = WorldTileIndex::from_(p.to_vec2(), w);
             let Some(reached) = tiles.iter().position(|t| *t == tile) else {
                 continue;
             };

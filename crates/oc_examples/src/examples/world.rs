@@ -144,7 +144,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let tiles = map.tiles(&w, &mod_)?;
     let wreck = utils::on_ground(&w, &tiles, offset_x(center, PERSIST_WRECK_OFFSET));
-    let wreck_xy = WorldVec2::new(wreck.x, wreck.y);
+    let wreck_xy = wreck.to_vec2();
 
     let (phase, supports, individuals, squads) = match args.case {
         Case::EndTime => (
@@ -231,7 +231,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .enumerate()
                 .map(|(i, individual)| {
                     TestSquad::builder()
-                        .position(WorldVec2::new(individual.position.x, individual.position.y))
+                        .position(individual.position.to_vec2())
                         .members(vec![oc_individual::IndividualIndex(i as u64)])
                         .build()
                         .make()
@@ -432,7 +432,7 @@ fn fire_bullet(_: On<GameConfigReceived>, bullet: Res<Bullet>, mut commands: Com
     .unwrap();
     let Bullet(from, to) = *bullet;
 
-    commands.trigger(CenterCameraOn(WorldVec2::new(to.x, to.y)));
+    commands.trigger(CenterCameraOn(to.to_vec2()));
     let spawn =
         utils::Firing::weapon1(&mod_).spawn(1, from, vec![utils::direction(from, to)], Side::A);
     commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
@@ -862,7 +862,7 @@ fn watch_individual_after_end(
     {
         // Compare with spawn position (individual is spawned at center): with high speed, individual
         // can already have moved when first seen by gui
-        if WorldVec2::new(end_position.x, end_position.y).almost_equal(center.0, 0.001) {
+        if end_position.to_vec2().almost_equal(center.0, 0.001) {
             eprintln!("❌ Individual never moved before End");
         } else {
             SUCCESS.store(true, Ordering::Relaxed);

@@ -63,7 +63,7 @@ pub fn area(
     // Manage area during the left click press
     if let Some(start) = state.first_left_press {
         let start_ = ScreenVec2::from_(start, &g.w);
-        let start_ = Vec2::new(start_.x, start_.y);
+        let start_: Vec2 = start_.into();
 
         // Cursor may be out of window or unprojectable: abort area if click is released
         let end = window.cursor_position().and_then(|end| {

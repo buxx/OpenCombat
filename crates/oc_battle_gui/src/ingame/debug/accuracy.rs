@@ -591,7 +591,7 @@ pub fn draw_accuracies(
         }
 
         // Target zone
-        let target = screen(WorldVec2::new(accuracy.target.x, accuracy.target.y));
+        let target = screen(accuracy.target.to_vec2());
         let radius = HIT_RADIUS.pixels(w).max(2.);
         gizmos.circle_2d(target.truncate(), radius, TARGET_COLOR);
     }

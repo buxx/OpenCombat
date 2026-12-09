@@ -58,9 +58,7 @@ where
         let pixel_tile = |x: isize, y: isize| {
             TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(x as f32, y as f32), self.w)
         };
-        let mut tile =
-            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(start.x, start.y), self.w)
-                .unwrap_or(TileXy(Xy(0, 0)));
+        let mut tile = TileXy::try_from_pixels(start.to_vec2(), self.w).unwrap_or(TileXy(Xy(0, 0)));
         let mut sections = vec![];
         let mut last = start;
         let mut ignored = 0usize;
@@ -170,9 +168,7 @@ where
         modifier: Modifier,
         opacity: &mut CumulatedOpacity,
     ) {
-        let Some(TileXy(end_tile)) =
-            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(end.x, end.y), self.w)
-        else {
+        let Some(TileXy(end_tile)) = TileXy::try_from_pixels(end.to_vec2(), self.w) else {
             return;
         };
         let radius = self.w.tiles_radius_opacity_picking() as i64;

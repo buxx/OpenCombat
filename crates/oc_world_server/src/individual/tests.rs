@@ -97,7 +97,7 @@ fn test_distribute_move() {
     // test parameters (assume individual are all Idle in EST direction)
     let individual_1_position = WorldVec3::new(100., 100., 0.);
     let individual_2_position = WorldVec3::new(90., 110., 0.);
-    let squad_position = WorldVec2::new(individual_1_position.x, individual_1_position.y);
+    let squad_position = individual_1_position.to_vec2();
     let move_to_position = WorldVec2::new(150., 100.);
     let move_to_order = Order::MoveTo(move_to_position);
     // expected
@@ -142,7 +142,7 @@ fn test_distribute_idle() {
     // test parameters (assume individual are all Idle in EST direction)
     let individual_1_position = WorldVec3::new(100., 100., 0.);
     let individual_2_position = WorldVec3::new(90., 110., 0.);
-    let squad_position = WorldVec2::new(individual_1_position.x, individual_1_position.y);
+    let squad_position = individual_1_position.to_vec2();
     // expected
     let expected_individual_2_move_to_position = WorldVec2::new(100., 110.);
 
@@ -575,7 +575,7 @@ fn one_individual_world(w: &WorldConfig, position: WorldVec3, orders: Vec<Order>
     let individual = individual.build().make(w);
 
     let squad = TestSquad::builder();
-    let squad = squad.position(WorldVec2::new(position.x, position.y));
+    let squad = squad.position(position.to_vec2());
     let squad = squad.members(vec![0.into()]);
     let squad = squad.orders(orders);
     let squad = squad.build().make();
@@ -605,7 +605,7 @@ fn one_vs_one_individual_world(
     let individual1 = individual1.build().make(w);
 
     let squad1 = TestSquad::builder();
-    let squad1 = squad1.position(WorldVec2::new(position1.x, position1.y));
+    let squad1 = squad1.position(position1.to_vec2());
     let squad1 = squad1.members(vec![0.into()]);
     let squad1 = squad1.orders(orders1);
     let squad1 = squad1.build().make();
@@ -619,7 +619,7 @@ fn one_vs_one_individual_world(
     let individual2 = individual2.build().make(w);
 
     let squad2 = TestSquad::builder();
-    let squad2 = squad2.position(WorldVec2::new(position2.x, position2.y));
+    let squad2 = squad2.position(position2.to_vec2());
     let squad2 = squad2.members(vec![1.into()]);
     let squad2 = squad2.orders(orders2);
     let squad2 = squad2.build().make();
