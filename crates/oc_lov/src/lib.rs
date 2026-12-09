@@ -53,7 +53,14 @@ where
     ) -> Path {
         tracing::trace!(name="lov-path-build", start=?start, end=?end, ignore=ignore, modifier=?modifier);
         let mut opacity = CumulatedOpacity(0.);
-        let mut tile = TileXy::from_([start.x, start.y], self.w);
+        // Pixels outside of the world end the path (see loop), so the placeholder is never read
+        // when start is out of the world
+        let pixel_tile = |x: isize, y: isize| {
+            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(x as f32, y as f32), self.w)
+        };
+        let mut tile =
+            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(start.x, start.y), self.w)
+                .unwrap_or(TileXy(Xy(0, 0)));
         let mut sections = vec![];
         let mut last = start;
         let mut ignored = 0usize;
@@ -71,16 +78,20 @@ where
             end.y.ceil() as isize,
             end.z.ceil() as isize,
         );
-        let last_xy = Xy::from_((end_.0, end_.1), self.w);
+        let last_xy = pixel_tile(end_.0, end_.1).map(|tile| tile.0);
 
         tracing::trace!(name="lov-path-build-bresenham3d", start_=?start_, end_=?end_);
         for (pixel_x, pixel_y, pixel_z) in Bresenham3d::new(start_, end_) {
             let pixel: WorldVec3 = [pixel_x as f32, pixel_y as f32, pixel_z as f32].into();
-            let xy = Xy::from_((pixel_x, pixel_y), self.w);
+            // Out of world pixel (negative or beyond last tile): nothing to traverse anymore
+            let Some(TileXy(xy)) = pixel_tile(pixel_x, pixel_y) else {
+                tracing::trace!(name="lov-path-build-bresenham3d-outside", pixel=?pixel);
+                break;
+            };
             tracing::trace!(name="lov-path-build-bresenham3d-pixel", pixel=?pixel, xy=?xy);
 
             // Do not compute opacity for last tile, modifier will do it
-            if ignore_end_opacity && xy == last_xy {
+            if ignore_end_opacity && Some(xy) == last_xy {
                 tracing::trace!(name="lov-path-build-bresenham3d-ignore-end-opacity", xy=?xy, last_xy=?last_xy);
                 break;
             }

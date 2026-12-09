@@ -312,6 +312,7 @@ mod tests {
 
     /// Cases are expressed in tiles (fractional), converted to pixels in the test
     #[rstest]
+    #[case(f32::NAN, 0.0, None)]
     #[case(-0.1, 5.0, None)]
     #[case(5.0, -0.1, None)]
     #[case(10.0, 0.0, None)]
