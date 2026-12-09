@@ -159,7 +159,11 @@ where
         modifier: Modifier,
         opacity: &mut CumulatedOpacity,
     ) {
-        let end_tile = TileXy::from_([end.x, end.y], self.w).0;
+        let Some(TileXy(end_tile)) =
+            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(end.x, end.y), self.w)
+        else {
+            return;
+        };
         let radius = self.w.tiles_radius_opacity_picking() as i64;
 
         let mut best_crawling_bonus: f32 = 0.0;

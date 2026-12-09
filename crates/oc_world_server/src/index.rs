@@ -101,7 +101,7 @@ impl Indexes {
                 w.geo_pixels_per_tile() as f32,
             ) {
                 let tile_ = TileXy(Xy(tile_[0] as u64, tile_[1] as u64));
-                if tile_.0.0 >= w.world_width() || tile_.0.1 >= w.world_height() {
+                if !tile_.in_world(w) {
                     continue;
                 }
                 let tile_ = WorldTileIndex::from_(tile_, w);
@@ -198,7 +198,7 @@ impl Indexes {
             w.geo_pixels_per_tile() as f32,
         ) {
             let before = TileXy(Xy(before[0] as u64, before[1] as u64));
-            if before.0.0 >= w.world_width() || before.0.1 >= w.world_height() {
+            if !before.in_world(w) {
                 continue;
             }
             let before = WorldTileIndex::from_(before, w);
@@ -214,7 +214,7 @@ impl Indexes {
             w.geo_pixels_per_tile() as f32,
         ) {
             let now = TileXy(Xy(now[0] as u64, now[1] as u64));
-            if now.0.0 >= w.world_width() || now.0.1 >= w.world_height() {
+            if !now.in_world(w) {
                 continue;
             }
             let now = WorldTileIndex::from_(now, w);

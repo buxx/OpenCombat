@@ -317,8 +317,6 @@ where
 
         let start = (x.ceil() as isize, y.ceil() as isize, z.ceil() as isize);
         let end = (x_.ceil() as isize, y_.ceil() as isize, z_.ceil() as isize);
-        let world_width = self.w.world_width_pixels() as isize;
-        let world_height = self.w.world_height_pixels() as isize;
 
         self.progress_from = WorldVec3::new(x, y, z);
         self.progress_total = pixels;
@@ -326,7 +324,8 @@ where
         let mut position = position;
         let mut previous: Option<(WorldVec3, Xy)> = None;
         for (pixel_x, pixel_y, pixel_z) in Bresenham3d::new(start, end) {
-            if pixel_x < 0 || pixel_y < 0 || pixel_x >= world_width || pixel_y >= world_height {
+            let pixel_xy = WorldVec2::new(pixel_x as f32, pixel_y as f32);
+            if oc_geo::tile::TileXy::try_from_pixels(pixel_xy, self.w).is_none() {
                 tracing::trace!(name="physics-step-translation-outside", origin=origin, i=?i, pixel=?(pixel_x, pixel_y, pixel_z));
                 self.events.push(Event::NoTile(self.id));
                 return Translation::Dropped(position);

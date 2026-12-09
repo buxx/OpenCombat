@@ -5,7 +5,10 @@ use crate::{
     indexed::{ArchivedDebug, Indexed, index_all, read_ron},
     sound::SoundIndex,
 };
-use oc_root::{explosion::Explosion, physics::{Meters, Seconds}};
+use oc_root::{
+    explosion::Explosion,
+    physics::{Meters, Seconds},
+};
 use thiserror::Error;
 
 pub const GRENADES_RON: &str = "grenades.ron";

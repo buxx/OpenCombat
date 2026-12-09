@@ -668,8 +668,7 @@ impl Processor<'_> {
             moving_inaccuracy=moving_inaccuracy,
         );
 
-        base_inaccuracy + gunner_xp_inaccuracy + gun_inaccuracy
-            + moving_inaccuracy
+        base_inaccuracy + gunner_xp_inaccuracy + gun_inaccuracy + moving_inaccuracy
     }
 
     /// Loader always loads the gun when it is not loaded
@@ -681,7 +680,9 @@ impl Processor<'_> {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let elapsed = w.individual_tick().period() * w.speed();
-        let progress = vehicle.reload_progress.advance(elapsed, type_.reload_duration);
+        let progress = vehicle
+            .reload_progress
+            .advance(elapsed, type_.reload_duration);
 
         vec![oc_vehicle::Update::SetReloadProgress(progress)]
     }
@@ -1152,7 +1153,11 @@ mod tests {
         let expected = (Vec2::new(250., 400.) - Vec2::new(from.x, from.y)).normalize();
         let direction = Vec2::new(direction.x, direction.y).normalize();
         assert!(direction.distance(expected) < 1e-4);
-        assert!(updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(Progress::ZERO))));
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(
+                Progress::ZERO
+            )))
+        );
         assert!(
             updates.contains(&vehicle_update(oc_vehicle::Update::SetShells(vec![(
                 shell, 1
@@ -1377,10 +1382,7 @@ mod tests {
 
         // Then: turret target computed from the vehicle position at the next tick
         let elapsed = w.individual_tick().period() * w.speed();
-        let next = Vec2::new(
-            250.,
-            250. + (TANK_SPEED * elapsed).pixels(&w),
-        );
+        let next = Vec2::new(250., 250. + (TANK_SPEED * elapsed).pixels(&w));
         let expected = Direction::from_points2d(next, Vec2::new(enemy.x, enemy.y));
         let target = turret_target(&updates).flatten().unwrap();
         assert!(target.angle_to(&expected).abs() < 1e-4);

@@ -50,9 +50,8 @@ impl SpawnZone {
 
 /// Zones given to both sides are disputed: they are owned by none of them
 pub fn exclusive_spawn_zones(zones: BySide<Vec<SpawnZone>>) -> BySide<Vec<SpawnZone>> {
-    let shared = |zone: &SpawnZone, others: &[SpawnZone]| {
-        others.iter().any(|z| z.name == zone.name)
-    };
+    let shared =
+        |zone: &SpawnZone, others: &[SpawnZone]| others.iter().any(|z| z.name == zone.name);
 
     let a = zones
         .a

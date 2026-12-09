@@ -18,8 +18,22 @@ impl TileXy {
         ))
     }
 
-    /// False for out of world coordinates (e.g. negative pixels cast to u64), which would
-    /// overflow or wrap when converted to an index
+    /// Tile containing the given world position, None when the position is outside of the world
+    /// (negative or beyond the last tile). Unlike `TileXy::from_`, negative pixels do not
+    /// silently map to tile 0 and `x >= width` does not spill into the next row.
+    pub fn try_from_pixels(p: WorldVec2, w: &WorldConfig) -> Option<Self> {
+        if !(p.x >= 0. && p.y >= 0.) {
+            return None;
+        }
+        let tile = Self(Xy(
+            p.x as u64 / w.geo_pixels_per_tile(),
+            p.y as u64 / w.geo_pixels_per_tile(),
+        ));
+        tile.in_world(w).then_some(tile)
+    }
+
+    /// False for tile coordinates beyond the world size (e.g. x >= width), which would wrap
+    /// into the next row when converted to an index
     pub fn in_world(&self, w: &WorldConfig) -> bool {
         self.0.0 < w.world_width() && self.0.1 < w.world_height()
     }
@@ -131,6 +145,11 @@ oc_utils::index_type! {
 }
 
 impl WorldTileIndex {
+    /// Index of the tile containing the given world position, None when outside of the world
+    pub fn try_from_pixels(p: WorldVec2, w: &WorldConfig) -> Option<Self> {
+        TileXy::try_from_pixels(p, w).map(|tile| Self::from_(tile, w))
+    }
+
     // WARNING: AI generated
     /// Deterministic pseudo-random number (splitmix64) from tile index and salt: always the same
     /// for a given tile
@@ -289,5 +308,44 @@ mod tests {
         // Then
         assert_eq!(first, WorldVec2::new(ppt / 2., ppt / 2.));
         assert!(last.x < w.world_width_pixels() as f32);
+    }
+
+    /// Cases are expressed in tiles (fractional), converted to pixels in the test
+    #[rstest]
+    #[case(-0.1, 5.0, None)]
+    #[case(5.0, -0.1, None)]
+    #[case(10.0, 0.0, None)]
+    #[case(0.0, 10.0, None)]
+    #[case(0.0, 0.0, Some(TileXy(Xy(0, 0))))]
+    #[case(9.5, 9.5, Some(TileXy(Xy(9, 9))))]
+    pub fn test_try_from_pixels(
+        #[case] x_tiles: f32,
+        #[case] y_tiles: f32,
+        #[case] expected: Option<TileXy>,
+    ) {
+        // Given
+        let w = WorldConfig::new(10, 10);
+        let ppt = w.geo_pixels_per_tile() as f32;
+
+        // When
+        let tile = TileXy::try_from_pixels(WorldVec2::new(x_tiles * ppt, y_tiles * ppt), &w);
+
+        // Then
+        assert_eq!(tile, expected);
+    }
+
+    #[test]
+    pub fn test_world_tile_index_try_from_pixels_no_row_spill() {
+        // Given
+        let w = WorldConfig::new(10, 10);
+        let ppt = w.geo_pixels_per_tile() as f32;
+
+        // When
+        let outside = WorldTileIndex::try_from_pixels(WorldVec2::new(ppt * 10.5, 0.), &w);
+        let inside = WorldTileIndex::try_from_pixels(WorldVec2::new(ppt * 9.5, ppt), &w);
+
+        // Then
+        assert_eq!(outside, None);
+        assert_eq!(inside, Some(WorldTileIndex(19)));
     }
 }

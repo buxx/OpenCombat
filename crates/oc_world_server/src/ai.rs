@@ -376,7 +376,9 @@ fn protection(world: &World, position: WorldVec2, enemy: WorldVec2) -> Cover {
 
     let protection: f32 = (0..=steps)
         .map(|i| Vec2::from(position) + toward * i as f32 * tile)
-        .filter_map(|p| world.tile(WorldTileIndex::from_(WorldVec2::new(p.x, p.y), w)))
+        .filter_map(|p| {
+            WorldTileIndex::try_from_pixels(WorldVec2::new(p.x, p.y), w).and_then(|i| world.tile(i))
+        })
         .map(|t| {
             let nature = world.mod_.nature(t.nature);
             match nature.traversability.projectile {
@@ -423,8 +425,8 @@ fn can_fire(
 
 /// True if individuals can stand on tile at `position`
 fn is_walkable(world: &World, position: WorldVec2) -> bool {
-    world
-        .tile(WorldTileIndex::from_(position, &world.w))
+    WorldTileIndex::try_from_pixels(position, &world.w)
+        .and_then(|i| world.tile(i))
         .is_some_and(|tile| !tile.allow.deny(MaterialKind::Individual))
 }
 
@@ -579,22 +581,13 @@ fn wall_tile_near(world: &World, position: WorldVec2) -> Option<WorldVec2> {
 /// Center of the tile at `position` (None if outside the map)
 fn tile_center(world: &World, position: WorldVec2) -> Option<WorldVec2> {
     let w = &world.w;
-    let tile = w.geo_pixels_per_tile() as f32;
-    let (width, height) = (
-        w.world_width() as f32 * tile,
-        w.world_height() as f32 * tile,
-    );
-    if position.x < 0.0 || position.y < 0.0 || position.x >= width || position.y >= height {
-        return None;
-    }
-
-    Some(TileXy::from_(position, w).center(w))
+    TileXy::try_from_pixels(position, w).map(|tile| tile.center(w))
 }
 
 /// True if tile at `position` is a wall: opaque and individuals can stand on it
 fn is_wall(world: &World, position: WorldVec2) -> bool {
-    world
-        .tile(WorldTileIndex::from_(position, &world.w))
+    WorldTileIndex::try_from_pixels(position, &world.w)
+        .and_then(|i| world.tile(i))
         .is_some_and(|tile| {
             !tile.allow.deny(MaterialKind::Individual)
                 && world.mod_.nature(tile.nature).opacity >= WALL_MIN_OPACITY

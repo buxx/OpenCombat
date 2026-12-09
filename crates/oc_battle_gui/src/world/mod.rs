@@ -16,7 +16,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
 };
 use oc_utils::percent::Percent;
-use oc_utils::{false_, let_some, true_};
+use oc_utils::{let_some, true_};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     crater::Crater,
@@ -523,8 +523,7 @@ impl World {
     }
 
     pub fn tile_at(&self, w: &WorldConfig, point: WorldVec2) -> Option<&Tile> {
-        false_!(point.x < 0. || point.y < 0., return None);
-        let xy = TileXy::from_([point.x, point.y], w);
+        let xy = TileXy::try_from_pixels(point, w)?;
         self.tile(w, xy)
     }
 
@@ -540,7 +539,7 @@ impl World {
 
     #[cfg(feature = "debug")]
     pub fn d2_to_d3(&self, w: &WorldConfig, p: WorldVec2, plus_z: Meters) -> Option<WorldVec3> {
-        let tile = TileXy::from_(p, w);
+        let tile = TileXy::try_from_pixels(p, w)?;
         let tile = self.tile(w, tile)?;
         let z =
             (tile.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters()) + plus_z.pixels(w);
