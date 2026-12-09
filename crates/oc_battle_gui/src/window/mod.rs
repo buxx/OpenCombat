@@ -25,6 +25,7 @@ pub enum Window {
 }
 
 impl Window {
+    #[allow(clippy::too_many_arguments)]
     fn show(
         &mut self,
         contexts: &mut EguiContexts,
@@ -33,9 +34,10 @@ impl Window {
         w: &WorldConfig,
         #[cfg_attr(not(feature = "debug"), allow(unused))] world: &crate::world::World,
         #[cfg_attr(not(feature = "debug"), allow(unused))] ingame: &crate::ingame::state::State,
+        volumes: &crate::fx::BusVolumes,
     ) -> Result {
         match self {
-            Window::BattleMenu(window) => window.show(contexts, commands, mod_, w)?,
+            Window::BattleMenu(window) => window.show(contexts, commands, volumes)?,
             Window::Fight(window) => window.show(contexts, commands, mod_, w)?,
             Window::BattleEnd(window) => window.show(contexts, commands)?,
             #[cfg(feature = "debug")]
@@ -105,11 +107,20 @@ fn show(
     g: Res<states::GameConfig>,
     world: Res<crate::world::World>,
     ingame: Res<crate::ingame::state::State>,
+    volumes: Res<crate::fx::BusVolumes>,
 ) -> Result {
     let_some!(window = &mut window.0, return Ok(()));
     let_some!(g = &g.0, return Ok(()));
 
-    window.show(&mut contexts, &mut commands, &g.mod_, &g.w, &world, &ingame)?;
+    window.show(
+        &mut contexts,
+        &mut commands,
+        &g.mod_,
+        &g.w,
+        &world,
+        &ingame,
+        &volumes,
+    )?;
 
     Ok(())
 }

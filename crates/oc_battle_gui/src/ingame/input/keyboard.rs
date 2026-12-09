@@ -90,10 +90,7 @@ pub fn on_key_press(
                     commands.trigger(CloseContextMenu::<contextual::Menu>::default());
                     continue;
                 }
-                let window = battle_menu
-                    .0
-                    .clone()
-                    .unwrap_or(window::menu::battle::Window);
+                let window = battle_menu.0.clone().unwrap_or_default();
                 commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
             }
             #[cfg(feature = "debug")]

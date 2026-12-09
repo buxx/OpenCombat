@@ -125,10 +125,7 @@ fn on_menu_click(
     mut commands: Commands,
     battle_menu: Res<window::menu::battle::BattleMenuWindow>,
 ) {
-    let window = battle_menu
-        .0
-        .clone()
-        .unwrap_or(window::menu::battle::Window);
+    let window = battle_menu.0.clone().unwrap_or_default();
     commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
 }
 
