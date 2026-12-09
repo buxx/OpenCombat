@@ -101,7 +101,20 @@ impl Plugin for BattleMenuWindowPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<BattleMenuWindow>()
             .add_observer(on_unmounted_window)
-            .add_observer(on_exit_battle);
+            .add_observer(on_exit_battle)
+            .add_systems(Update, exit_on_close_requested);
+    }
+}
+
+/// Closing the window exits the battle like the exit button (progress not saved before battle
+/// end). The error exit code takes precedence over the success one written when all windows are
+/// closed.
+fn exit_on_close_requested(
+    mut commands: Commands,
+    mut requested: MessageReader<bevy::window::WindowCloseRequested>,
+) {
+    if requested.read().count() > 0 {
+        commands.trigger(ExitBattle);
     }
 }
 
