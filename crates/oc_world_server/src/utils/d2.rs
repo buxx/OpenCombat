@@ -25,7 +25,7 @@ pub fn shape_from_tile(i: WorldTileIndex, radius: u64, w: &WorldConfig) -> Vec<W
 }
 
 pub fn random_position_around(w: &WorldConfig, center: WorldVec2, radius: Meters) -> WorldVec2 {
-    let radius = radius.0 * w.geo_pixels_per_meters();
+    let radius = radius.pixels(w);
     let distance = radius * fastrand::f32().sqrt();
     let angle = fastrand::f32() * std::f32::consts::TAU;
     let x = center.x + distance * angle.cos();

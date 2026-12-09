@@ -126,16 +126,11 @@ impl IndividualTraces {
     ) -> Option<(IndividualIndex, &IndividualTrace)> {
         self.iter()
             .filter(|(i, _)| filter(*i))
-            .map(|(i, trace)| (i, trace, distance2(trace.position, point)))
+            .map(|(i, trace)| (i, trace, trace.position.distance_squared(point)))
             .filter(|(_, _, d)| *d <= radius * radius)
             .min_by(|a, b| a.2.total_cmp(&b.2))
             .map(|(i, trace, _)| (i, trace))
     }
-}
-
-fn distance2(a: WorldVec2, b: WorldVec2) -> f32 {
-    let (dx, dy) = (a.x - b.x, a.y - b.y);
-    dx * dx + dy * dy
 }
 
 #[cfg(test)]

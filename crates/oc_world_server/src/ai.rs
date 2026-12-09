@@ -571,11 +571,7 @@ fn wall_tile_near(world: &World, position: WorldVec2) -> Option<WorldVec2> {
         })
         .filter_map(|p| tile_center(world, p))
         .filter(|p| is_wall(world, *p))
-        .min_by(|a, b| {
-            Vec2::from(*a)
-                .distance(position.into())
-                .total_cmp(&Vec2::from(*b).distance(position.into()))
-        })
+        .min_by(|a, b| a.distance(position).total_cmp(&b.distance(position)))
 }
 
 /// Center of the tile at `position` (None if outside the map)

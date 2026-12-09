@@ -229,7 +229,7 @@ impl Perception {
 
     /// Distance between two positions
     pub fn meters(&self, a: WorldVec2, b: WorldVec2) -> Meters {
-        Meters(Vec2::from(a).distance(b.into()) / self.pixels_per_meter)
+        Meters(a.distance(b) / self.pixels_per_meter)
     }
 
     /// World distance (pixels) of `meters`

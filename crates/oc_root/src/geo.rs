@@ -66,6 +66,14 @@ impl WorldVec2 {
         let vec = Vec2::new(self.x, self.y).normalize_or_zero();
         Self::new(vec.x, vec.y)
     }
+
+    pub fn distance(&self, other: WorldVec2) -> f32 {
+        Vec2::from(*self).distance(other.into())
+    }
+
+    pub fn distance_squared(&self, other: WorldVec2) -> f32 {
+        Vec2::from(*self).distance_squared(other.into())
+    }
 }
 
 impl std::ops::Sub for WorldVec2 {
@@ -268,5 +276,27 @@ impl From<BevyVec3> for ScreenVec3 {
 impl From<ScreenVec3> for BevyVec3 {
     fn from(val: ScreenVec3) -> Self {
         BevyVec3::new(val.x, val.y, val.z)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(WorldVec2::new(0., 0.), WorldVec2::new(3., 4.), 5., 25.)]
+    #[case(WorldVec2::new(3., 4.), WorldVec2::new(0., 0.), 5., 25.)]
+    #[case(WorldVec2::new(1., 1.), WorldVec2::new(1., 1.), 0., 0.)]
+    fn world_vec2_distance(
+        #[case] a: WorldVec2,
+        #[case] b: WorldVec2,
+        #[case] distance: f32,
+        #[case] squared: f32,
+    ) {
+        // Given / When / Then
+        assert_eq!(a.distance(b), distance);
+        assert_eq!(a.distance_squared(b), squared);
     }
 }

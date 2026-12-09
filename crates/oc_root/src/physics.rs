@@ -131,6 +131,13 @@ impl Deref for MetersSeconds {
     }
 }
 
+impl MetersSeconds {
+    /// Pixels covered at this speed during `delta` seconds
+    pub fn pixels(&self, delta: f32, w: &WorldConfig) -> f32 {
+        self.0 * delta * w.geo_pixels_per_meters()
+    }
+}
+
 /// Distance covered at this speed during given time
 impl std::ops::Mul<Seconds> for MetersSeconds {
     type Output = Meters;
@@ -149,5 +156,26 @@ impl DegreesPerSeconds {
     /// Angle (radians) covered in `delta` seconds
     pub fn radians(&self, delta: f32) -> f32 {
         self.0.to_radians() * delta
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(0., 0.)]
+    #[case(0.5, 1.)]
+    fn meters_seconds_pixels(#[case] delta: f32, #[case] meters: f32) {
+        // Given
+        let w = WorldConfig::new(100, 100);
+
+        // When
+        let pixels = MetersSeconds(2.).pixels(delta, &w);
+
+        // Then
+        assert_eq!(pixels, meters * w.geo_pixels_per_meters());
     }
 }

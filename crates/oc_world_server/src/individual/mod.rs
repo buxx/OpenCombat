@@ -222,7 +222,7 @@ impl<'a> Processor<'a> {
                 let target = IndividualIndex::from(i);
                 let target_ = self.world.individual(target);
                 let distance = reference.distance(target_.position);
-                let distance = Meters(distance / self.world.w.geo_pixels_per_meters());
+                let distance = Meters::from_pixels(distance, &self.world.w);
                 Visible::new(target, v, distance)
             })
             .collect();

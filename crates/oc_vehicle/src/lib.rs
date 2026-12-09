@@ -232,7 +232,7 @@ impl Vehicle {
 
         for force in &self.forces {
             let Force::Translation(direction, speed) = force;
-            let pixels = speed.0 * delta * w.geo_pixels_per_meters();
+            let pixels = speed.pixels(delta, w);
             let mut next = WorldVec3::new(
                 position.x + direction.x * pixels,
                 position.y + direction.y * pixels,

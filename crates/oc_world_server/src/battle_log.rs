@@ -24,7 +24,7 @@ pub fn squad_of(world: &World, i: IndividualIndex) -> Option<SquadIndex> {
 }
 
 fn meters(world: &World, a: WorldVec2, b: WorldVec2) -> f32 {
-    glam::Vec2::from(a).distance(b.into()) / world.w.geo_pixels_per_meters()
+    a.distance(b) / world.w.geo_pixels_per_meters()
 }
 
 /// Log death of `victim` (call before applying death updates)

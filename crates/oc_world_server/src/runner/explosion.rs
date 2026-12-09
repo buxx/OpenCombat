@@ -101,10 +101,8 @@ impl<E: Client> super::State<E> {
                 .filter(|i| !matches!(world.individual(*i).status, Status::Dead))
                 .collect();
 
-            let distance = |i: IndividualIndex| {
-                let p = world.individual(i).position;
-                ((p.x - position.x).powi(2) + (p.y - position.y).powi(2)).sqrt()
-            };
+            let distance =
+                |i: IndividualIndex| world.individual(i).position.to_vec2().distance(position);
 
             let mut killed = FxHashSet::default();
             let mut updates = vec![];
@@ -394,8 +392,7 @@ fn smoke_tiles(world: &World, position: WorldVec2) -> Vec<(WorldTileIndex, Perce
         .into_iter()
         .filter_map(|i| {
             let tile_center = tile_center(w, i);
-            let (dx, dy) = (tile_center.x - position.x, tile_center.y - position.y);
-            let distance = (dx * dx + dy * dy).sqrt();
+            let distance = tile_center.distance(position);
             if distance > rayon {
                 return None;
             }
@@ -442,8 +439,7 @@ fn tiles_in_destruction_rayon(
         .into_iter()
         .filter(|i| {
             let tile_center = tile_center(w, *i);
-            let (dx, dy) = (tile_center.x - position.x, tile_center.y - position.y);
-            (dx * dx + dy * dy).sqrt() <= rayon
+            tile_center.distance(position) <= rayon
         })
         .collect()
 }
@@ -660,8 +656,11 @@ fn shrapnels(
     let w = &world.w;
     let shrapnel_rayon = explosion.shrapnel_rayon.pixels(w);
     let distance = |i: IndividualIndex| {
-        let p = world.individual(i).position;
-        ((p.x - start.x).powi(2) + (p.y - start.y).powi(2)).sqrt()
+        world
+            .individual(i)
+            .position
+            .to_vec2()
+            .distance(start.to_vec2())
     };
     let candidates: Vec<IndividualIndex> = candidates
         .iter()

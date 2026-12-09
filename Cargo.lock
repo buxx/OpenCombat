@@ -6949,6 +6949,7 @@ dependencies = [
  "oc_derive",
  "rkyv",
  "ron",
+ "rstest",
  "serde",
  "serde_derive",
  "serde_json",

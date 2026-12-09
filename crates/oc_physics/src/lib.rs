@@ -290,7 +290,7 @@ where
         speed: &MetersSeconds,
     ) -> Translation {
         let (origin, i) = (self.origin, self.i.clone());
-        let mut pixels = speed.0 * self.delta * self.w.geo_pixels_per_meters();
+        let mut pixels = speed.pixels(self.delta, &self.w);
         let [x, y, z] = position.into();
 
         // Stop point on the way: translation ends exactly on it.

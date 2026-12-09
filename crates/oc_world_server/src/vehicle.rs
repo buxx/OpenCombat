@@ -412,8 +412,7 @@ mod tests {
         });
         let position = WorldVec2::from(position.unwrap());
         assert!(
-            glam::Vec2::from(position).distance(destination.into())
-                <= oc_vehicle::DESTINATION_TOLERANCE
+            position.distance(WorldVec2::from(destination)) <= oc_vehicle::DESTINATION_TOLERANCE
         );
         assert!(updates.contains(&runner::update::Update::UpdateVehicle(
             VehicleIndex(0),

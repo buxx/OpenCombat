@@ -460,10 +460,7 @@ impl World {
         radius: f32,
         side: oc_root::side::Side,
     ) -> Option<IndividualIndex> {
-        let distance = |position: WorldVec2| {
-            let (dx, dy) = (position.x - point.x, position.y - point.y);
-            dx * dx + dy * dy
-        };
+        let distance = |position: WorldVec2| position.distance_squared(point);
 
         let visibles = self
             .individuals
