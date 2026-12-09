@@ -1,12 +1,19 @@
 use bevy::prelude::*;
+use oc_utils::bevy::button::{self, ButtonActive, ButtonColors};
 
 use crate::{
-    ingame::BattlePhase,
+    ingame::{
+        BattlePhase,
+        decor::{DecorsToggled, ToggleDecors},
+    },
     window::{self, ToggleWindow},
 };
 
-const BUTTON_BG: Color = Color::srgb(0.25, 0.25, 0.25);
-const BUTTON_BG_HOVER: Color = Color::srgb(0.4, 0.4, 0.4);
+const BUTTON_COLORS: ButtonColors = ButtonColors {
+    normal: Color::srgb(0.25, 0.25, 0.25),
+    hover: Color::srgb(0.4, 0.4, 0.4),
+    active: Color::srgb(0.2, 0.4, 0.2),
+};
 
 #[derive(Component, Default, Clone)]
 pub struct BattlePhaseButton;
@@ -20,7 +27,11 @@ pub struct MenuButton;
 #[derive(Component, Default, Clone)]
 pub struct DecorButton;
 
-pub fn actions(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
+pub fn actions(
+    world: &crate::world::World,
+    phase: &BattlePhase,
+    decors_visible: bool,
+) -> impl Scene {
     bsn! {
         Node {
             flex_direction: FlexDirection::Column,
@@ -37,12 +48,12 @@ pub fn actions(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
             --
             @{ super::remaining::remaining() }
             --
-            @{ bottom_buttons() }
+            @{ bottom_buttons(decors_visible) }
         ]
     }
 }
 
-fn bottom_buttons() -> impl Scene {
+fn bottom_buttons(decors_visible: bool) -> impl Scene {
     bsn! {
         Node {
             margin: UiRect::top(auto()),
@@ -50,15 +61,20 @@ fn bottom_buttons() -> impl Scene {
         }
         Children [
             MenuButton
-            @button("Menu", 1.)
+            @button("Menu", 1., false)
             --
             DecorButton
-            @button("T", 0.)
+            @button("T", 0., decors_visible)
+            on(on_decor_click)
         ]
     }
 }
 
-fn button(label: &'static str, grow: f32) -> impl Scene {
+fn button(label: &'static str, grow: f32, active: bool) -> impl Scene {
+    let colors = BUTTON_COLORS;
+    let bg = colors.base(active);
+    let active = ButtonActive(active);
+
     bsn! {
         Node {
             flex_grow: grow,
@@ -66,9 +82,11 @@ fn button(label: &'static str, grow: f32) -> impl Scene {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
         }
-        BackgroundColor(BUTTON_BG)
-        on(on_hover)
-        on(on_out)
+        BackgroundColor(bg)
+        colors
+        active
+        on(button::on_hover)
+        on(button::on_out)
         Children [
             Text(label)
             TextFont { font_size: px(12) }
@@ -79,6 +97,8 @@ fn button(label: &'static str, grow: f32) -> impl Scene {
 
 fn battle_state_button(_world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
     let label = phase.hud_button_label();
+    let colors = BUTTON_COLORS;
+    let bg = colors.normal;
 
     bsn! {
         Node {
@@ -86,9 +106,10 @@ fn battle_state_button(_world: &crate::world::World, phase: &BattlePhase) -> imp
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
         }
-        BackgroundColor(BUTTON_BG)
-        on(on_hover)
-        on(on_out)
+        BackgroundColor(bg)
+        colors
+        on(button::on_hover)
+        on(button::on_out)
         Children [
             ActionButtonText
             Text(label)
@@ -98,15 +119,18 @@ fn battle_state_button(_world: &crate::world::World, phase: &BattlePhase) -> imp
     }
 }
 
-fn on_hover(e: On<PointerOver>, mut q: Query<&mut BackgroundColor>) {
-    if let Ok(mut bg) = q.get_mut(e.entity) {
-        bg.0 = BUTTON_BG_HOVER;
-    }
+fn on_decor_click(_: On<PointerClick>, mut commands: Commands) {
+    commands.trigger(ToggleDecors);
 }
 
-fn on_out(e: On<PointerOut>, mut q: Query<&mut BackgroundColor>) {
-    if let Ok(mut bg) = q.get_mut(e.entity) {
-        bg.0 = BUTTON_BG;
+/// Decor button is highlighted when decors are visible
+pub fn on_decors_toggled(
+    e: On<DecorsToggled>,
+    mut commands: Commands,
+    buttons: Query<Entity, With<DecorButton>>,
+) {
+    for button in &buttons {
+        commands.entity(button).insert(ButtonActive(e.0));
     }
 }
 

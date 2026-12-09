@@ -4,7 +4,10 @@ use bevy::{
 };
 use oc_utils::let_some;
 
-use crate::{ingame::BattlePhase, states::AppState};
+use crate::{
+    ingame::{BattlePhase, decor::DecorsVisible},
+    states::AppState,
+};
 
 pub mod actions;
 pub mod minimap;
@@ -52,7 +55,8 @@ impl Plugin for HudPlugin {
             .add_observer(squad::spawn_rows)
             .add_observer(squads::outline_selected_cells)
             .add_observer(morale::on_update_morale)
-            .add_observer(remaining::on_update_remaining);
+            .add_observer(remaining::on_update_remaining)
+            .add_observer(actions::on_decors_toggled);
     }
 }
 
@@ -61,13 +65,14 @@ fn spawn_hud(
     existing: Query<(), With<Hud>>,
     world: Res<crate::world::World>,
     phase: Res<State<BattlePhase>>,
+    decors_visible: Res<DecorsVisible>,
 ) {
     if existing.is_empty() {
-        commands.spawn_scene(hud(&world, &phase));
+        commands.spawn_scene(hud(&world, &phase, decors_visible.0));
     }
 }
 
-fn hud(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
+fn hud(world: &crate::world::World, phase: &BattlePhase, decors_visible: bool) -> impl Scene {
     bsn! {
         Hud
         Node {
@@ -85,7 +90,7 @@ fn hud(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
             --
             @{ squad::squad() }
             --
-            @{ actions::actions(world, phase) }
+            @{ actions::actions(world, phase, decors_visible) }
             --
             @{ minimap::minimap() }
         ]

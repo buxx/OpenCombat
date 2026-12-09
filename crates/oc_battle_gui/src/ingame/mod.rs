@@ -165,6 +165,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(WorldPlugin)
             .add_plugins(HeightPlugin)
             .add_plugins(HudPlugin)
+            .add_plugins(oc_utils::bevy::button::ButtonPlugin)
             .add_plugins(IndividualPlugin)
             .add_plugins(SquadPlugin)
             .add_plugins(ProjectilePlugin)

@@ -19,7 +19,8 @@ pub struct DecorPlugin;
 impl Plugin for DecorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DecorsVisible>()
-            .add_systems(Update, toggle_decors)
+            .add_systems(Update, toggle_decors_key)
+            .add_observer(on_toggle_decors)
             .add_observer(on_inserted_tiles)
             .add_observer(on_insert_decor)
             .add_observer(on_remove_decor)
@@ -28,7 +29,7 @@ impl Plugin for DecorPlugin {
 }
 
 #[derive(Debug, Resource)]
-struct DecorsVisible(bool);
+pub struct DecorsVisible(pub bool);
 
 impl Default for DecorsVisible {
     fn default() -> Self {
@@ -36,18 +37,32 @@ impl Default for DecorsVisible {
     }
 }
 
+/// Show/hide decors
+#[derive(Debug, Event)]
+pub struct ToggleDecors;
+
+/// Emitted after decors visibility changed (true = visible)
+#[derive(Debug, Event)]
+pub struct DecorsToggled(pub bool);
+
 /// Press T to show/hide decors.
-fn toggle_decors(
-    keys: Res<ButtonInput<KeyCode>>,
+fn toggle_decors_key(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>) {
+    if keys.just_pressed(KeyCode::KeyT) {
+        commands.trigger(ToggleDecors);
+    }
+}
+
+fn on_toggle_decors(
+    _: On<ToggleDecors>,
+    mut commands: Commands,
     mut visible: ResMut<DecorsVisible>,
     mut sprites: Query<&mut Visibility, With<DecorSprite>>,
 ) {
-    if keys.just_pressed(KeyCode::KeyT) {
-        visible.0 = !visible.0;
-        for mut v in &mut sprites {
-            *v = visibility(visible.0);
-        }
+    visible.0 = !visible.0;
+    for mut v in &mut sprites {
+        *v = visibility(visible.0);
     }
+    commands.trigger(DecorsToggled(visible.0));
 }
 
 fn visibility(visible: bool) -> Visibility {

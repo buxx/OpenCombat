@@ -1,3 +1,5 @@
+pub mod button;
+
 use std::hash::Hash;
 
 use bevy::prelude::*;
