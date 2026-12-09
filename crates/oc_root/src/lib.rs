@@ -277,19 +277,6 @@ pub struct DebugOverrides {
 }
 
 impl WorldConfig {
-    /// World size in pixels
-    pub fn size_pixels(&self) -> glam::Vec2 {
-        glam::Vec2::new(
-            self.world_width_pixels as f32,
-            self.world_height_pixels as f32,
-        )
-    }
-
-    /// Convert a z level into pixels
-    pub fn z_to_pixels(&self, z: u8) -> f32 {
-        z as f32 * self.geo_meters_per_z.0 * self.geo_pixels_per_meters
-    }
-
     pub fn new(world_width: u64, world_height: u64) -> Self {
         let region_width = 1000.min(world_width);
         let region_height = 1000.min(world_height);
@@ -451,6 +438,19 @@ impl WorldConfig {
             morale_end_threshold,
             debug: DebugOverrides::default(),
         }
+    }
+
+    /// World size in pixels
+    pub fn size_pixels(&self) -> glam::Vec2 {
+        glam::Vec2::new(
+            self.world_width_pixels as f32,
+            self.world_height_pixels as f32,
+        )
+    }
+
+    /// Convert a z level into pixels
+    pub fn z_to_pixels(&self, z: u8) -> f32 {
+        z as f32 * self.geo_meters_per_z.0 * self.geo_pixels_per_meters
     }
 
     pub fn speed(&self) -> f32 {
