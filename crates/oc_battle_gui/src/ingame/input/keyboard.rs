@@ -8,7 +8,7 @@ use crate::ingame::camera::debug::tile::ToggleShowTiles;
 use crate::ingame::camera::map::SaveCurrentWindowCenterAsBattleCenter;
 #[cfg(feature = "debug")]
 use crate::ingame::debug::accuracy::ToggleShowAccuracy;
-use crate::ingame::input::left_click::{LeftClickMode, SetLeftClick};
+use crate::ingame::input::left_click::{LeftClickMode, LeftClickModeType, SetLeftClick};
 use crate::ingame::lov::SpawnLovConfig;
 use crate::ingame::squad::menu::contextual;
 use crate::ingame::{
@@ -26,6 +26,10 @@ pub fn on_key_press(
     camera: Res<camera::State>,
     phase: Res<State<BattlePhase>>,
     context_menus: Query<(), With<ContextMenu<contextual::Menu>>>,
+    left_click: Res<State<LeftClickModeType>>,
+    // Escape was pressed while a left click mode (ex. giving an order) was active: its press
+    // cancels that mode, so its release must not open the battle menu
+    mut escape_cancels_mode: Local<bool>,
 ) {
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
 
@@ -72,7 +76,16 @@ pub fn on_key_press(
             {
                 commands.trigger(ToggleWindow(ActiveWindow::Fight));
             }
+            (ButtonState::Pressed, KeyCode::Escape) => {
+                *escape_cancels_mode = !matches!(
+                    left_click.get(),
+                    LeftClickModeType::Select | LeftClickModeType::Dragging
+                );
+            }
             (ButtonState::Released, KeyCode::Escape) => {
+                if std::mem::take(&mut *escape_cancels_mode) {
+                    continue;
+                }
                 // Escape only closes contextual menus when there are some
                 if !context_menus.is_empty() {
                     commands.trigger(CloseContextMenu::<contextual::Menu>::default());
