@@ -1,5 +1,6 @@
+use glam::Vec3;
 use oc_projectile::spawn::SpawnProjectiles;
-use oc_root::geo::WorldVec3;
+use oc_root::geo::{Direction3, WorldVec3};
 
 use crate::ingame::debug::projectile::SpawnProjectileProfile;
 
@@ -14,7 +15,7 @@ impl IntoSpawnProjectile for SpawnProjectileProfile {
         let shot = self.shot;
         let repeat = self.repeat;
         let side = self.side;
-        let direction = (end - start).normalize_or_zero();
+        let direction = Direction3::new(Vec3::from(end) - Vec3::from(start));
         // TODO: add inaccuracy in debug window
         SpawnProjectiles::new(
             weapon,

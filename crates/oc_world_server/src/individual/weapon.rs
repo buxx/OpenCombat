@@ -10,7 +10,7 @@ use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::WorldConfig;
 use oc_root::{
     WcfgFrom,
-    geo::{WorldVec2, WorldVec3},
+    geo::{Direction3, WorldVec2, WorldVec3},
     opacity::FireOpacity,
     physics::{Meters, MetersSeconds},
 };
@@ -255,8 +255,7 @@ impl Processor<'_> {
                     self.world.w.inaccuracy_depth_factor(),
                     self.world.w.inaccuracy_lateral_factor(),
                 );
-                let direction = (aim - Vec3::from(from)).normalize_or_zero();
-                WorldVec3::new(direction.x, direction.y, direction.z)
+                Direction3::new(aim - Vec3::from(from))
             })
             .collect::<Vec<_>>();
         tracing::trace!(name="individual-processor-spawn-projectiles-aim", i=?self.i,
@@ -268,7 +267,6 @@ impl Processor<'_> {
             shot: shot.index(),
             repeat: repeat as u8,
             from,
-            // FIXME BS NOW: berk, create Direction3d
             directions,
             side: individual.side,
             lag,

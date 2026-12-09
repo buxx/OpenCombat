@@ -594,6 +594,8 @@ fn update_traces(
 #[cfg(test)]
 mod tests {
     use ::tests::{individual::TestIndividual, world::TestWorld};
+    use glam::Vec3;
+    use oc_root::geo::Direction3;
     use oc_root::ids::Ids;
 
     use super::*;
@@ -627,7 +629,7 @@ mod tests {
             ammunition: weapon.ammunitions()[0].index(),
             shot: weapon.shots()[0].index(),
             from: WorldVec3::new(50., 50., 1.),
-            direction: WorldVec3::new(1., 0., 0.),
+            direction: Direction3::new(Vec3::X),
             side: Side::A,
             shooter: Some(SHOOTER),
         };

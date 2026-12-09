@@ -9,7 +9,7 @@ use oc_projectile::{
     shell::Shell,
     spawn::{SpawnProjectile, SpawnProjectiles},
 };
-use oc_root::WorldConfig;
+use oc_root::{WorldConfig, geo::WorldVec3};
 
 use crate::schedule::{Schedule, Scheduling};
 
@@ -25,7 +25,7 @@ impl<'a, 'b> Builder<'a, 'b> {
         let weapon = self.mod_.weapon(self.spawn.weapon);
         let ammunition = self.mod_.ammunition(self.spawn.ammunition);
         let from = self.spawn.from;
-        let direction = self.spawn.direction;
+        let direction = WorldVec3::from(self.spawn.direction);
         let speed = weapon.velocity();
         let forces = vec![Force::Translation(direction, speed)];
 

@@ -15,7 +15,7 @@ use oc_network::ToServer;
 use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::{
     WorldConfig,
-    geo::{WorldVec2, WorldVec3},
+    geo::{Direction3, WorldVec2},
     side::Side,
 };
 use oc_utils::d2::Direction;
@@ -631,7 +631,7 @@ fn projectiles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, args: &Args) -> Vec<
                 .map(|(from, height)| {
                     let mut from = utils::on_ground(w, tiles, from.into());
                     from.z += height;
-                    firing.spawn(1, from, vec![WorldVec3::from(TP_DIRECTION)], Side::B)
+                    firing.spawn(1, from, vec![Direction3::new(TP_DIRECTION.into())], Side::B)
                 })
                 .collect()
         }

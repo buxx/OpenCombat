@@ -23,6 +23,38 @@ pub struct WorldVec3 {
     pub z: f32,
 }
 
+/// Unit direction in the world (or zero when there is no direction)
+#[oc_derive::archivable(serde)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Direction3 {
+    // Fields (not a `Vec3`) because glam vectors are not archivable
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+impl Direction3 {
+    /// Normalize `v` (zero stays zero)
+    pub fn new(v: Vec3) -> Self {
+        let v = v.normalize_or_zero();
+        Self {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        }
+    }
+
+    pub fn vec3(&self) -> Vec3 {
+        Vec3::new(self.x, self.y, self.z)
+    }
+}
+
+impl From<Direction3> for WorldVec3 {
+    fn from(value: Direction3) -> Self {
+        WorldVec3::new(value.x, value.y, value.z)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Constructor, From, Into)]
 pub struct ScreenVec2 {
     pub x: f32,
@@ -284,6 +316,17 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case(Vec3::new(3., 0., 4.), Vec3::new(0.6, 0., 0.8))]
+    #[case(Vec3::ZERO, Vec3::ZERO)]
+    fn direction3_normalizes(#[case] input: Vec3, #[case] expected: Vec3) {
+        // Given / When
+        let direction = Direction3::new(input);
+
+        // Then
+        assert_eq!(direction.vec3(), expected);
+    }
 
     #[rstest]
     #[case(WorldVec2::new(0., 0.), WorldVec2::new(3., 4.), 5., 25.)]

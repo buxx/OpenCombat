@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::Context;
+use bevy::math::Vec3;
 use oc_deployment::deployment::{Deployments, place::OrderPolicy};
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{Individual, IndividualIndex, Weapons, order::Order, squad::Squad};
@@ -15,7 +16,7 @@ use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::{
     WcfgFrom, WorldConfig,
     format::RkyvFile,
-    geo::{WorldVec2, WorldVec3},
+    geo::{Direction3, WorldVec2, WorldVec3},
     physics::Meters,
     side::{BySide, Side},
     uuids::SquadUuid,
@@ -183,7 +184,7 @@ impl Firing {
         &self,
         repeat: u8,
         from: impl Into<WorldVec3>,
-        directions: Vec<WorldVec3>,
+        directions: Vec<Direction3>,
         side: Side,
     ) -> SpawnProjectiles {
         SpawnProjectiles::new(
@@ -201,8 +202,8 @@ impl Firing {
 }
 
 /// Normalized direction from `from` to `to`
-pub fn direction(from: impl Into<WorldVec3>, to: impl Into<WorldVec3>) -> WorldVec3 {
-    (to.into() - from.into()).normalize_or_zero()
+pub fn direction(from: impl Into<WorldVec3>, to: impl Into<WorldVec3>) -> Direction3 {
+    Direction3::new(Vec3::from(to.into()) - Vec3::from(from.into()))
 }
 
 /// Side A owns `count` naval bombard supports
