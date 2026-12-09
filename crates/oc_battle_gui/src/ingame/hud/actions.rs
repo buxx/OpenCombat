@@ -14,6 +14,12 @@ pub struct BattlePhaseButton;
 #[derive(Component, Default, Clone)]
 pub struct ActionButtonText;
 
+#[derive(Component, Default, Clone)]
+pub struct MenuButton;
+
+#[derive(Component, Default, Clone)]
+pub struct DecorButton;
+
 pub fn actions(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
     bsn! {
         Node {
@@ -30,6 +36,43 @@ pub fn actions(world: &crate::world::World, phase: &BattlePhase) -> impl Scene {
             @{ super::morale::morale() }
             --
             @{ super::remaining::remaining() }
+            --
+            @{ bottom_buttons() }
+        ]
+    }
+}
+
+fn bottom_buttons() -> impl Scene {
+    bsn! {
+        Node {
+            margin: UiRect::top(auto()),
+            column_gap: px(2),
+        }
+        Children [
+            MenuButton
+            @button("Menu", 1.)
+            --
+            DecorButton
+            @button("T", 0.)
+        ]
+    }
+}
+
+fn button(label: &'static str, grow: f32) -> impl Scene {
+    bsn! {
+        Node {
+            flex_grow: grow,
+            padding: UiRect::axes(px(12), px(6)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+        }
+        BackgroundColor(BUTTON_BG)
+        on(on_hover)
+        on(on_out)
+        Children [
+            Text(label)
+            TextFont { font_size: px(12) }
+            Pickable::IGNORE
         ]
     }
 }
