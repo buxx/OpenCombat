@@ -6,7 +6,7 @@ use oc_root::battle::ABORTED_EXIT_CODE;
 use crate::{
     fx::{BusVolumes, SetBusVolume, SetMasterVolume},
     ingame::BattlePhase,
-    window::UnmountedWindow,
+    window::{ToggleWindow, UnmountedWindow},
 };
 
 /// Player exits the battle
@@ -37,11 +37,13 @@ impl Window {
         volumes: &BusVolumes,
     ) -> Result {
         let ctx = contexts.ctx_mut()?;
+        let mut open = true;
         egui::Window::new("Menu")
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
             .resizable(false)
             .collapsible(false)
+            .open(&mut open)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.tab, Tab::Main, "Main");
@@ -54,6 +56,13 @@ impl Window {
                     Tab::Sounds => sounds(ui, commands, volumes),
                 }
             });
+
+        // Title bar cross clicked
+        if !open {
+            commands.trigger(ToggleWindow(crate::window::Window::BattleMenu(
+                self.clone(),
+            )));
+        }
 
         Ok(())
     }
