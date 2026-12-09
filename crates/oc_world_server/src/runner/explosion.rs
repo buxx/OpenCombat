@@ -566,12 +566,7 @@ fn interior_destruction_alter(
 
 /// Center of tile
 fn tile_center(w: &WorldConfig, i: WorldTileIndex) -> WorldVec2 {
-    let pixels_per_tile = w.geo_pixels_per_tile() as f32;
-    let position = WorldVec2::from_(TileXy::from_(i, w), w);
-    WorldVec2::new(
-        position.x + pixels_per_tile / 2.,
-        position.y + pixels_per_tile / 2.,
-    )
+    TileXy::from_(i, w).center(w)
 }
 
 /// Nature of tile, considering its alteration

@@ -252,14 +252,10 @@ fn tiles_centers(w: &WorldConfig, zone: &SpawnZone) -> Vec<WorldVec2> {
     let TileXy(Xy(max_x, max_y)) = TileXy::from_(WorldVec2::new(max.x, max.y), w);
     let max_x = max_x.min(w.world_width().saturating_sub(1));
     let max_y = max_y.min(w.world_height().saturating_sub(1));
-    let half = w.geo_pixels_per_tile() as f32 / 2.;
 
     (min_y..=max_y)
         .flat_map(|y| (min_x..=max_x).map(move |x| TileXy(Xy(x, y))))
-        .map(|xy| {
-            let [x, y] = xy.point(w);
-            WorldVec2::new(x + half, y + half)
-        })
+        .map(|xy| xy.center(w))
         .collect()
 }
 

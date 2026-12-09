@@ -131,7 +131,10 @@ fn chassis_tiles_objects<'a>(
 ) -> Vec<(ObjectId, &'a dyn Physic)> {
     let center: WorldTileIndex = TileXy(xy).into_(w);
     let tile = w.geo_pixels_per_tile() as f32;
-    let center_ = [(xy.0 as f32 + 0.5) * tile, (xy.1 as f32 + 0.5) * tile];
+    let center_: [f32; 2] = {
+        let c = TileXy(xy).center(w);
+        [c.x, c.y]
+    };
     // Vehicle center is somewhere on the tile `xy`: enlarge by one tile to cover all its positions
     let (width, length) = (size.0.pixels(w) + tile, size.1.pixels(w) + tile);
 

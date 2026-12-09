@@ -9,7 +9,7 @@ use oc_ai::{
 };
 use oc_deployment::deployment::Deployments as Deployment;
 use oc_deployment::deployment::place::PlacementPolicy;
-use oc_geo::tile::WorldTileIndex;
+use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{BodyGesture, Individual, IndividualIndex, squad::SquadIndex};
 use oc_root::material::MaterialKind;
 use oc_root::uuids::SquadUuid;
@@ -588,10 +588,7 @@ fn tile_center(world: &World, position: WorldVec2) -> Option<WorldVec2> {
         return None;
     }
 
-    Some(WorldVec2::new(
-        (position.x / tile).floor() * tile + tile / 2.0,
-        (position.y / tile).floor() * tile + tile / 2.0,
-    ))
+    Some(TileXy::from_(position, w).center(w))
 }
 
 /// True if tile at `position` is a wall: opaque and individuals can stand on it

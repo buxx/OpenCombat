@@ -30,6 +30,12 @@ impl TileXy {
             self.0.1 as f32 * w.geo_pixels_per_tile() as f32,
         ]
     }
+
+    /// World position of the center of the tile
+    pub fn center(&self, w: &WorldConfig) -> WorldVec2 {
+        let ppt = w.geo_pixels_per_tile() as f32;
+        WorldVec2::new((self.0.0 as f32 + 0.5) * ppt, (self.0.1 as f32 + 0.5) * ppt)
+    }
 }
 
 impl From<TileXy> for (u64, u64) {
@@ -268,5 +274,20 @@ mod tests {
 
         // Then
         assert_eq!(index.0, i);
+    }
+
+    #[test]
+    pub fn test_tile_center() {
+        // Given
+        let w = WorldConfig::new(10, 10);
+        let ppt = w.geo_pixels_per_tile() as f32;
+
+        // When
+        let first = TileXy(Xy(0, 0)).center(&w);
+        let last = TileXy(Xy(9, 9)).center(&w);
+
+        // Then
+        assert_eq!(first, WorldVec2::new(ppt / 2., ppt / 2.));
+        assert!(last.x < w.world_width_pixels() as f32);
     }
 }

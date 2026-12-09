@@ -1,5 +1,8 @@
 use bevy::{prelude::*, sprite::Anchor};
-use oc_geo::{region::WorldRegionIndex, tile::WorldTileIndex};
+use oc_geo::{
+    region::WorldRegionIndex,
+    tile::{TileXy, WorldTileIndex},
+};
 use oc_physics::update::bevy::Region;
 use oc_root::{WcfgInto, y::Y};
 use oc_utils::{d2::Xy, let_some, true_};
@@ -117,10 +120,8 @@ fn spawn(
 /// Gui position of the center of tile
 fn position(i: WorldTileIndex, w: &oc_root::WorldConfig) -> Vec2 {
     let xy: Xy = i.into_(w);
-    let half = w.geo_pixels_per_tile() as f32 / 2.;
-    let x = (xy.0 * w.geo_pixels_per_tile()) as f32 + half;
-    let y = (xy.1 * w.geo_pixels_per_tile()) as f32 + half;
-    Vec2::new(x, y.to_gui_y(w))
+    let center = TileXy(xy).center(w).to_gui_y(w);
+    Vec2::new(center.x, center.y)
 }
 
 /// Pseudo-random angle (radians) seeded by the tile index: always the same for a given tile
