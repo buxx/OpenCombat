@@ -569,6 +569,10 @@ impl selected::Selection for Selection {
         bevy::color::palettes::css::BLUE
     }
 
+    fn hovered_color() -> Srgba {
+        <Hover as hover::Hover>::color()
+    }
+
     fn size() -> Vec2 {
         Vec2::splat(10.)
     }

@@ -41,6 +41,7 @@ impl Plugin for HudPlugin {
                     squads::update_squad_status_colors,
                     squads::update_squad_member_squares,
                     squad::update_rows,
+                    squad::outline_hovered_rows,
                     remaining::tick_remaining,
                     minimap::load_image,
                     minimap::update_squad_markers,

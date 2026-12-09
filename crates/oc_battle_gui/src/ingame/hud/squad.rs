@@ -295,17 +295,39 @@ fn truncate(value: &str, max: usize) -> String {
     cut
 }
 
+/// Outline rows of hovered individuals (hovered on battle or through their row)
+pub fn outline_hovered_rows(
+    mut commands: Commands,
+    rows: Query<(Entity, &IndividualRow, Has<Outline>)>,
+    individuals: Res<EntityMapping<IndividualIndex>>,
+    hovered: Query<&Hovered>,
+) {
+    for (row, individual, outlined) in &rows {
+        let is_hovered = individuals
+            .get(&individual.0)
+            .and_then(|entity| hovered.get(*entity).ok())
+            .is_some_and(|h| **h);
+        match (is_hovered, outlined) {
+            (true, false) => {
+                commands
+                    .entity(row)
+                    .insert(Outline::new(px(1), Val::ZERO, HOVER_COLOR));
+            }
+            (false, true) => {
+                commands.entity(row).remove::<Outline>();
+            }
+            _ => {}
+        }
+    }
+}
+
 fn on_hover(
     e: On<PointerOver>,
-    mut commands: Commands,
     rows: Query<&IndividualRow>,
     individuals: Res<EntityMapping<IndividualIndex>>,
     mut hovered: Query<&mut Hovered>,
 ) {
     let_ok!(row = rows.get(e.entity), return);
-    commands
-        .entity(e.entity)
-        .insert(Outline::new(px(1), Val::ZERO, HOVER_COLOR));
     let_some!(entity = individuals.get(&row.0), return);
     let_ok!(mut h = hovered.get_mut(*entity), return);
     **h = true;
@@ -327,13 +349,11 @@ fn on_click(
 
 fn on_out(
     e: On<PointerOut>,
-    mut commands: Commands,
     rows: Query<&IndividualRow>,
     individuals: Res<EntityMapping<IndividualIndex>>,
     mut hovered: Query<&mut Hovered>,
 ) {
     let_ok!(row = rows.get(e.entity), return);
-    commands.entity(e.entity).remove::<Outline>();
     let_some!(entity = individuals.get(&row.0), return);
     let_ok!(mut h = hovered.get_mut(*entity), return);
     **h = false;

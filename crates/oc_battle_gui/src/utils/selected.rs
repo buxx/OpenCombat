@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::{
     ingame::{InGameState, input::left_click::LeftClickModeType},
     states::{AppState, PointerIn},
+    utils::hover::Hovered,
 };
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
@@ -21,13 +22,18 @@ pub fn setup<T: Selection + Send + Sync + 'static>(mut config: ResMut<GizmoConfi
 
 pub fn draw<T: Selection + Send + Sync + 'static>(
     mut gizmos: Gizmos<SelectedGizmos>,
-    q: Query<(&Transform, &Selected)>, // FIXME: need I (identifier to not select other types like vehicle)
+    q: Query<(&Transform, &Selected, Option<&Hovered>)>, // FIXME: need I (identifier to not select other types like vehicle)
 ) {
-    for (transform, selected) in &q {
+    for (transform, selected, hovered) in &q {
         if selected.0 {
             let size = T::size();
             let isometry = Isometry2d::from_translation(transform.translation.truncate());
-            gizmos.rect_2d(isometry, size, T::color());
+            let color = if hovered.is_some_and(|h| **h) {
+                T::hovered_color()
+            } else {
+                T::color()
+            };
+            gizmos.rect_2d(isometry, size, color);
         }
     }
 }
@@ -65,4 +71,5 @@ impl<T: Selection + Send + Sync + 'static> Plugin for SelectedPlugin<T> {
 pub trait Selection {
     fn size() -> Vec2;
     fn color() -> Srgba;
+    fn hovered_color() -> Srgba;
 }
