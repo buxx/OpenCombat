@@ -1,20 +1,45 @@
 name: Release
 
+# GitHub caches are scoped to the git ref: a cache saved by a tag run is not
+# visible to the next tag run. So a tag push only dispatches this same
+# workflow on `master` (checking out the tag's code). The build cache is then
+# saved in the `master` scope and every following release can restore it.
 on:
   push:
     tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release"
+        required: true
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
+  dispatch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch release build on master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release.yml --repo "${{ github.repository }}" \
+            --ref "${{ github.event.repository.default_branch }}" \
+            -f tag="${{ github.ref_name }}"
+
   build:
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
 
       # Bevy (and bevy_hanabi, which only needs wgpu) Linux dependencies
       - name: Install Linux dependencies
@@ -26,7 +51,10 @@ jobs:
             libxi-dev libxrandr-dev libvulkan-dev
 
       - uses: dtolnay/rust-toolchain@stable
+      # One cache key per OS (rust-cache appends OS + arch to the shared key)
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
 
       - name: Build all binaries
         run: cargo build --release --workspace --bins --no-default-features
@@ -34,7 +62,7 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          name="oc-${{ github.ref_name }}-${{ runner.os }}"
+          name="oc-${{ inputs.tag }}-${{ runner.os }}"
           mkdir "$name"
           # Executables only (no .d files, no build dirs)
           find target/release -maxdepth 1 -type f \( -perm -u+x -o -name '*.exe' \) \
@@ -54,6 +82,7 @@ jobs:
           path: ${{ env.ASSET }}
 
   release:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -64,4 +93,4 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --generate-notes
+        run: gh release create "${{ inputs.tag }}" dist/* --repo "${{ github.repository }}" --generate-notes
