@@ -2,7 +2,7 @@
 #![allow(clippy::redundant_field_names)]
 
 #[cfg(feature = "debug")]
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 #[cfg(feature = "bevy")]
@@ -40,12 +40,6 @@ pub mod uuids;
 pub mod y;
 
 pub const HUD_MINIMAP_SIZE: u32 = 400;
-#[cfg(feature = "debug")]
-static INACCURACY_SPREAD_RAW: AtomicU32 = AtomicU32::new(0);
-#[cfg(feature = "debug")]
-static INACCURACY_SPREAD_ENABLED: AtomicBool = AtomicBool::new(false);
-#[cfg(feature = "debug")]
-static IMMORTALITY: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "debug")]
 static SPEED_RAW: AtomicU32 = AtomicU32::new(10); // Will be divided by ten
 
@@ -267,6 +261,19 @@ pub struct WorldConfig {
     /// Side morale (percent) under which the battle end
     #[getset(set_with = "pub")]
     morale_end_threshold: f32,
+    /// Debug overrides (only effective with `debug` feature, see [`WorldConfig::debug_immortality`]
+    /// and [`WorldConfig::debug_inaccuracy_spread`])
+    debug: DebugOverrides,
+}
+
+/// Debug overrides, set by the GUI debug window (sent to server with `ToServer::DebugOverrides`)
+#[oc_derive::archivable]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DebugOverrides {
+    /// Forced inaccuracy spread (`None`: disabled)
+    pub inaccuracy_spread: Option<f32>,
+    /// Individuals can't die
+    pub immortality: bool,
 }
 
 impl WorldConfig {
@@ -442,6 +449,7 @@ impl WorldConfig {
             crawl_nominal_speed,
             fight_duration,
             morale_end_threshold,
+            debug: DebugOverrides::default(),
         }
     }
 
@@ -489,33 +497,45 @@ impl WorldConfig {
         self.get(|w| w.scheduler_tick) * self.speed()
     }
 
-    #[cfg(feature = "debug")]
-    pub fn inaccuracy_spread() -> f32 {
-        INACCURACY_SPREAD_RAW.load(Ordering::Relaxed) as f32 / 10_000.
+    /// Forced inaccuracy spread (always `None` without `debug` feature). Not read from live
+    /// config: overrides are owned by self (see [`WorldConfig::set_debug_overrides`])
+    pub fn debug_inaccuracy_spread(&self) -> Option<f32> {
+        #[cfg(feature = "debug")]
+        return self.debug.inaccuracy_spread;
+
+        #[cfg(not(feature = "debug"))]
+        None
+    }
+
+    /// Individuals can't die (always `false` without `debug` feature)
+    pub fn debug_immortality(&self) -> bool {
+        #[cfg(feature = "debug")]
+        return self.debug.immortality;
+
+        #[cfg(not(feature = "debug"))]
+        false
     }
 
     #[cfg(feature = "debug")]
-    pub fn set_inaccuracy_spread(value: f32) {
-        INACCURACY_SPREAD_RAW.store((value * 10_000.) as u32, Ordering::Relaxed);
-    }
-    #[cfg(feature = "debug")]
-    pub fn inaccuracy_spread_enabled() -> bool {
-        INACCURACY_SPREAD_ENABLED.load(Ordering::Relaxed)
+    pub fn debug_overrides(&self) -> DebugOverrides {
+        self.debug
     }
 
     #[cfg(feature = "debug")]
-    pub fn set_inaccuracy_spread_enabled(value: bool) {
-        INACCURACY_SPREAD_ENABLED.store(value, Ordering::Relaxed);
+    pub fn set_debug_overrides(&mut self, value: DebugOverrides) {
+        self.debug = value;
     }
 
     #[cfg(feature = "debug")]
-    pub fn immortality() -> bool {
-        IMMORTALITY.load(Ordering::Relaxed)
+    pub fn with_debug_inaccuracy_spread(mut self, value: Option<f32>) -> Self {
+        self.debug.inaccuracy_spread = value;
+        self
     }
 
     #[cfg(feature = "debug")]
-    pub fn set_immortality(value: bool) {
-        IMMORTALITY.store(value, Ordering::Relaxed);
+    pub fn with_debug_immortality(mut self, value: bool) -> Self {
+        self.debug.immortality = value;
+        self
     }
 
     /// Live speed, multiplied by ten (see [`WorldConfig::set_speed`])
@@ -593,5 +613,51 @@ mod tests {
 
         // Then
         assert_eq!(pixels, expected);
+    }
+
+    #[test]
+    fn world_config_debug_overrides_default() {
+        // Given
+        let w = WorldConfig::new(10, 10);
+
+        // Then
+        assert_eq!(w.debug_inaccuracy_spread(), None);
+        assert!(!w.debug_immortality());
+    }
+
+    #[cfg(feature = "debug")]
+    #[test]
+    fn world_config_debug_overrides_set() {
+        // Given
+        let mut w = WorldConfig::new(10, 10);
+        let overrides = DebugOverrides {
+            inaccuracy_spread: Some(0.5),
+            immortality: true,
+        };
+
+        // When
+        w.set_debug_overrides(overrides);
+
+        // Then
+        assert_eq!(w.debug_inaccuracy_spread(), Some(0.5));
+        assert!(w.debug_immortality());
+        assert_eq!(w.debug_overrides(), overrides);
+    }
+
+    #[cfg(not(feature = "debug"))]
+    #[test]
+    fn world_config_debug_overrides_ignored_without_debug() {
+        // Given
+        let mut w = WorldConfig::new(10, 10);
+
+        // When
+        w.debug = DebugOverrides {
+            inaccuracy_spread: Some(0.5),
+            immortality: true,
+        };
+
+        // Then
+        assert_eq!(w.debug_inaccuracy_spread(), None);
+        assert!(!w.debug_immortality());
     }
 }

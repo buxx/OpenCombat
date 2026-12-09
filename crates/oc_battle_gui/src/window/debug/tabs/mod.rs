@@ -3,11 +3,15 @@ use std::fmt::Display;
 use bevy::{ecs::system::SystemParam, prelude::*};
 use bevy_egui::egui;
 use egui_dock::TabViewer;
-use oc_root::WorldConfig;
+use oc_network::ToServer;
+use oc_root::{DebugOverrides, WorldConfig};
 use oc_utils::let_some;
 use strum_macros::EnumIter;
 
-use crate::{fx::BusVolumes, ingame, states::GameConfig, window::widgets, world::World};
+use crate::{
+    fx::BusVolumes, ingame, network::output::ToServerEvent, states::GameConfig, window::widgets,
+    world::World,
+};
 
 use super::{Shortcut, snapshot::DebugSnapshot};
 
@@ -49,13 +53,15 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(SystemParam)]
 pub struct DebugTabs<'w, 's> {
     pub commands: Commands<'w, 's>,
-    g: Res<'w, GameConfig>,
+    g: ResMut<'w, GameConfig>,
     world: Res<'w, World>,
     ingame: Res<'w, ingame::state::State>,
     volumes: Res<'w, BusVolumes>,
     snapshot: Res<'w, DebugSnapshot>,
     components: ResMut<'w, components::ComponentsTab>,
     left_click: ResMut<'w, left_click::LeftClickTool>,
+    /// Inaccuracy spread slider value (kept when the override is disabled)
+    inaccuracy_spread: Local<'s, f32>,
 }
 
 impl DebugTabs<'_, '_> {
@@ -84,6 +90,11 @@ impl TabViewer for DebugTabs<'_, '_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+        if let Tab::Weapons = tab {
+            self.weapons(ui);
+            return;
+        }
+
         let_some!(g = &self.g.0, return);
         let w = &g.w;
 
@@ -99,7 +110,7 @@ impl TabViewer for DebugTabs<'_, '_> {
                 &self.ingame,
             ),
             Tab::LeftClick => self.left_click.ui(ui, &mut self.commands, &g.mod_),
-            Tab::Weapons => weapons(ui),
+            Tab::Weapons => {} // Handled above (needs mutable game config)
             Tab::Mixing => mixing(ui, &mut self.commands, &self.volumes),
             Tab::Config => config::ui(ui, w),
         }
@@ -119,21 +130,41 @@ fn cursor(ui: &mut egui::Ui, snapshot: &DebugSnapshot) {
     ui.label(format!("region: {:?}", cursor.region));
 }
 
-fn weapons(ui: &mut egui::Ui) {
-    let mut inaccuracy = WorldConfig::inaccuracy_spread();
-    let mut inaccuracy_enabled = WorldConfig::inaccuracy_spread_enabled();
+impl DebugTabs<'_, '_> {
+    /// Edit debug overrides of the GUI world config, and send them to the server
+    fn weapons(&mut self, ui: &mut egui::Ui) {
+        let_some!(
+            current = self.g.0.as_ref().map(|g| g.w.debug_overrides()),
+            return
+        );
+        if let Some(spread) = current.inaccuracy_spread {
+            *self.inaccuracy_spread = spread;
+        }
+        let mut inaccuracy = *self.inaccuracy_spread;
+        let mut inaccuracy_enabled = current.inaccuracy_spread.is_some();
 
-    ui.checkbox(&mut inaccuracy_enabled, "inaccuracy_spread_enabled");
+        ui.checkbox(&mut inaccuracy_enabled, "inaccuracy_spread_enabled");
 
-    ui.spacing_mut().slider_width = ui.available_width() - 50.0;
-    ui.add(
-        egui::Slider::new(&mut inaccuracy, 0.0..=5.0)
-            .step_by(0.001)
-            .text("Inaccuracy"),
-    );
+        ui.spacing_mut().slider_width = ui.available_width() - 50.0;
+        ui.add(
+            egui::Slider::new(&mut inaccuracy, 0.0..=5.0)
+                .step_by(0.001)
+                .text("Inaccuracy"),
+        );
 
-    WorldConfig::set_inaccuracy_spread(inaccuracy);
-    WorldConfig::set_inaccuracy_spread_enabled(inaccuracy_enabled);
+        *self.inaccuracy_spread = inaccuracy;
+        let overrides = DebugOverrides {
+            inaccuracy_spread: inaccuracy_enabled.then_some(inaccuracy),
+            ..current
+        };
+        if overrides != current {
+            if let Some(g) = self.g.0.as_mut() {
+                g.w.set_debug_overrides(overrides);
+            }
+            self.commands
+                .trigger(ToServerEvent(ToServer::DebugOverrides(overrides)));
+        }
+    }
 }
 
 fn mixing(ui: &mut egui::Ui, commands: &mut Commands, volumes: &BusVolumes) {

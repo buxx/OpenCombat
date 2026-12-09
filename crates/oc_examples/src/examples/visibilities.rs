@@ -160,10 +160,10 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     // Precise shots to ensure kills
     #[cfg(feature = "debug")]
-    if args.test && matches!(args.case, TestCase::EnnemyVisibleAfterShot) {
-        WorldConfig::set_inaccuracy_spread_enabled(true);
-        WorldConfig::set_inaccuracy_spread(0.0);
-    }
+    let w = match args.test && matches!(args.case, TestCase::EnnemyVisibleAfterShot) {
+        true => w.with_debug_inaccuracy_spread(Some(0.0)),
+        false => w,
+    };
 
     let individuals = individuals(&w, &loaded.mod_, &args);
     let squads = squads(&individuals, &args);

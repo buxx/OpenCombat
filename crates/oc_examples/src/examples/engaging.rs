@@ -174,10 +174,10 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     // For som cases, apply perfect accuracy
     #[cfg(feature = "debug")]
-    if args.test || args.precise {
-        WorldConfig::set_inaccuracy_spread_enabled(true);
-        WorldConfig::set_inaccuracy_spread(0.0);
-    }
+    let w = match args.test || args.precise {
+        true => w.with_debug_inaccuracy_spread(Some(0.0)),
+        false => w,
+    };
 
     // For some case (and when test) increase the individual tick rate
     let w = match args.case {
@@ -201,7 +201,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     // For some case, enable the immortal settings
     #[cfg(feature = "debug")]
-    match args.case {
+    let w = match args.case {
         TestCase::Direct
         | TestCase::Direct2
         | TestCase::EngageOneByOne
@@ -212,11 +212,9 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::MoveToHidingThenDiscover
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
-        | TestCase::EngageLostTankWithBazookaTeam => {}
+        | TestCase::EngageLostTankWithBazookaTeam => w,
         // Immortal to let each soldier fire on the enemy (first hit would kill it)
-        TestCase::Suppressed | TestCase::EngageWhileRunning => {
-            WorldConfig::set_immortality(true);
-        }
+        TestCase::Suppressed | TestCase::EngageWhileRunning => w.with_debug_immortality(true),
     };
 
     let individuals = individuals(&w, &mod__, &args);

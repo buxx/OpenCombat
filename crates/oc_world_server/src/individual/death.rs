@@ -1,7 +1,5 @@
 use oc_individual::{IndividualIndex, Status, Update as IndividualUpdate, behavior::Intent};
 use oc_mod::Mod;
-#[cfg(feature = "debug")]
-use oc_root::WorldConfig;
 use oc_world::World;
 
 use crate::runner::update::Update;
@@ -15,10 +13,7 @@ pub fn die(world: &World, mod_: &Mod, i: IndividualIndex) -> Vec<Update> {
         return updates;
     }
 
-    #[cfg(feature = "debug")]
-    let mortal = !WorldConfig::immortality();
-    #[cfg(not(feature = "debug"))]
-    let mortal = true;
+    let mortal = !world.w.debug_immortality();
 
     if mortal {
         let intent = Intent::Idle(individual.gesture.direction());

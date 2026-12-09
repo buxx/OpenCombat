@@ -6,8 +6,6 @@ use oc_individual::{Individual, WeaponKind, order::Order};
 use oc_mod::grenade::{GrenadeNature, IndexedGrenade};
 use oc_physics::Force;
 use oc_projectile::spawn::SpawnProjectiles;
-#[cfg(feature = "debug")]
-use oc_root::WorldConfig;
 use oc_root::{
     WcfgFrom,
     geo::{Direction3, WorldVec2, WorldVec3},
@@ -238,13 +236,11 @@ impl Processor<'_> {
         // Opacity makes the shooter aim at a perceived target (the same for the whole burst), it
         // doesn't change the fire spread around it
         let (perceived, ground_z) = self.perceived_target(from, target, opacity);
-        #[cfg(feature = "debug")]
-        let spread = match WorldConfig::inaccuracy_spread_enabled() {
-            true => WorldConfig::inaccuracy_spread(),
-            false => self.inaccuracy(individual, weapon),
-        };
-        #[cfg(not(feature = "debug"))]
-        let spread = self.inaccuracy(individual, weapon);
+        let spread = self
+            .world
+            .w
+            .debug_inaccuracy_spread()
+            .unwrap_or_else(|| self.inaccuracy(individual, weapon));
         let directions = (0..rounds)
             .map(|_| {
                 let aim = aim_with_inaccuracy(

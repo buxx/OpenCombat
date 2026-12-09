@@ -61,12 +61,12 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     } = Loaded::new(&mod_, &map)?;
 
     #[cfg(feature = "debug")]
-    if let TestCase::IndividualShotTraverseVolume | TestCase::IndividualShotBlockedByVolume =
-        args.case
-    {
-        WorldConfig::set_inaccuracy_spread_enabled(true);
-        WorldConfig::set_inaccuracy_spread(0.0);
-    }
+    let w = match args.case {
+        TestCase::IndividualShotTraverseVolume | TestCase::IndividualShotBlockedByVolume => {
+            w.with_debug_inaccuracy_spread(Some(0.0))
+        }
+        _ => w,
+    };
 
     let (individuals, squads) = individuals_and_squads(&args, &w, &mod__);
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;

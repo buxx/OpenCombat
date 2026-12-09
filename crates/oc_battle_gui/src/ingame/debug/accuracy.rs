@@ -172,7 +172,7 @@ pub struct Accuracy {
     /// Aim error radius caused by opacity (see [`oc_root::opacity::FireOpacity::aim_error`])
     pub aim_error: Meters,
     pub factors: Vec<Factor>,
-    /// Spread forced by debug config (see `WorldConfig::inaccuracy_spread_enabled`)
+    /// Spread forced by debug config (see `WorldConfig::debug_inaccuracy_spread`)
     pub forced: Option<f32>,
     /// Total inaccuracy (degrees): maximum deviation from aim
     pub spread: f32,
@@ -375,7 +375,7 @@ fn accuracy(
         .collect();
     let aim_error = fire_opacity.aim_error(w);
 
-    let forced = WorldConfig::inaccuracy_spread_enabled().then(WorldConfig::inaccuracy_spread);
+    let forced = w.debug_inaccuracy_spread();
     let spread = forced.unwrap_or_else(|| factors.iter().map(|f| f.degrees).sum());
     let impacts = impacts(w, world, aim, from, target, spread, aim_error);
 

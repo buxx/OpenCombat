@@ -10,8 +10,6 @@ use oc_individual::{
 use oc_mod::{shell::ShellIndex, vehicle::CrewRole};
 use oc_physics::Force;
 use oc_projectile::Projectile;
-#[cfg(feature = "debug")]
-use oc_root::WorldConfig;
 use oc_root::{
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
@@ -542,13 +540,11 @@ impl Processor<'_> {
         let opacity = self.fire_opacity(from, target, target_vehicle);
         // Opacity makes the gunner aim at a perceived target, it doesn't change the fire spread
         let (perceived, ground_z) = self.perceived_target(from, target, opacity);
-        #[cfg(feature = "debug")]
-        let spread = match WorldConfig::inaccuracy_spread_enabled() {
-            true => WorldConfig::inaccuracy_spread(),
-            false => self.shell_inaccuracy(individual, vehicle),
-        };
-        #[cfg(not(feature = "debug"))]
-        let spread = self.shell_inaccuracy(individual, vehicle);
+        let spread = self
+            .world
+            .w
+            .debug_inaccuracy_spread()
+            .unwrap_or_else(|| self.shell_inaccuracy(individual, vehicle));
         let aim = aim_with_inaccuracy(
             Vec3::from(from),
             perceived,

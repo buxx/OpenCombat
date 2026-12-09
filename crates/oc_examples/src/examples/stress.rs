@@ -52,13 +52,13 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
-    #[cfg(feature = "debug")]
-    WorldConfig::set_immortality(true);
     #[cfg(not(feature = "debug"))]
     tracing::warn!("`debug` feature disabled: no immortality, only side A requests bombardments");
 
     let mod_path = PathBuf::from(MOD);
     let Loaded { mod_, map, w, .. } = Loaded::new(&mod_path, &PathBuf::from(MAP))?;
+    #[cfg(feature = "debug")]
+    let w = w.with_debug_immortality(true);
 
     let (individuals, squads) = battalions(&w, &mod_, args.squads);
     let snapshot = SnapshotBuilder::fight(map, individuals, squads).build(w.clone(), &mod_)?;
