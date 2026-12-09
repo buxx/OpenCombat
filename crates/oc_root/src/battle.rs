@@ -1,5 +1,7 @@
 use crate::side::Side;
 
+pub const ABORTED_EXIT_CODE: u8 = 3;
+
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BattlePhase {

@@ -1,5 +1,6 @@
 use std::{net::SocketAddr, path::PathBuf};
 
+use bevy::app::AppExit;
 use clap::{Parser, Subcommand};
 use oc_battle_gui::{
     config::{Config_, Connect, Replay},
@@ -130,7 +131,7 @@ fn replay_config(
         .build())
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<AppExit> {
     let args = Args::parse();
 
     #[cfg(feature = "debug")]
@@ -147,11 +148,10 @@ fn main() -> anyhow::Result<()> {
     let install = None;
 
     let config = args.config()?;
-    run::run()
+    // Exit code tells launcher how battle ended (see `oc_root::battle::ABORTED_EXIT_CODE`)
+    Ok(run::run()
         .config(config)
         .maybe_install(install)
         .logging(std::env::var("RUST_LOG").is_ok())
-        .call();
-
-    Ok(())
+        .call())
 }

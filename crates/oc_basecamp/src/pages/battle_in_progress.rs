@@ -3,6 +3,7 @@ use std::time::Duration;
 use eframe::egui;
 
 use oc_game::Game;
+use oc_root::battle::ABORTED_EXIT_CODE;
 
 use crate::{game, map_view, page::Page};
 
@@ -31,7 +32,10 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         }
         Ok(Some(status)) => {
             *ctx.battle_process = None;
-            if status.success() {
+            if status.code() == Some(ABORTED_EXIT_CODE.into()) {
+                // Battle exited before its end: progress is not saved
+                Some(Page::ChooseSquads)
+            } else if status.success() {
                 update_deployments(ui, ctx);
                 Some(Page::ChooseSquads)
             } else {

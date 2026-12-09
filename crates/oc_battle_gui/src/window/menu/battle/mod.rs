@@ -1,11 +1,17 @@
 use bevy::{app::AppExit, prelude::*};
 use bevy_egui::{EguiContexts, egui};
 use oc_physics::fx::SoundBus;
+use oc_root::battle::ABORTED_EXIT_CODE;
 
 use crate::{
     fx::{BusVolumes, SetBusVolume, SetMasterVolume},
+    ingame::BattlePhase,
     window::UnmountedWindow,
 };
+
+/// Player exits the battle
+#[derive(Debug, Event)]
+pub struct ExitBattle;
 
 /// Used to cache battle menu window when not displayed
 #[derive(Resource, Deref, DerefMut, Default)]
@@ -55,7 +61,7 @@ impl Window {
 
 fn main(ui: &mut egui::Ui, commands: &mut Commands) {
     if ui.button("Exit").clicked() {
-        commands.write_message(AppExit::Success);
+        commands.trigger(ExitBattle);
     }
 }
 
@@ -94,8 +100,24 @@ pub struct BattleMenuWindowPlugin;
 impl Plugin for BattleMenuWindowPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<BattleMenuWindow>()
-            .add_observer(on_unmounted_window);
+            .add_observer(on_unmounted_window)
+            .add_observer(on_exit_battle);
     }
+}
+
+/// Exit before battle end doesn't save battle progress (see [`ABORTED_EXIT_CODE`]): server only
+/// persists ended battles, and the launcher ignores aborted ones
+fn on_exit_battle(
+    _: On<ExitBattle>,
+    mut exit: MessageWriter<AppExit>,
+    phase: Res<State<BattlePhase>>,
+) {
+    let code = match phase.get() {
+        BattlePhase::End => AppExit::Success,
+        BattlePhase::Deployment | BattlePhase::Fight => AppExit::from_code(ABORTED_EXIT_CODE),
+    };
+    tracing::info!("Exit battle ({code:?})");
+    exit.write(code);
 }
 
 fn on_unmounted_window(unmounted: On<UnmountedWindow>, mut window: ResMut<BattleMenuWindow>) {
