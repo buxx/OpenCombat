@@ -76,6 +76,8 @@ pub struct SquadView {
     pub under_fire: bool,
     /// Smoke grenades owned by operational members
     pub smokes: u8,
+    /// Squad leader is embarked in a vehicle (can't be placed in an interior)
+    pub vehicle: bool,
 }
 
 /// Enemy individual currently seen by the side
@@ -297,6 +299,7 @@ fn squads(world: &World, side: Side) -> Vec<SquadView> {
             placed: false,
             under_fire: false,
             smokes: smokes(world, s),
+            vehicle: world.individual(s.leader()).embarked.is_some(),
         })
         .collect()
 }

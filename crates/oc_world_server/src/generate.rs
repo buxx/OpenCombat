@@ -140,7 +140,8 @@ impl Generate {
             .map(|(uuid, name)| Ok((*uuid, place(name)?)))
             .collect::<anyhow::Result<Vec<_>>>()?;
         let placer = Placer::new(places.iter().map(|p| WorldVec2::new(p.x, p.y)).collect())
-            .with_assigned(assigned);
+            .with_assigned(assigned)
+            .with_interiors(map_.interiors().clone());
         let default = |side: Side| match player {
             Some(player) if player != side => InitialOrder::Defend,
             _ => InitialOrder::Hide,

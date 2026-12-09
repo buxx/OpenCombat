@@ -105,7 +105,7 @@ fn deploy(perception: &Perception) -> Vec<Command> {
         .enumerate()
         .filter_map(|(i, squad)| {
             let anchor = anchor_of(&anchors, i);
-            let candidate = best_candidate(perception, anchor, front, &chosen)?;
+            let candidate = best_candidate(perception, squad, anchor, front, &chosen)?;
             chosen.push(candidate.position);
             Some(Command::SetLeaderPosition(
                 squad.index,
@@ -122,9 +122,10 @@ fn anchor_of(anchors: &[WorldVec2], i: usize) -> Option<WorldVec2> {
 }
 
 /// Best scored candidate spaced from `chosen` positions. When not enough room, accept closer
-/// squads (but never the same position).
+/// squads (but never the same position). Vehicles are never placed in interiors.
 fn best_candidate<'a>(
     perception: &'a Perception,
+    squad: &SquadView,
     anchor: Option<WorldVec2>,
     front: Option<WorldVec2>,
     chosen: &[WorldVec2],
@@ -134,6 +135,7 @@ fn best_candidate<'a>(
         perception
             .candidates
             .iter()
+            .filter(|c| !squad.vehicle || c.kind != CandidateKind::Interior)
             .filter(|c| is_spaced(perception, c.position, chosen, spacing))
             .max_by(|a, b| score(a).total_cmp(&score(b)))
     };
@@ -452,6 +454,7 @@ mod tests {
             placed: false,
             under_fire: false,
             smokes: 0,
+            vehicle: false,
         }
     }
 
@@ -526,6 +529,25 @@ mod tests {
 
         // Only once
         assert!(ai.tick(&perception).is_empty());
+    }
+
+    #[test]
+    fn deploy_never_places_vehicle_in_interior() {
+        let mut perception = perception(BattlePhase::Deployment);
+        perception.squads[0].vehicle = true;
+        perception.candidates = vec![
+            candidate(0.0, -20.0, CandidateKind::Interior, 1.0),
+            candidate(5.0, -20.0, CandidateKind::Open, 0.5),
+        ];
+
+        assert_eq!(
+            Defensive::default().tick(&perception),
+            vec![Command::SetLeaderPosition(
+                SquadIndex(0),
+                WorldVec2::new(5.0, -20.0),
+                Angle::zero()
+            )]
+        );
     }
 
     #[test]

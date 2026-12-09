@@ -83,6 +83,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let placed: Vec<_> = assigned.iter().map(|(uuid, _)| *uuid).collect();
     let placer = Placer::new(places.values().copied().collect())
         .with_assigned(assigned)
+        .with_interiors(map.interiors().context("Read map interiors")?)
         .with_orders(BySide::from_fn(|side| {
             scenario.side(side).order.unwrap_or(default_orders[side])
         }));

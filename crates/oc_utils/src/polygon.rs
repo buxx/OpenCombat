@@ -28,6 +28,25 @@ pub trait Polygon {
         result
     }
 
+    /// True if polygons overlap: a vertex of one is inside the other, or their edges cross
+    fn overlaps(&self, other: &dyn Polygon) -> bool {
+        let edges = |points: &[WorldVec2]| {
+            let n = points.len();
+            (0..n)
+                .map(move |i| (points[i], points[(i + 1) % n]))
+                .collect::<Vec<_>>()
+        };
+        let (mine, theirs) = (edges(self.points()), edges(other.points()));
+
+        self.points().iter().any(|p| other.contains(*p))
+            || other.points().iter().any(|p| self.contains(*p))
+            || mine.iter().any(|(a, b)| {
+                theirs.iter().any(|(c, d)| {
+                    segments_cross((a.x, a.y), (b.x, b.y), (c.x, c.y), (d.x, d.y))
+                })
+            })
+    }
+
     // Warning: IA generated function
     fn include_shape(&self, shape: &Shape) -> bool {
         let corners = [

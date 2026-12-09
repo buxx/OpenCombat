@@ -12,7 +12,9 @@ use oc_utils::{
     d2::{Direction, Xy},
     polygon::Polygon,
 };
-use oc_world::{spawn::SpawnZone, tile::Tile, utils::oriented_rectangle_covered_tiles};
+use oc_world::{
+    interior::Interior, spawn::SpawnZone, tile::Tile, utils::oriented_rectangle_covered_tiles,
+};
 
 #[derive(Debug, WithSetters)]
 pub struct Placer {
@@ -20,7 +22,13 @@ pub struct Placer {
     assigned: HashMap<SquadUuid, WorldVec2>,
     #[getset(set_with = "pub")]
     orders: BySide<OrderPolicy>,
+    /// Map interiors, where vehicles can't be placed
+    #[getset(set_with = "pub")]
+    interiors: Vec<Interior>,
 }
+
+/// Chassis corners, walking around it, as a polygon
+struct Chassis([WorldVec2; 4]);
 
 impl Placer {
     pub fn new(places: Vec<WorldVec2>) -> Self {
@@ -28,6 +36,7 @@ impl Placer {
             places,
             assigned: HashMap::default(),
             orders: BySide::default(),
+            interiors: vec![],
         }
     }
 
@@ -47,7 +56,7 @@ impl Placer {
         occupied: &[WorldVec2],
         policy: &PlacementPolicy,
     ) -> WorldVec2 {
-        let fits = |p: WorldVec2| policy.fits(w, mod_, tiles, spawns, p);
+        let fits = |p: WorldVec2| policy.fits(w, mod_, tiles, spawns, &self.interiors, p);
 
         // If placer already know a place for the squad, us it
         // (only if it is in an owned spawn zone)
@@ -145,13 +154,15 @@ impl From<&oc_vehicle::Vehicle> for PlacementPolicy {
 }
 
 impl PlacementPolicy {
-    /// True if squad can be placed at `position` regarding owned `spawns` and `tiles`
+    /// True if squad can be placed at `position` regarding owned `spawns` and `tiles`. Vehicles can't be placed in `interiors`.
+    #[allow(clippy::too_many_arguments)]
     pub fn fits(
         &self,
         w: &WorldConfig,
         mod_: &oc_mod::Mod,
         tiles: &[Tile],
         spawns: &[SpawnZone],
+        interiors: &[Interior],
         position: WorldVec2,
     ) -> bool {
         let inside = |p: WorldVec2| spawns.iter().any(|s| s.contains(p));
@@ -160,9 +171,11 @@ impl PlacementPolicy {
             PlacementPolicy::Vehicle { type_, direction } => {
                 let (width, length) = mod_.vehicle(*type_).size;
                 let (width, length) = (width.pixels(w), length.pixels(w));
-                chassis_corners(position, width, length, *direction)
-                    .into_iter()
-                    .all(inside)
+                let corners = chassis_corners(position, width, length, *direction);
+                corners.into_iter().all(inside)
+                    && !interiors
+                        .iter()
+                        .any(|interior| Chassis(corners).overlaps(interior))
                     && oriented_rectangle_covered_tiles(
                         [position.x, position.y],
                         width,
@@ -199,7 +212,8 @@ impl PlacementPolicy {
     }
 }
 
-/// Corners of a `width` x `length` rectangle centered on `center` and oriented along `direction`
+/// Corners (walking around it) of a `width` x `length` rectangle centered on `center` and oriented
+/// along `direction`
 fn chassis_corners(
     center: WorldVec2,
     width: f32,
@@ -215,10 +229,16 @@ fn chassis_corners(
     [
         center + forward + lateral,
         center + forward - lateral,
-        center - forward + lateral,
         center - forward - lateral,
+        center - forward + lateral,
     ]
     .map(|p| WorldVec2::new(p.x, p.y))
+}
+
+impl Polygon for Chassis {
+    fn points(&self) -> &[WorldVec2] {
+        &self.0
+    }
 }
 
 /// Center of tiles inside the bounding box of `zone`
@@ -330,17 +350,107 @@ mod tests {
         let policy = tank(&mod_);
 
         // Then: chassis (2.7m x 6.5m) covers the denied tile
-        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 15, 15)));
-        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 15, 18)));
+        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 15, 15)));
+        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 15, 18)));
         // Chassis beside the denied tile
-        assert!(policy.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 15, 20)));
-        assert!(policy.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 5, 15)));
+        assert!(policy.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 15, 20)));
+        assert!(policy.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 5, 15)));
         // Chassis out of spawn zone
-        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 5, 1)));
+        assert!(!policy.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 5, 1)));
         // Squad ignores chassis
         let squad = PlacementPolicy::Squad;
-        assert!(squad.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 15, 15)));
-        assert!(squad.fits(&w, &mod_, &tiles, &spawns, tile_center(&w, 5, 1)));
+        assert!(squad.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 15, 15)));
+        assert!(squad.fits(&w, &mod_, &tiles, &spawns, &[], tile_center(&w, 5, 1)));
+    }
+
+    /// Interior covering tiles from (x1, y1) to (x2, y2) centers
+    fn interior(w: &WorldConfig, (x1, y1): (u64, u64), (x2, y2): (u64, u64)) -> Interior {
+        let (a, b) = (tile_center(w, x1, y1), tile_center(w, x2, y2));
+        Interior::new(
+            0,
+            a,
+            vec![a, WorldVec2::new(b.x, a.y), b, WorldVec2::new(a.x, b.y)],
+            1.,
+            1.,
+            None,
+        )
+    }
+
+    #[test]
+    fn vehicle_does_not_fit_in_interiors() {
+        // Given
+        let (w, tiles, mod_) = world();
+        let spawns = spawns(&w);
+        let policy = tank(&mod_);
+        // Big interior around (5, 5), small one (inside chassis) at (20, 20)
+        let interiors = [
+            interior(&w, (2, 2), (8, 8)),
+            interior(&w, (20, 20), (20, 21)),
+        ];
+
+        // Then
+        assert!(!policy.fits(
+            &w,
+            &mod_,
+            &tiles,
+            &spawns,
+            &interiors,
+            tile_center(&w, 5, 5)
+        ));
+        // Chassis partially in the interior
+        assert!(!policy.fits(
+            &w,
+            &mod_,
+            &tiles,
+            &spawns,
+            &interiors,
+            tile_center(&w, 9, 5)
+        ));
+        // Interior smaller than the chassis
+        assert!(!policy.fits(
+            &w,
+            &mod_,
+            &tiles,
+            &spawns,
+            &interiors,
+            tile_center(&w, 20, 20)
+        ));
+        assert!(policy.fits(
+            &w,
+            &mod_,
+            &tiles,
+            &spawns,
+            &interiors,
+            tile_center(&w, 25, 10)
+        ));
+        // Squads can be placed in interiors
+        let squad = PlacementPolicy::Squad;
+        assert!(squad.fits(
+            &w,
+            &mod_,
+            &tiles,
+            &spawns,
+            &interiors,
+            tile_center(&w, 5, 5)
+        ));
+    }
+
+    #[test]
+    fn placer_does_not_place_vehicle_in_interior() {
+        // Given
+        let (w, tiles, mod_) = world();
+        let spawns = spawns(&w);
+        let inside = tile_center(&w, 5, 5);
+        let outside = tile_center(&w, 25, 10);
+        let placer =
+            Placer::new(vec![inside, outside]).with_interiors(vec![interior(&w, (2, 2), (8, 8))]);
+
+        // When
+        let squad = SquadUuid::new_v4();
+        let position = placer.place(&w, &mod_, &tiles, &spawns, squad, &[], &tank(&mod_));
+
+        // Then
+        assert_eq!(position, outside);
     }
 
     #[test]
@@ -373,6 +483,6 @@ mod tests {
         let position = placer.place(&w, &mod_, &tiles, &spawns, squad, &[], &policy);
 
         // Then
-        assert!(policy.fits(&w, &mod_, &tiles, &spawns, position));
+        assert!(policy.fits(&w, &mod_, &tiles, &spawns, &[], position));
     }
 }

@@ -215,6 +215,7 @@ mod tests {
                 placed: false,
                 under_fire: false,
                 smokes: 0,
+                vehicle: false,
             }],
             enemies: vec![],
             flags: vec![

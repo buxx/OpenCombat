@@ -161,6 +161,7 @@ mod tests {
                 placed: false,
                 under_fire: false,
                 smokes: 0,
+                vehicle: false,
             }],
             enemies: vec![
                 enemy(1, 195.0, 0.0),
