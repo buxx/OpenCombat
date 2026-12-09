@@ -34,6 +34,7 @@ use crate::{
     replay::Replay,
     setup::spawn_camera2d,
     states::{AppState, GameConfig},
+    window::{ActiveWindow, end::BattleEnd},
     world::WorldPlugin,
 };
 
@@ -45,6 +46,7 @@ pub mod crater;
 pub mod debug;
 pub mod decor;
 pub mod draw;
+pub mod exit;
 pub mod flag;
 pub mod height;
 pub mod hud;
@@ -178,6 +180,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(InteriorPlugin)
             .add_plugins(TilePlugin)
             .add_plugins(TracePlugin)
+            .add_plugins(exit::plugin)
             .init_resource::<DisplayPaths>()
             .add_observer(on_game_config_received)
             .add_observer(on_end_resume)
@@ -379,7 +382,8 @@ fn on_set_battle_phase(
     event: On<SetBattlePhase>,
     mut commands: Commands,
     mut phase: ResMut<NextState<BattlePhase>>,
-    mut window: ResMut<crate::states::Window>,
+    mut end: ResMut<BattleEnd>,
+    mut window: ResMut<NextState<ActiveWindow>>,
     g: Res<GameConfig>,
     replay: Res<Replay>,
 ) {
@@ -394,27 +398,21 @@ fn on_set_battle_phase(
             crate::fx::play_phase_start(&mut commands, &g, BattlePhase::Fight);
         }
         BattlePhase::End => {
-            // Keep end window state if battle summary was already received
-            if !matches!(window.0, Some(crate::window::Window::BattleEnd(_))) {
-                // No need to wait battle save if it is a replay or if server doesn't persist it
-                let persisted = g.0.as_ref().is_none_or(|g| g.persist);
-                let resumed = replay.0.is_some() || !persisted;
-                window.0 = Some(crate::window::Window::BattleEnd(
-                    crate::window::battle::end::Window { resumed },
-                ));
-            }
+            // No need to wait battle save if it is a replay or if server doesn't persist it.
+            // Battle summary may already be received.
+            let persisted = g.0.as_ref().is_none_or(|g| g.persist);
+            end.resumed |= replay.0.is_some() || !persisted;
+            window.set(ActiveWindow::BattleEnd);
         }
     }
 }
 
 /// Battle summary is sent by server once battle end is persisted: closing is now safe
-fn on_end_resume(_: On<EndResumeEvent>, mut window: ResMut<crate::states::Window>) {
-    match &mut window.0 {
-        Some(crate::window::Window::BattleEnd(end)) => end.resumed = true,
-        _ => {
-            window.0 = Some(crate::window::Window::BattleEnd(
-                crate::window::battle::end::Window { resumed: true },
-            ))
-        }
-    }
+fn on_end_resume(
+    _: On<EndResumeEvent>,
+    mut end: ResMut<BattleEnd>,
+    mut window: ResMut<NextState<ActiveWindow>>,
+) {
+    end.resumed = true;
+    window.set(ActiveWindow::BattleEnd);
 }

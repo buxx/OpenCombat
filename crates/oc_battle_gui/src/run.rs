@@ -19,7 +19,7 @@ use crate::{
     downloading::DownloadingPlugin, error::ErrorPlugin, fx::FxPlugin, home::HomePlugin,
     ingame::IngamePlugin, network::NetworkPlugin, states::AppState,
 };
-use crate::{ingame, setup, states, window};
+use crate::{ingame, setup, window};
 
 pub type InstallFn = Box<dyn Fn(&mut App)>;
 
@@ -85,7 +85,6 @@ pub fn run(
         .init_resource::<Wcfg>()
         .init_resource::<GameConfig>()
         .init_resource::<GuiFiles>()
-        .init_resource::<states::Window>()
         .init_state::<InGameState>()
         .init_state::<BattlePhase>()
         .init_state::<PointerIn>()

@@ -1,126 +1,57 @@
+//! Egui windows. Only one window is open at a time ([`ActiveWindow`] state). Each window owns its
+//! UI state in its own resource (kept when closed) and its own `show` system, running only while
+//! the window is active.
 use bevy::prelude::*;
-use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
-use oc_mod::Mod;
-use oc_root::WorldConfig;
-use oc_utils::let_some;
 
-use crate::{
-    states::{self, PointerIn},
-    window::{battle::fight::FightWindowPlugin, menu::battle::BattleMenuWindowPlugin},
-};
+use crate::states::PointerIn;
 
-pub mod battle;
 #[cfg(feature = "debug")]
 pub mod debug;
+pub mod end;
+pub mod fight;
 pub mod menu;
+mod widgets;
 
-// TODO: There is a lot of common code for windows, use generic
-#[derive(Clone)]
-pub enum Window {
-    BattleMenu(menu::battle::Window),
-    Fight(battle::fight::Window),
-    BattleEnd(battle::end::Window),
+#[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ActiveWindow {
+    #[default]
+    None,
+    BattleMenu,
+    Fight,
+    BattleEnd,
     #[cfg(feature = "debug")]
-    BattleDebug(Box<debug::battle::window::Window>),
+    Debug,
 }
 
-impl Window {
-    #[allow(clippy::too_many_arguments)]
-    fn show(
-        &mut self,
-        contexts: &mut EguiContexts,
-        commands: &mut Commands,
-        mod_: &Mod,
-        w: &WorldConfig,
-        #[cfg_attr(not(feature = "debug"), allow(unused))] world: &crate::world::World,
-        #[cfg_attr(not(feature = "debug"), allow(unused))] ingame: &crate::ingame::state::State,
-        volumes: &crate::fx::BusVolumes,
-    ) -> Result {
-        match self {
-            Window::BattleMenu(window) => window.show(contexts, commands, volumes)?,
-            Window::Fight(window) => window.show(contexts, commands, mod_, w)?,
-            Window::BattleEnd(window) => window.show(contexts, commands)?,
-            #[cfg(feature = "debug")]
-            Window::BattleDebug(window) => {
-                window.show(contexts, commands, mod_, w, world, ingame)?
-            }
-        }
+/// Open the window, or close it if it is already open. Opening a window replaces the current one,
+/// except battle end window which can't be closed.
+#[derive(Debug, Event, Clone, Copy)]
+pub struct ToggleWindow(pub ActiveWindow);
 
-        Ok(())
-    }
-}
-
-#[derive(Event)]
-pub struct ToggleWindow(pub Window);
-
-#[derive(Event)]
-pub struct MountedWindow(#[allow(dead_code)] pub Window);
-
-#[derive(Event)]
-pub struct UnmountedWindow(pub Window);
-
-pub fn on_toggle_debug_window(
+fn on_toggle_window(
     toggle: On<ToggleWindow>,
-    mut commands: Commands,
-    mut window: ResMut<crate::states::Window>,
+    current: Res<State<ActiveWindow>>,
+    mut next: ResMut<NextState<ActiveWindow>>,
     mut pointer: ResMut<NextState<PointerIn>>,
 ) {
-    if let Some(window_) = &window.0 {
-        if std::mem::discriminant(window_) == std::mem::discriminant(&toggle.0) {
-            commands.trigger(UnmountedWindow(window_.clone()));
-            window.0 = None;
-        }
-    } else {
-        window.0 = Some(toggle.0.clone());
-        commands.trigger(MountedWindow(toggle.0.clone()));
+    match *current.get() {
+        ActiveWindow::BattleEnd => return,
+        current if current == toggle.0 => next.set(ActiveWindow::None),
+        _ => next.set(toggle.0),
     }
 
-    *pointer = NextState::Pending(PointerIn::Battle)
+    pointer.set(PointerIn::Battle);
 }
 
 pub struct WindowPlugin;
 
 impl Plugin for WindowPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(BattleMenuWindowPlugin)
-            .add_plugins(FightWindowPlugin)
-            .add_systems(EguiPrimaryContextPass, show)
-            .add_observer(on_toggle_debug_window);
+        app.init_state::<ActiveWindow>()
+            .add_observer(on_toggle_window)
+            .add_plugins((menu::plugin, fight::plugin, end::plugin));
 
         #[cfg(feature = "debug")]
-        {
-            app.add_plugins(debug::battle::DebugBattleWindowPlugin)
-                .add_systems(
-                    EguiPrimaryContextPass,
-                    debug::end_battle::show
-                        .run_if(in_state(crate::states::AppState::InGame))
-                        .run_if(not(in_state(crate::ingame::BattlePhase::End))),
-                );
-        }
+        app.add_plugins(debug::plugin);
     }
-}
-
-fn show(
-    mut contexts: EguiContexts,
-    mut window: ResMut<states::Window>,
-    mut commands: Commands,
-    g: Res<states::GameConfig>,
-    world: Res<crate::world::World>,
-    ingame: Res<crate::ingame::state::State>,
-    volumes: Res<crate::fx::BusVolumes>,
-) -> Result {
-    let_some!(window = &mut window.0, return Ok(()));
-    let_some!(g = &g.0, return Ok(()));
-
-    window.show(
-        &mut contexts,
-        &mut commands,
-        &g.mod_,
-        &g.w,
-        &world,
-        &ingame,
-        &volumes,
-    )?;
-
-    Ok(())
 }

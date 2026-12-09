@@ -16,12 +16,7 @@ use crate::ingame::{
 };
 use crate::ingame::{SwitchToHeightMap, camera};
 use crate::menu::contextual::{ContextMenu, close::CloseContextMenu};
-use crate::window;
-use crate::window::ToggleWindow;
-#[cfg(feature = "debug")]
-use crate::window::Window;
-#[cfg(feature = "debug")]
-use crate::window::debug::battle::DebugBattleWindow;
+use crate::window::{ActiveWindow, ToggleWindow};
 
 #[allow(clippy::too_many_arguments)]
 pub fn on_key_press(
@@ -29,11 +24,8 @@ pub fn on_key_press(
     mut keyboard: MessageReader<KeyboardInput>,
     keys: Res<ButtonInput<KeyCode>>,
     camera: Res<camera::State>,
-    fight_menu: Res<window::battle::fight::FightWindow>,
-    battle_menu: Res<window::menu::battle::BattleMenuWindow>,
     phase: Res<State<BattlePhase>>,
     context_menus: Query<(), With<ContextMenu<contextual::Menu>>>,
-    #[cfg(feature = "debug")] debug: Res<DebugBattleWindow>,
 ) {
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
 
@@ -78,11 +70,7 @@ pub fn on_key_press(
             (ButtonState::Released, KeyCode::KeyF)
                 if ctrl && matches!(phase.get(), BattlePhase::Deployment) =>
             {
-                let window = fight_menu
-                    .0
-                    .clone()
-                    .unwrap_or(window::battle::fight::Window);
-                commands.trigger(ToggleWindow(window::Window::Fight(window)));
+                commands.trigger(ToggleWindow(ActiveWindow::Fight));
             }
             (ButtonState::Released, KeyCode::Escape) => {
                 // Escape only closes contextual menus when there are some
@@ -90,8 +78,7 @@ pub fn on_key_press(
                     commands.trigger(CloseContextMenu::<contextual::Menu>::default());
                     continue;
                 }
-                let window = battle_menu.0.clone().unwrap_or_default();
-                commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
+                commands.trigger(ToggleWindow(ActiveWindow::BattleMenu));
             }
             #[cfg(feature = "debug")]
             (ButtonState::Released, KeyCode::KeyI) if ctrl => {
@@ -103,8 +90,7 @@ pub fn on_key_press(
             }
             #[cfg(feature = "debug")]
             (ButtonState::Released, KeyCode::F12) => {
-                let window = debug.0.clone().unwrap_or_default();
-                commands.trigger(ToggleWindow(Window::BattleDebug(Box::new(window))));
+                commands.trigger(ToggleWindow(ActiveWindow::Debug));
             }
             _ => {}
         }

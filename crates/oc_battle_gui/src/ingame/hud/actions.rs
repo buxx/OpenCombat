@@ -6,7 +6,7 @@ use crate::{
         BattlePhase,
         decor::{DecorsToggled, ToggleDecors},
     },
-    window::{self, ToggleWindow},
+    window::{ActiveWindow, ToggleWindow},
 };
 
 const BUTTON_COLORS: ButtonColors = ButtonColors {
@@ -120,13 +120,8 @@ fn battle_state_button(_world: &crate::world::World, phase: &BattlePhase) -> imp
     }
 }
 
-fn on_menu_click(
-    _: On<PointerClick>,
-    mut commands: Commands,
-    battle_menu: Res<window::menu::battle::BattleMenuWindow>,
-) {
-    let window = battle_menu.0.clone().unwrap_or_default();
-    commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
+fn on_menu_click(_: On<PointerClick>, mut commands: Commands) {
+    commands.trigger(ToggleWindow(ActiveWindow::BattleMenu));
 }
 
 fn on_decor_click(_: On<PointerClick>, mut commands: Commands) {
@@ -148,15 +143,10 @@ fn on_battle_phase_click(
     _: On<PointerClick>,
     mut commands: Commands,
     phase: Res<State<BattlePhase>>,
-    fight_menu: Res<window::battle::fight::FightWindow>,
 ) {
     match phase.get() {
         BattlePhase::Deployment => {
-            let window = fight_menu
-                .0
-                .clone()
-                .unwrap_or(window::battle::fight::Window);
-            commands.trigger(ToggleWindow(window::Window::Fight(window)));
+            commands.trigger(ToggleWindow(ActiveWindow::Fight));
         }
         BattlePhase::End => {}
         BattlePhase::Fight => {
