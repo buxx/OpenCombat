@@ -569,7 +569,7 @@ fn assert_throw(tracker: &oc_world_server::tracker::Tracker_, args: &Args) {
     let tolerance = Meters(EXPLOSION_TOLERANCE_METERS).pixels(&w);
     for (position, _) in &tracker.explosions {
         assert!(
-            Vec2::from(*position).distance(target.into()) <= tolerance,
+            position.distance(target.into()) <= tolerance,
             "Explosion at {position:?} is too far from target {target:?}"
         );
     }

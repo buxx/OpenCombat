@@ -1,4 +1,3 @@
-use glam::Vec2;
 use oc_root::physics::Meters;
 use std::assert_matches;
 
@@ -854,7 +853,7 @@ fn test_grenade_aiming_finished_throws() {
     assert!(updates.iter().any(|u| matches!(
         u,
         Update::Schedule(_, explosion)
-            if matches!(**explosion, Update::SpawnExplosion(_, position, ExplosionOrigin::Grenade(FRAG_GRENADE)) if Vec2::from(position).distance(Vec2::from(target)) <= Meters(10.0).pixels(&w))
+            if matches!(**explosion, Update::SpawnExplosion(_, position, ExplosionOrigin::Grenade(FRAG_GRENADE)) if position.distance(target) <= Meters(10.0).pixels(&w))
     )));
     // Order is finished
     assert!(updates.contains(&Update::UpdateIndividual(

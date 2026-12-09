@@ -14,7 +14,6 @@ use oc_individual::{BodyGesture, Individual, IndividualIndex, squad::SquadIndex}
 use oc_root::material::MaterialKind;
 use oc_root::uuids::SquadUuid;
 use oc_root::{
-    WcfgFrom,
     battle::BattlePhase,
     geo::{WorldVec2, WorldVec3},
     physics::Meters,
@@ -661,8 +660,7 @@ fn cover(world: &World, position: WorldVec2) -> Cover {
         .map(|(dx, dy)| {
             WorldVec2::new(position.x + dx as f32 * tile, position.y + dy as f32 * tile)
         })
-        .filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x < w.world_width() as f32 * tile)
-        .filter_map(|p| world.tile(WorldTileIndex::from_(p, w)))
+        .filter_map(|p| WorldTileIndex::try_from_pixels(p, w).and_then(|i| world.tile(i)))
         .map(|t| world.mod_.nature(t.nature).hiding_cover().min(1.0))
         .collect();
 

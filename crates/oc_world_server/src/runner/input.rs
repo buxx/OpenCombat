@@ -70,6 +70,7 @@ impl<'a, E: Client> Dealer<'a, E> {
             ToServer::DebugKillSquad(side, nth) => self.kill_squad(side, nth),
             #[cfg(feature = "debug")]
             ToServer::DebugOwnFlags(side) => self.own_flags(side),
+            #[cfg(feature = "debug")]
             ToServer::DebugOverrides(overrides) => self.debug_overrides(overrides),
         }
     }
@@ -77,12 +78,6 @@ impl<'a, E: Client> Dealer<'a, E> {
     #[cfg(feature = "debug")]
     fn debug_overrides(&self, overrides: oc_root::DebugOverrides) -> Vec<Update> {
         self.state.world_mut().w.set_debug_overrides(overrides);
-        vec![]
-    }
-
-    #[cfg(not(feature = "debug"))]
-    fn debug_overrides(&self, overrides: oc_root::DebugOverrides) -> Vec<Update> {
-        tracing::warn!(name="runner-input-debug-overrides-ignored", overrides=?overrides);
         vec![]
     }
 

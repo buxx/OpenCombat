@@ -107,7 +107,8 @@ pub enum ToServer {
     /// Give ownership of all flags to given side
     #[cfg(feature = "debug")]
     DebugOwnFlags(oc_root::side::Side),
-    /// Set debug overrides of server world config (ignored by a server without `debug` feature)
+    /// Set debug overrides of server world config
+    #[cfg(feature = "debug")]
     DebugOverrides(oc_root::DebugOverrides),
 }
 

@@ -736,7 +736,7 @@ fn shrapnel_stop_chance(world: &World, mod_: &Mod, start: WorldVec3, i: WorldTil
         return 1.0;
     }
 
-    let top = ground + nature.z.0 * w.geo_pixels_per_meters();
+    let top = ground + nature.z.pixels(w);
     if start.z > top {
         return 0.0;
     }

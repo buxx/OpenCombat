@@ -104,8 +104,8 @@ where
                     continue;
                 }
 
-                let (dx, dy) = (pixel.x - start.x, pixel.y - start.y);
-                let in_ignorable_range = (dx * dx + dy * dy).sqrt() < self.ignorable_pixels;
+                let in_ignorable_range =
+                    pixel.to_vec2().distance(start.to_vec2()) < self.ignorable_pixels;
                 let tile_opacity = |xy: Xy| -> f32 {
                     (self.at)(xy, pixel.z)
                         .into_iter()

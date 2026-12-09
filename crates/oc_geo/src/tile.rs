@@ -67,6 +67,7 @@ impl WcfgFrom<TileXy> for WorldVec2 {
     }
 }
 
+/// Assumes the point is in the world; use `try_from_pixels` otherwise.
 impl WcfgFrom<WorldVec2> for TileXy {
     fn from_(value: WorldVec2, w: &WorldConfig) -> Self {
         TileXy::from_([value.x, value.y], w)
@@ -234,6 +235,7 @@ impl WcfgFrom<TileXy> for WorldTileIndex {
     }
 }
 
+/// Assumes the point is in the world; use `try_from_pixels` otherwise.
 impl WcfgFrom<WorldVec2> for WorldTileIndex {
     fn from_(value: WorldVec2, w: &WorldConfig) -> Self {
         WorldTileIndex::from_(

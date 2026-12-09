@@ -290,7 +290,7 @@ where
         speed: &MetersSeconds,
     ) -> Translation {
         let (origin, i) = (self.origin, self.i.clone());
-        let mut pixels = speed.pixels(self.delta, &self.w);
+        let mut pixels = speed.pixels(self.delta, self.w);
         let [x, y, z] = position.into();
 
         // Stop point on the way: translation ends exactly on it.
@@ -551,8 +551,7 @@ where
     /// Is `pixel` close enough to the object origin to ignore collisions
     fn in_collision_ignore_range(&self, pixel: WorldVec3) -> bool {
         self.collision_ignore_origin.is_some_and(|origin| {
-            let (dx, dy) = (pixel.x - origin.x, pixel.y - origin.y);
-            (dx * dx + dy * dy).sqrt() < self.collision_ignore_pixels as f32
+            pixel.to_vec2().distance(origin.to_vec2()) < self.collision_ignore_pixels as f32
         })
     }
 

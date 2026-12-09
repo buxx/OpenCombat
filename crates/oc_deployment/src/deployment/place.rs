@@ -203,10 +203,7 @@ impl PlacementPolicy {
                 let size = mod_.vehicle(*type_).size;
                 // Considering the chassis can be rotated, keep at least its length from others
                 let length = size.0.pixels(w).max(size.1.pixels(w));
-                let position = Vec2::from(position);
-                occupied
-                    .iter()
-                    .all(|o| Vec2::from(*o).distance(position) >= length)
+                occupied.iter().all(|o| o.distance(position) >= length)
             }
         }
     }
