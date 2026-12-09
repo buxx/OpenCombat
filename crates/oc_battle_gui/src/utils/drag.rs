@@ -142,6 +142,7 @@ pub fn on_drag_start<T>(
     event.propagate(false);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn on_drag_stop<T>(
     mut event: On<PointerDragDrop>,
     mut commands: Commands,

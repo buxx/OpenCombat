@@ -131,6 +131,7 @@ fn to_world(normalized: Vec2, g: &oc_network::GameConfig) -> WorldVec2 {
     )
 }
 
+#[allow(clippy::type_complexity)]
 pub fn load_image(
     mut commands: Commands,
     mut slot: Single<(Entity, &mut Node), (With<Minimap>, Without<ImageNode>)>,

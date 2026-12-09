@@ -413,19 +413,19 @@ fn background(args: &Args, path: &PathBuf) -> Result<(u64, u64), anyhow::Error> 
                 );
             }
 
-            if let Some(width_) = args.width {
-                if width_ * args.tile_size != width as u64 {
-                    anyhow::bail!(
-                        "You provide --width and/or --height parameters but one or both are different from current background.png size"
-                    );
-                }
+            if let Some(width_) = args.width
+                && width_ * args.tile_size != width as u64
+            {
+                anyhow::bail!(
+                    "You provide --width and/or --height parameters but one or both are different from current background.png size"
+                );
             }
-            if let Some(height_) = args.height {
-                if height_ * args.tile_size != height as u64 {
-                    anyhow::bail!(
-                        "You provide --width and/or --height parameters but one or both are different from current background.png size"
-                    );
-                }
+            if let Some(height_) = args.height
+                && height_ * args.tile_size != height as u64
+            {
+                anyhow::bail!(
+                    "You provide --width and/or --height parameters but one or both are different from current background.png size"
+                );
             }
 
             tracing::info!("Background image already exist");
