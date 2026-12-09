@@ -504,6 +504,14 @@ test-basecamp-battle-test1: build-basecamp-e2e
 test-basecamp-battle-finished: build-basecamp-e2e
     RUST_LOG=ERROR cargo test -p oc_basecamp --features e2e --test battle -- --exact solo_battle_test1_all_flags_owned_is_finished
 
+# Increment revision of map(s) found recursively in given folder (ex: ./maps or ./maps/dieppe)
+bump-map folder:
+    cargo run --bin bump_version -- map {{ folder }}
+
+# Increment version of mod(s) found recursively in given folder (ex: ./mods or ./mods/std1)
+bump-mod folder:
+    cargo run --bin bump_version -- mod {{ folder }}
+
 test-all:
     just test
     just test-e2e fast

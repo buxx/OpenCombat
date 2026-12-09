@@ -1,6 +1,6 @@
 Mod (
   name: "std1",
-  version: 1,
+  version: 2,
   a_name: "Allied",
   b_name: "Axis",
   a_color: (60, 120, 255),

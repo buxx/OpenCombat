@@ -56,7 +56,7 @@ impl TextFormat for Ron {
     }
 
     fn render<T: SerdeSerialize>(value: &T) -> Result<String, String> {
-        ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
+        ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default().struct_names(true))
             .map_err(|e| e.to_string())
     }
 }
@@ -114,6 +114,10 @@ pub fn write_yaml<T: SerdeSerialize>(path: &Path, value: &T) -> Result<(), FileE
 
 pub fn read_toml<T: DeserializeOwned>(path: &Path) -> Result<T, FileError> {
     read::<Toml, T>(path)
+}
+
+pub fn write_toml<T: SerdeSerialize>(path: &Path, value: &T) -> Result<(), FileError> {
+    write::<Toml, T>(path, value)
 }
 
 /// Value which can be encoded with rkyv

@@ -136,6 +136,10 @@ impl Mod {
         self.version
     }
 
+    pub fn set_version(&mut self, version: u32) {
+        self.version = version;
+    }
+
     pub fn a_name(&self) -> &str {
         &self.a_name
     }

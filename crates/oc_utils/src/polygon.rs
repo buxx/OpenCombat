@@ -41,9 +41,9 @@ pub trait Polygon {
         self.points().iter().any(|p| other.contains(*p))
             || other.points().iter().any(|p| self.contains(*p))
             || mine.iter().any(|(a, b)| {
-                theirs.iter().any(|(c, d)| {
-                    segments_cross((a.x, a.y), (b.x, b.y), (c.x, c.y), (d.x, d.y))
-                })
+                theirs
+                    .iter()
+                    .any(|(c, d)| segments_cross((a.x, a.y), (b.x, b.y), (c.x, c.y), (d.x, d.y)))
             })
     }
 
