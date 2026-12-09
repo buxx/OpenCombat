@@ -32,10 +32,7 @@ pub struct MinimapViewport;
 
 /// Minimap size (in hud pixels) fitting the map ratio into the `MINIMAP_SIZE` square
 fn map_size(g: &oc_network::GameConfig) -> Vec2 {
-    let world = Vec2::new(
-        g.w.world_width_pixels() as f32,
-        g.w.world_height_pixels() as f32,
-    );
+    let world = g.w.size_pixels();
     world * (MINIMAP_SIZE / world.max_element())
 }
 
@@ -268,10 +265,7 @@ pub fn update_viewport(
     g: Res<GameConfig>,
 ) {
     let_some!(g = &g.0, return);
-    let world = Vec2::new(
-        g.w.world_width_pixels() as f32,
-        g.w.world_height_pixels() as f32,
-    );
+    let world = g.w.size_pixels();
     let map = map_size(g);
     let size = window.size();
     let center = Vec2::new(transform.translation.x, world.y - transform.translation.y);

@@ -21,20 +21,12 @@ pub fn window_point_to_world_map_point(w: &WorldConfig, point: Vec2, window: Vec
     let point = Vec2::new(point.x, display.size.y - point.y); // Invert y (as bevy y way)
     let point = point - display.padding;
     let ratio = point / display.size;
-    ratio
-        * Vec2::new(
-            w.world_width_pixels() as f32,
-            w.world_height_pixels() as f32,
-        )
+    ratio * w.size_pixels()
 }
 
 pub fn world_map_point_to_bevy_world_point(w: &WorldConfig, point: Vec2, window: Vec2) -> Vec2 {
     let display = WorldMapDisplay::from_env(w, window);
-    let ratio = point
-        / Vec2::new(
-            w.world_width_pixels() as f32,
-            w.world_height_pixels() as f32,
-        );
+    let ratio = point / w.size_pixels();
     let point = ratio * display.size;
     Vec2::new(point.x + display.start.x, point.y + display.start.y)
 }

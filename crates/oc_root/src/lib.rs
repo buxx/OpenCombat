@@ -270,6 +270,19 @@ pub struct WorldConfig {
 }
 
 impl WorldConfig {
+    /// World size in pixels
+    pub fn size_pixels(&self) -> glam::Vec2 {
+        glam::Vec2::new(
+            self.world_width_pixels as f32,
+            self.world_height_pixels as f32,
+        )
+    }
+
+    /// Convert a z level into pixels
+    pub fn z_to_pixels(&self, z: u8) -> f32 {
+        z as f32 * self.geo_meters_per_z.0 * self.geo_pixels_per_meters
+    }
+
     pub fn new(world_width: u64, world_height: u64) -> Self {
         let region_width = 1000.min(world_width);
         let region_height = 1000.min(world_height);
@@ -540,3 +553,45 @@ where
 #[cfg(feature = "bevy")]
 #[derive(Debug, Resource, Deref, Default)]
 pub struct Wcfg(pub Option<WorldConfig>);
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec2;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(10, 10)]
+    #[case(20, 5)]
+    fn world_config_size_pixels(#[case] width: u64, #[case] height: u64) {
+        // Given
+        let w = WorldConfig::new(width, height);
+
+        // When
+        let size = w.size_pixels();
+
+        // Then
+        assert_eq!(
+            size,
+            Vec2::new(
+                w.world_width_pixels() as f32,
+                w.world_height_pixels() as f32
+            )
+        );
+    }
+
+    #[rstest]
+    #[case(0, 0.)]
+    #[case(10, 5.)]
+    fn world_config_z_to_pixels(#[case] z: u8, #[case] expected: f32) {
+        // Given
+        let w = WorldConfig::new(10, 10);
+
+        // When
+        let pixels = w.z_to_pixels(z);
+
+        // Then
+        assert_eq!(pixels, expected);
+    }
+}

@@ -91,10 +91,8 @@ fn squad_position(w: &WorldConfig, side: Side, j: usize, squads: usize) -> World
 }
 
 fn battalions(w: &WorldConfig, mod_: &Mod, squads_by_side: usize) -> (Vec<Individual>, Vec<Squad>) {
-    let (width, height) = (
-        w.world_width_pixels() as f32,
-        w.world_height_pixels() as f32,
-    );
+    let size = w.size_pixels();
+    let (width, height) = (size.x, size.y);
     let spare_magazines = vec![
         mod_.weapons
             .iter()
