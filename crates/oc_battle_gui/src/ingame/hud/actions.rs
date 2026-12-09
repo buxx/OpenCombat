@@ -62,6 +62,7 @@ fn bottom_buttons(decors_visible: bool) -> impl Scene {
         Children [
             MenuButton
             @button("Menu", 1., false)
+            on(on_menu_click)
             --
             DecorButton
             @button("T", 0., decors_visible)
@@ -117,6 +118,18 @@ fn battle_state_button(_world: &crate::world::World, phase: &BattlePhase) -> imp
             Pickable::IGNORE
         ]
     }
+}
+
+fn on_menu_click(
+    _: On<PointerClick>,
+    mut commands: Commands,
+    battle_menu: Res<window::menu::battle::BattleMenuWindow>,
+) {
+    let window = battle_menu
+        .0
+        .clone()
+        .unwrap_or(window::menu::battle::Window);
+    commands.trigger(ToggleWindow(window::Window::BattleMenu(window)));
 }
 
 fn on_decor_click(_: On<PointerClick>, mut commands: Commands) {
