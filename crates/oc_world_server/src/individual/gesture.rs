@@ -3,8 +3,8 @@ use std::time::{Duration, Instant};
 use glam::Vec2;
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{
-    behavior::Behavior, order::Order, BodyGesture, Gesture, HandsGesture, Individual,
-    IndividualIndex, WeaponKind,
+    BodyGesture, Gesture, HandsGesture, Individual, IndividualIndex, WeaponKind,
+    behavior::Behavior, order::Order,
 };
 use oc_mod::{
     ammunition::AmmunitionIndex,
@@ -19,7 +19,7 @@ use oc_root::{
 };
 use oc_utils::{d2::Direction, let_some};
 
-use super::{situation::Situation, Processor};
+use super::{Processor, situation::Situation};
 use crate::{
     runner::{self, update::ExplosionOrigin},
     visibility::{fire_opacity, path_objects_at, target_modifier},

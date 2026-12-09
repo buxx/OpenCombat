@@ -2,7 +2,7 @@ use line_drawing::Bresenham3d;
 use oc_geo::tile::TileXy;
 use oc_mod::nature::Nature;
 use oc_root::{
-    WcfgFrom, WorldConfig,
+    WorldConfig,
     geo::WorldVec3,
     opacity::{CumulatedOpacity, FireOpacity, Opacity},
     physics::Meters,
