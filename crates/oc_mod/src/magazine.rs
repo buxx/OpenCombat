@@ -75,11 +75,11 @@ impl MagazineType {
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cartridge {
-    name: String,
-    capacity: u16,
-    accept: Vec<String>,
+    pub name: String,
+    pub capacity: u16,
+    pub accept: Vec<String>,
     /// Weight of the full (loaded) magazine
-    weight: Grams,
+    pub weight: Grams,
 }
 
 pub fn load(path: &Path) -> Result<Vec<IndexedMagazine>, Error> {

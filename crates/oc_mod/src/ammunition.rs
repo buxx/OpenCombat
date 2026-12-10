@@ -89,18 +89,18 @@ impl AmmunitionType {
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cartridge {
-    name: String,
-    model: String,
+    pub name: String,
+    pub model: String,
 }
 
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warhead<S: ArchivedDebug = ShellIndex> {
-    name: String,
-    model: String,
+    pub name: String,
+    pub model: String,
     /// Shell (from shells.ron) giving the explosion properties (penetration force, destruction
     /// force, rayons, etc.)
-    shell: S,
+    pub shell: S,
 }
 
 /// Warhead as written in amunitions.ron (shell referenced by name)
