@@ -59,8 +59,7 @@ pub struct Loaded {
 
 impl Loaded {
     pub fn new(mod_: &Path, map: &Path) -> anyhow::Result<Self> {
-        let mod_ =
-            Mod::load(&mod_.to_path_buf(), None).context(format!("Load mod {}", mod_.display()))?;
+        let mod_ = Mod::load(mod_, None).context(format!("Load mod {}", mod_.display()))?;
         let (map, meta, w) = load_map(map)?;
         Ok(Self { mod_, map, meta, w })
     }

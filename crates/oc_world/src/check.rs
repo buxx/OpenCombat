@@ -1,8 +1,7 @@
 use std::path::Path;
 
 use oc_mod::Mod;
-
-const TILE_ID_PROPERTY_KEY: &str = "ID";
+use oc_utils::tileset::TILE_ID_PROPERTY_KEY;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CheckError {
@@ -15,7 +14,7 @@ pub enum CheckError {
 }
 
 pub fn check_map(mod_path: &Path, map_path: &Path) -> Vec<CheckError> {
-    let mod_ = match Mod::load(&mod_path.to_path_buf(), None) {
+    let mod_ = match Mod::load(mod_path, None) {
         Ok(mod_) => mod_,
         Err(e) => return vec![CheckError::Mod(e.to_string())],
     };

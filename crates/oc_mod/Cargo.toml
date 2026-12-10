@@ -16,8 +16,6 @@ oc_utils = { path = "../oc_utils" }
 serde.workspace = true
 serde_derive.workspace = true
 thiserror.workspace = true
-tar.workspace = true
-flate2.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
 rkyv.workspace = true

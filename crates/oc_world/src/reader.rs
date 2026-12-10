@@ -14,13 +14,13 @@ use oc_root::{
     DEFAULT_DECOR_DESTRUCTION_RESISTANCE, DEFAULT_INTERIOR_DESTRUCTION_RESISTANCE,
     DEFAULT_INTERIOR_PENETRATION_PROTECT, WorldConfig, geo::WorldVec2,
 };
+use oc_utils::tileset::TILE_ID_PROPERTY_KEY;
 use tiled::{
     FiniteTileLayer, Image, ImageLayer, Layer, LayerType, Loader, Map as TiledMap, ObjectLayer,
     TileLayer, Tileset,
 };
 
 use crate::flag::{Flag, FlagName};
-
 use crate::{decor::Decor, interior::Interior, map::Map, spawn::SpawnZone};
 
 const BACKGROUND_IMAGE_LAYER_NAME: &str = "background_image";
@@ -37,7 +37,6 @@ const TERRAIN_LAYER_NAME: &str = "terrain";
 const HEIGHT_LAYER_NAME: &str = "height";
 const TERRAIN_TILESET_NAME: &str = "terrain";
 const DECOR_TILESET_NAME: &str = "decor";
-const TILE_ID_PROPERTY_KEY: &str = "ID";
 
 #[derive(Debug, thiserror::Error)]
 pub enum MapReaderError {

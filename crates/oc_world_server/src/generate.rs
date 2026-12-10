@@ -90,8 +90,7 @@ impl Generate {
         map: &MapReader,
         player: Option<Side>,
     ) -> anyhow::Result<Snapshot> {
-        let mod_ =
-            Mod::load(&mod_.to_path_buf(), None).context(format!("Load mod {}", mod_.display()))?;
+        let mod_ = Mod::load(mod_, None).context(format!("Load mod {}", mod_.display()))?;
         let meta_path = world.to_path_buf().meta();
         let meta =
             Meta::from_file(&meta_path).context(format!("Read file {}", meta_path.display()))?;
