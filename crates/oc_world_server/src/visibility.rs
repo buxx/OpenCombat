@@ -106,7 +106,7 @@ impl<'a> Processor<'a> {
                 .flatten()
                 .map(|(vehicle, _)| vehicle)
                 .collect();
-            let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
+            let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out);
             let bonus = match individual2.shot_recently(w) {
                 true => w.shoot_visibility_bonus(),
                 false => CumulatedOpacity(0.0),
@@ -196,7 +196,7 @@ impl<'a> Processor<'a> {
         ignore: &[VehicleIndex],
     ) -> Visibility {
         let (w, mod_) = (&self.world.w, &self.world.mod_);
-        let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, ignore, xy, z);
+        let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, ignore, xy, z, out);
         points
             .iter()
             .map(|to| visibility(w, at, from, *to, Modifier::LikeStanding))
@@ -212,9 +212,9 @@ struct VehicleSight {
     points: Vec<oc_root::geo::WorldVec3>,
 }
 
-pub fn visibility<I: IntoIterator<Item = oc_lov::Step>>(
+pub fn visibility(
     w: &WorldConfig,
-    at: impl Fn(Xy, f32) -> I,
+    at: impl Fn(Xy, f32, &mut Vec<oc_lov::Step>),
     p1: oc_root::geo::WorldVec3,
     p2: oc_root::geo::WorldVec3,
     modifier: Modifier,
@@ -224,9 +224,9 @@ pub fn visibility<I: IntoIterator<Item = oc_lov::Step>>(
 
 /// Like [`visibility`], but `bonus` opacity is removed when deciding if target is visible
 /// (like a firing target, easier to see). Returned opacity stays the real one.
-pub fn visibility_with_bonus<I: IntoIterator<Item = oc_lov::Step>>(
+pub fn visibility_with_bonus(
     w: &WorldConfig,
-    at: impl Fn(Xy, f32) -> I,
+    at: impl Fn(Xy, f32, &mut Vec<oc_lov::Step>),
     p1: oc_root::geo::WorldVec3,
     p2: oc_root::geo::WorldVec3,
     modifier: Modifier,
@@ -285,9 +285,9 @@ pub fn target_modifier(target: &Individual) -> Modifier {
 /// are ignored, as projectile physics are. When `target_embarked`, obstacles in the last
 /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity`] before the target are ignored too: the
 /// target is in (or near) a chassis, which is what the shooter really aims.
-pub fn fire_opacity<I: IntoIterator<Item = oc_lov::Step>>(
+pub fn fire_opacity(
     w: &WorldConfig,
-    at: impl Fn(Xy, f32) -> I,
+    at: impl Fn(Xy, f32, &mut Vec<oc_lov::Step>),
     from: oc_root::geo::WorldVec3,
     target: oc_root::geo::WorldVec3,
     modifier: Modifier,
@@ -307,6 +307,7 @@ pub fn fire_opacity<I: IntoIterator<Item = oc_lov::Step>>(
 
 /// Lov steps at given position. Vehicles chassis block the view, except `ignore` ones (like
 /// vehicle of the watcher crew, or the target vehicle itself).
+#[allow(clippy::too_many_arguments)]
 pub fn path_objects_at(
     w: &WorldConfig,
     mod_: &oc_mod::Mod,
@@ -315,42 +316,32 @@ pub fn path_objects_at(
     ignore: &[VehicleIndex],
     at: Xy,
     z: f32,
-) -> Vec<oc_lov::Step> {
+    out: &mut Vec<oc_lov::Step>,
+) {
     let i = WorldTileIndex::from_(TileXy(at), w);
-    let smoke = world.smoke_at(i);
-    world
-        .tile(i)
-        .map(|t| {
-            let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
-            let relative_z = z - tile_z;
-            let nature = mod_.nature(t.nature);
-            let mut steps = vec![oc_lov::Step::from_nature(w, nature, relative_z)];
+    let Some(t) = world.tile(i) else {
+        return;
+    };
+    let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
+    oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, world.smoke_at(i), out);
 
-            // Smoke
-            if !smoke.is_zero() {
-                steps.push(oc_lov::Step::from_smoke(smoke));
-            }
+    // Wreck chassis blocks the view
+    if indexes
+        .tile_wrecks(i)
+        .iter()
+        .any(|wreck| world.wreck(*wreck).occupies_z(z, w, mod_))
+    {
+        out.push(oc_lov::Step::opaque());
+    }
 
-            // Wreck chassis blocks the view
-            if indexes
-                .tile_wrecks(i)
-                .iter()
-                .any(|wreck| world.wreck(*wreck).occupies_z(z, w, mod_))
-            {
-                steps.push(oc_lov::Step::opaque());
-            }
+    // Vehicle chassis blocks the view
+    if indexes.tile_vehicles(i).iter().any(|vehicle| {
+        !ignore.contains(vehicle) && world.vehicle(*vehicle).occupies_z(z, w, mod_)
+    }) {
+        out.push(oc_lov::Step::opaque());
+    }
 
-            // Vehicle chassis blocks the view
-            if indexes.tile_vehicles(i).iter().any(|vehicle| {
-                !ignore.contains(vehicle) && world.vehicle(*vehicle).occupies_z(z, w, mod_)
-            }) {
-                steps.push(oc_lov::Step::opaque());
-            }
-
-            tracing::trace!(name="visibility-path-objects-at", at=?at, z=z, t=?t, tile_z=?tile_z, relative_z=?relative_z, steps=?steps);
-            steps
-        })
-        .unwrap_or_default()
+    tracing::trace!(name="visibility-path-objects-at", at=?at, z=z, t=?t, tile_z=?tile_z, steps=?out);
 }
 
 #[cfg(test)]

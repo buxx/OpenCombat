@@ -169,7 +169,7 @@ impl Processor<'_> {
             .flatten()
             .map(|(vehicle, _)| vehicle)
             .collect();
-        let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
+        let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out);
         let target_embarked = target_.embarked.is_some();
         fire_opacity(
             w,
@@ -200,7 +200,7 @@ impl Processor<'_> {
         let tile_z = target_tile.z_pixels(w);
         // Individual own vehicle (when embarked) doesn't block the view
         let ignore: Vec<_> = individual.embarked.map(|(v, _)| v).into_iter().collect();
-        let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
+        let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out);
         let target_ = target.extend(tile_z);
         let modifier = oc_lov::Modifier::Point;
         let from = self.weapon_position(individual);
