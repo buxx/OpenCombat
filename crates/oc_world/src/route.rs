@@ -238,7 +238,7 @@ struct Corridor {
 impl Corridor {
     /// Corridor around `skeleton` (tiles coordinates) in a world of `bounds` tiles
     fn new(skeleton: &[Vec2], width: f32, bounds: (i64, i64)) -> Option<Self> {
-        let (min, max) = bounding_box(skeleton);
+        let (min, max) = bounding_box(skeleton.iter().copied());
         let window = GridWindow::around(min, max, width, bounds)?;
         let mut corridor = Self {
             window,

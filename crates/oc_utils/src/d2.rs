@@ -375,11 +375,19 @@ pub fn shape_cover_tiles(
 }
 
 /// Min and max coordinates of points (`(MAX, MIN)` if no points)
-pub fn bounding_box(points: &[Vec2]) -> (Vec2, Vec2) {
-    points.iter().fold(
+pub fn bounding_box(points: impl IntoIterator<Item = Vec2>) -> (Vec2, Vec2) {
+    points.into_iter().fold(
         (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
-        |(min, max), p| (min.min(*p), max.max(*p)),
+        |(min, max), p| (min.min(p), max.max(p)),
     )
+}
+
+/// Mean of given points (`None` if no points)
+pub fn centroid(points: impl IntoIterator<Item = Vec2>) -> Option<Vec2> {
+    let (sum, count) = points
+        .into_iter()
+        .fold((Vec2::ZERO, 0usize), |(sum, count), p| (sum + p, count + 1));
+    (count > 0).then(|| sum / count as f32)
 }
 
 /// Distance between point `p` and segment `[a, b]`
@@ -580,8 +588,24 @@ mod segment_tests {
     fn test_bounding_box() {
         let points = [Vec2::new(1., 5.), Vec2::new(-2., 3.), Vec2::new(4., 4.)];
         assert_eq!(
-            bounding_box(&points),
+            bounding_box(points),
             (Vec2::new(-2., 3.), Vec2::new(4., 5.))
+        );
+    }
+
+    #[test]
+    fn test_bounding_box_one_point() {
+        let (min, max) = bounding_box([Vec2::new(3., 4.)]);
+        assert_eq!(min, max);
+        assert_eq!(max - min, Vec2::ZERO);
+    }
+
+    #[test]
+    fn test_centroid() {
+        assert_eq!(centroid([]), None);
+        assert_eq!(
+            centroid([Vec2::new(0., 0.), Vec2::new(2., 2.)]),
+            Some(Vec2::new(1., 1.))
         );
     }
 
@@ -645,9 +669,6 @@ mod shape_tests {
         // Rotated by PI: each corner mirrored through the center
         let center = (shape.top_left + shape.bottom_right) / 2.;
         let rotated = shape.rotate(&Angle(std::f32::consts::PI));
-        assert_corners_eq(
-            corners(&rotated),
-            corners(&shape.map(|p| 2. * center - p)),
-        );
+        assert_corners_eq(corners(&rotated), corners(&shape.map(|p| 2. * center - p)));
     }
 }
