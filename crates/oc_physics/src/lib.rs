@@ -443,9 +443,8 @@ where
             return PixelOutcome::Stop;
         }
 
-        let volumes = self
-            .object
-            .volumes(pixel, !self.ignore_underground, self.w, self.mod_);
+        // Object volumes at this pixel, computed only if a collision test needs them
+        let mut volumes = None;
 
         let mut cache = match self.tile_cache.take() {
             Some(cache) if cache.xy == xy => cache,
@@ -473,7 +472,7 @@ where
                 *o,
                 *other,
                 pixel,
-                &volumes,
+                &mut volumes,
                 &mut cache.volumes[k],
                 &mut cache.intercept[k],
             ) {
@@ -496,13 +495,13 @@ where
         })
     }
 
-    /// Does object (whose volumes at `pixel` are `volumes`) collide with `other` (identified by `o`) ?
+    /// Does object (whose volumes at `pixel` are lazily computed in `volumes`) collide with `other` (identified by `o`) ?
     fn collide_with(
         &mut self,
         o: Z,
         other: &dyn Physic,
         pixel: WorldVec3,
-        volumes: &PhysicVolumes,
+        volumes: &mut Option<PhysicVolumes>,
         other_volumes: &mut Option<PhysicVolumes>,
         intercept_rolled: &mut bool,
     ) -> bool {
@@ -540,8 +539,29 @@ where
             )
         });
 
-        self.intercepted_by(other, volumes2, pixel, intercept_rolled)
-            || self.volumes_collide(volumes, volumes2, o)
+        if self.intercepted_by(other, volumes2, pixel, intercept_rolled) {
+            return true;
+        }
+
+        // No need of object volumes if other allows it everywhere (most of the time)
+        if !self.prohibited_by(volumes2) {
+            return false;
+        }
+
+        let volumes = volumes.get_or_insert_with(|| {
+            self.object
+                .volumes(pixel, !self.ignore_underground, self.w, self.mod_)
+        });
+        self.volumes_collide(volumes, volumes2, o)
+    }
+
+    /// Does one of `volumes2` prohibit this object ?
+    fn prohibited_by(&self, volumes2: &PhysicVolumes) -> bool {
+        self.kind.is_some_and(|kind| {
+            volumes2
+                .iter()
+                .any(|(_, traversability2, _)| !traversability2.allow(kind))
+        })
     }
 
     /// Is `pixel` close enough to the object origin to ignore collisions
@@ -1203,6 +1223,69 @@ mod tests {
         // Then
         assert_eq!(lookups.get(), 0);
         assert!(events.is_empty());
+    }
+
+    /// Only `other` (id 1), and only on tile `at`.
+    fn only_on_tile<'a>(
+        other: &'a dyn Physic,
+        at: Xy,
+    ) -> impl Fn(Xy) -> Vec<(MyObjectId, &'a dyn Physic)> {
+        move |xy| match xy == at {
+            true => vec![(MyObjectId(1), other)],
+            false => vec![],
+        }
+    }
+
+    /// Object starting on the tile of an obstacle collides with it
+    #[test]
+    fn test_projectile_collides_in_start_tile() {
+        // Given: object and obstacle on tile 1,0
+        let w = world(1000, 1.0).with_geo_pixels_per_tile(5);
+        let object = moving_object([5.0, 2.0, 5.0], translation([1.0, 0.0, 0.0], 1.0));
+        let obstacle = MyIndividual([8.0, 2.0, 0.0].into());
+
+        // When
+        let (position, forces, events) =
+            run_step(&w, &object, only_on_tile(&obstacle, Xy(1, 0)), 0);
+
+        // Then
+        let expected_position: WorldVec3 = [8.0, 2.0, 5.0].into();
+        assert_eq!(position, expected_position);
+        assert_eq!(forces, Vec::<Force>::new());
+        assert_eq!(
+            events,
+            vec![Event::Collision(
+                MyObjectId(0),
+                MyObjectId(1),
+                TickProgress(0.)
+            )]
+        );
+    }
+
+    /// Object volumes are computed at each pixel: an obstacle on a later tile is hit
+    #[test]
+    fn test_volumes_follow_pixel_across_tiles() {
+        // Given: object on tile 0,0, obstacle on tile 2,0
+        let w = world(1000, 1.0).with_geo_pixels_per_tile(5);
+        let object = moving_object([1.0, 2.0, 5.0], translation([1.0, 0.0, 0.0], 2.0));
+        let obstacle = MyIndividual([13.0, 2.0, 0.0].into());
+
+        // When
+        let (position, forces, events) =
+            run_step(&w, &object, only_on_tile(&obstacle, Xy(2, 0)), 0);
+
+        // Then
+        let expected_position: WorldVec3 = [13.0, 2.0, 5.0].into();
+        assert_eq!(position, expected_position);
+        assert_eq!(forces, Vec::<Force>::new());
+        assert_eq!(
+            events,
+            vec![Event::Collision(
+                MyObjectId(0),
+                MyObjectId(1),
+                TickProgress(0.)
+            )]
+        );
     }
 
     fn run_intercept(intercept: f32) -> StepResult {
