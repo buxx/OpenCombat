@@ -84,6 +84,12 @@ pub trait Polygon {
     }
 }
 
+impl Polygon for [WorldVec2] {
+    fn points(&self) -> &[WorldVec2] {
+        self
+    }
+}
+
 type P = (f32, f32);
 
 // Warning: IA generated
