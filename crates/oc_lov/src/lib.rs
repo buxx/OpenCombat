@@ -168,6 +168,16 @@ where
         modifier: Modifier,
         opacity: &mut CumulatedOpacity,
     ) {
+        // No bonus can apply: skip the end area scan
+        if matches!(modifier, Modifier::None(_)) {
+            return;
+        }
+        let distance = start.distance(end) / self.w.geo_pixels_per_meters();
+        // Bonus is not applicable when watcher is too close
+        if distance < self.w.hide_opacity_bonus_ends().0 {
+            return;
+        }
+
         let Some(TileXy(end_tile)) = TileXy::try_from_pixels(end.to_vec2(), self.w) else {
             return;
         };
@@ -201,14 +211,10 @@ where
         };
 
         if bonus > 0.0 {
-            let distance = start.distance(end) / self.w.geo_pixels_per_meters();
-            // Bonus is not applicable when watcher is too close
-            if distance >= self.w.hide_opacity_bonus_ends().0 {
-                // Bonus is applied + bonus per meters
-                let bonus = bonus + distance * bonus * self.w.hide_opacity_bonus_meter_factor();
-                let best_opacity = apply_best_opacity.then_some(best_opacity).unwrap_or(0.0);
-                opacity.0 = (opacity.0 + bonus + best_opacity).min(1.0);
-            }
+            // Bonus is applied + bonus per meters
+            let bonus = bonus + distance * bonus * self.w.hide_opacity_bonus_meter_factor();
+            let best_opacity = apply_best_opacity.then_some(best_opacity).unwrap_or(0.0);
+            opacity.0 = (opacity.0 + bonus + best_opacity).min(1.0);
         }
     }
 }
@@ -586,6 +592,74 @@ mod test {
                 }]
             }
         )
+    }
+
+    #[test]
+    fn test_none_modifier_same_path() {
+        // Given: 10x10 world, one opaque tile on the ray
+        let w = WorldConfig::new(10, 10).with_geo_pixels_per_tile(5);
+        let calls = std::cell::Cell::new(0usize);
+        let at = |xy: Xy, _| {
+            calls.set(calls.get() + 1);
+            let opacity = if xy == Xy(5, 2) { 1.0 } else { 0.0 };
+            vec![Step {
+                opacity: Opacity(opacity),
+                crawling_opacity_bonus: 0.0,
+                hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
+            }]
+        };
+
+        // When: straight ray from tile (0, 2) to tile (7, 2)
+        let path = PathBuilder::new(&w, at).build(
+            [1., 11., 0.].into(),
+            [36., 11., 0.].into(),
+            0,
+            Modifier::None(false),
+        );
+
+        // Then
+        assert_eq!(
+            path,
+            Path {
+                sections: vec![
+                    Section {
+                        start: [1., 11., 0.].into(),
+                        stop: [25., 11., 0.].into(),
+                        opacity: CumulatedOpacity(0.),
+                    },
+                    Section {
+                        start: [25., 11., 0.].into(),
+                        stop: [36., 11., 0.].into(),
+                        opacity: CumulatedOpacity(1.),
+                    },
+                ]
+            }
+        );
+        // Only tiles (1, 2) to (5, 2) were entered, no end area scan
+        assert_eq!(calls.get(), 5);
+    }
+
+    #[test]
+    fn test_hiding_too_close_no_bonus() {
+        // Given: watcher 1 meter away from target
+        let w = WorldConfig::new(10, 1).with_geo_pixels_per_tile(5);
+        let at = |_, _| {
+            vec![Step {
+                opacity: Opacity(0.1),
+                crawling_opacity_bonus: 0.0,
+                hiding_opacity_bonus: 0.3,
+                collision_ignorable: false,
+            }]
+        };
+        let (start, end) = ([2., 0., 0.].into(), [7., 0., 0.].into());
+
+        // When
+        let hiding = PathBuilder::new(&w, at).build(start, end, 0, Modifier::Hiding);
+        let none = PathBuilder::new(&w, at).build(start, end, 0, Modifier::None(false));
+
+        // Then
+        assert_eq!(hiding, none);
     }
 
     #[test]
