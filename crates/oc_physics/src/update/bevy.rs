@@ -13,10 +13,10 @@ use oc_utils::{bevy::EntityMapping, let_ok, let_some};
 pub struct SetPositionEvent<I>(pub I, pub WorldVec3, pub WorldVec3); // new, before
 
 #[derive(Debug, Event)]
-pub struct SetTileEvent<I>(pub I, pub WorldTileIndex, pub WorldTileIndex); // new, before
+pub struct SetTileEvent<I>(pub I, pub WorldTileIndex);
 
 #[derive(Debug, Event)]
-pub struct SetRegionEvent<I>(pub I, pub WorldRegionIndex, pub WorldRegionIndex); // new, before
+pub struct SetRegionEvent<I>(pub I, pub WorldRegionIndex);
 
 #[derive(Debug, Event)]
 pub struct PushForceEvent<I>(pub I, pub crate::Force);
@@ -57,11 +57,11 @@ pub fn on_update_physics<
         super::Update::SetPosition(position2, position1) => {
             commands.trigger(SetPositionEvent(i, *position2, *position1));
         }
-        super::Update::SetTile(tile2, tile1) => {
-            commands.trigger(SetTileEvent(i, *tile2, *tile1));
+        super::Update::SetTile(tile) => {
+            commands.trigger(SetTileEvent(i, *tile));
         }
-        super::Update::SetRegion(region2, region1) => {
-            commands.trigger(SetRegionEvent(i, *region2, *region1));
+        super::Update::SetRegion(region) => {
+            commands.trigger(SetRegionEvent(i, *region));
         }
         super::Update::PushForce(force) => {
             commands.trigger(PushForceEvent(i, force.clone()));
