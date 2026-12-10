@@ -38,7 +38,7 @@ pub fn on_update_individual_physics(
     let refresh = {
         let_some!(individual = index.get_individual_mut(i), return);
         match update {
-            oc_physics::update::Update::SetTile(tile, _) => {
+            oc_physics::update::Update::SetTile(tile) => {
                 let position = individual.position(w);
                 individual.set_tile(*tile);
                 Some(position)
@@ -47,7 +47,7 @@ pub fn on_update_individual_physics(
                 individual.set_position(*position);
                 None
             }
-            oc_physics::update::Update::SetRegion(_, _)
+            oc_physics::update::Update::SetRegion(_)
             | oc_physics::update::Update::PushForce(_)
             | oc_physics::update::Update::RemoveForce(_) => None,
         }

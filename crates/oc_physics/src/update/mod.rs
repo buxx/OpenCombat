@@ -10,8 +10,8 @@ pub mod bevy;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     SetPosition(WorldVec3, WorldVec3),             // new, before
-    SetTile(WorldTileIndex, WorldTileIndex),       // new, before
-    SetRegion(WorldRegionIndex, WorldRegionIndex), // new, before
+    SetTile(WorldTileIndex),
+    SetRegion(WorldRegionIndex),
     PushForce(Force),
     RemoveForce(Force),
 }

@@ -514,11 +514,11 @@ where
         let region: WorldRegionIndex = region.into_(w);
 
         if subject.tile() != tile {
-            updates.push(Update::SetTile(tile, subject.tile()));
+            updates.push(Update::SetTile(tile));
         }
 
         if subject.region() != region {
-            updates.push(Update::SetRegion(region, subject.region()));
+            updates.push(Update::SetRegion(region));
         }
     }
 
@@ -554,14 +554,14 @@ where
                 after: *position,
             })
         }
-        Update::SetTile(tile_, _) => {
+        Update::SetTile(tile_) => {
             subject.set_tile(*tile_);
             Some(Effect::Tile {
                 _before: tile,
                 _after: *tile_,
             })
         }
-        Update::SetRegion(region_, _) => {
+        Update::SetRegion(region_) => {
             subject.set_region(*region_);
             Some(Effect::Region {
                 before: region,
