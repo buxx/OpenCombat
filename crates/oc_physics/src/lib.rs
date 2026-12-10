@@ -95,7 +95,6 @@ pub trait UpdatePhysic: Physic + Material {
     fn set_position(&mut self, value: WorldVec3);
     fn push_force(&mut self, value: Force);
     fn remove_force(&mut self, value: &Force);
-    fn set_volumes(&self, value: Vec<(Volume, Traversability)>);
 }
 
 // TODO: gravité
@@ -132,10 +131,6 @@ pub enum Event<T: serde::Serialize> {
 pub enum ProximityKind {
     Fly,
     Impact,
-}
-
-pub trait World<Z> {
-    fn at(&self, xy: Xy) -> Vec<(Z, Box<dyn Physic>)>;
 }
 
 /// Apply forces of `object` during `delta` seconds.

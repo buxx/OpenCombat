@@ -133,10 +133,6 @@ impl UpdatePhysic for Projectile {
     fn remove_force(&mut self, value: &Force) {
         each!(self, p => p.forces.retain(|f| f != value))
     }
-
-    fn set_volumes(&self, _value: Vec<(Volume, Traversability)>) {
-        // Never need to update projectile volume
-    }
 }
 
 impl Geo for Projectile {

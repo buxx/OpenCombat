@@ -24,13 +24,6 @@ pub struct PushForceEvent<I>(pub I, pub crate::Force);
 #[derive(Debug, Event)]
 pub struct RemoveForceEvent<I>(pub I, pub crate::Force);
 
-#[derive(Debug, Event)]
-pub struct SetVolumesEvent<I>(
-    pub I,
-    pub Vec<(crate::volume::Volume, Traversability)>,
-    pub Vec<(crate::volume::Volume, Traversability)>,
-); // new, before
-
 #[derive(Debug, Component)]
 pub struct Position(pub WorldVec3);
 
@@ -75,9 +68,6 @@ pub fn on_update_physics<
         }
         super::Update::RemoveForce(force) => {
             commands.trigger(RemoveForceEvent(i, force.clone()));
-        }
-        super::Update::SetVolumes(volumes2, volumes1) => {
-            commands.trigger(SetVolumesEvent(i, volumes2.clone(), volumes1.clone()));
         }
     }
 }
@@ -147,18 +137,6 @@ fn on_remove_force_event<I: Hash + Eq + Send + Sync + 'static>(
     component.0.retain(|f| f != &event.1);
 }
 
-fn on_set_volume<I: Hash + Eq + Send + Sync + 'static>(
-    event: On<SetVolumesEvent<I>>,
-    mut query: Query<&mut Volumes>,
-    state: Res<EntityMapping<I>>,
-) {
-    let_some!(entity = state.get(&event.0), return);
-    let_ok!(mut component = query.get_mut(*entity), return);
-    // tracing::trace!(name="update-individual-region", i=?region.0, region=?region.1);
-
-    component.0 = event.1.clone();
-}
-
 #[derive(Debug)]
 pub struct PhysicsPlugin<I: Hash + Eq + Send + Sync + 'static, E: Event + UpdatePhysicsEvent<I>> {
     _marker: std::marker::PhantomData<(I, E)>,
@@ -183,7 +161,6 @@ impl<I: Hash + Eq + Send + Sync + std::fmt::Debug + 'static, E: Event + UpdatePh
             .add_observer(on_set_tile_event::<I>)
             .add_observer(on_set_region_event::<I>)
             .add_observer(on_push_force_event::<I>)
-            .add_observer(on_set_volume::<I>)
             .add_observer(on_remove_force_event::<I>);
     }
 }

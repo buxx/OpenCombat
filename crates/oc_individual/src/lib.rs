@@ -495,10 +495,6 @@ impl UpdatePhysic for Individual {
     fn remove_force(&mut self, value: &Force) {
         self.forces.retain(|f| f != value)
     }
-
-    fn set_volumes(&self, _value: Vec<(Volume, Traversability)>) {
-        // No update volume of an individual (for now ...)
-    }
 }
 
 impl Geo for Individual {
