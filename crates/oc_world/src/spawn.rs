@@ -93,10 +93,9 @@ pub fn owned_spawn_zones(
                 return already;
             }
 
-            ownerships.all(|ownership| match (ownership, side) {
-                (Ownership::A, Side::A) | (Ownership::B, Side::B) => true,
-                (Ownership::Nobody, _) => already,
-                (Ownership::A, Side::B) | (Ownership::B, Side::A) | (Ownership::Both, _) => false,
+            ownerships.all(|ownership| match ownership {
+                Ownership::Nobody => already,
+                ownership => ownership.owner() == Some(side),
             })
         })
         .map(|zone| zone.name.clone())
