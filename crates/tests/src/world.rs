@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn test_alter_tiles() {
         let mut world = TestWorld::builder().build().make(&WorldConfig::new(2, 2));
-        world.alter_tiles(vec![altered(world.mod_())]);
+        let _ = world.alter_tiles(vec![altered(world.mod_())]);
         assert_altered(&world);
     }
 }

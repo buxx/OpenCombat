@@ -244,13 +244,22 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
         Update::AlterTiles(altered) => {
             let mut by_region: FxHashMap<WorldRegionIndex, Vec<AlteredTile>> = FxHashMap::default();
 
-            {
+            let walls = {
                 let mut world = state.world_mut();
                 for altered in &altered {
                     let region: WorldRegionIndex = altered.i.into_(&world.w);
                     by_region.entry(region).or_default().push(altered.clone());
                 }
-                world.alter_tiles(altered);
+                world.alter_tiles(altered)
+            };
+
+            // Navmesh triangulation is slow: don't hold the world lock meanwhile
+            if let Some(walls) = walls {
+                let w = state.world().w.clone();
+                let started = Instant::now();
+                let navmesh = walls.navmesh(&w);
+                let applied = state.world_mut().set_navmesh(walls.generation, navmesh);
+                tracing::debug!(name="navmesh-rebuilt", elapsed=?started.elapsed(), applied=applied);
             }
 
             by_region
