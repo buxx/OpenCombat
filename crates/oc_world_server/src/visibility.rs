@@ -106,7 +106,9 @@ impl<'a> Processor<'a> {
                 .flatten()
                 .map(|(vehicle, _)| vehicle)
                 .collect();
-            let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out);
+            let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
+                path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
+            };
             let bonus = match individual2.shot_recently(w) {
                 true => w.shoot_visibility_bonus(),
                 false => CumulatedOpacity(0.0),
@@ -196,7 +198,9 @@ impl<'a> Processor<'a> {
         ignore: &[VehicleIndex],
     ) -> Visibility {
         let (w, mod_) = (&self.world.w, &self.world.mod_);
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, ignore, xy, z, out);
+        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
+            path_objects_at(w, mod_, self.world, self.index, ignore, xy, z, out)
+        };
         points
             .iter()
             .map(|to| visibility(w, at, from, *to, Modifier::StandingTarget))
@@ -282,9 +286,8 @@ pub fn target_modifier(target: &Individual) -> Modifier {
 
 /// Opacity between a fire origin (`from`) and its `target` (see [`FireOpacity`]). Like
 /// [`visibility`], but tiles nature in the first [`oc_root::WorldConfig::ignore_firsts_physics_pixels`]
-/// are ignored, as projectile physics are. When `target_embarked`, obstacles in the last
-/// [`oc_root::WorldConfig::ignore_lasts_fire_opacity`] before the target are ignored too: the
-/// target is in (or near) a chassis, which is what the shooter really aims.
+/// are ignored, as projectile physics are, and obstacles near an embarked target (see
+/// [`oc_lov::Exclusion::fire`]).
 pub fn fire_opacity(
     w: &WorldConfig,
     at: impl Fn(Xy, f32, &mut Vec<oc_lov::Step>),
@@ -293,13 +296,7 @@ pub fn fire_opacity(
     modifier: Modifier,
     target_embarked: bool,
 ) -> FireOpacity {
-    let mut exclusion = oc_lov::Exclusion::fire(w);
-    if target_embarked {
-        exclusion = exclusion.with_near_end(w.ignore_lasts_fire_opacity());
-    }
-    let lov = oc_lov::PathBuilder::new(w, at)
-        .with_exclusion(exclusion)
-        .build(from, target, modifier);
+    let lov = oc_lov::PathBuilder::fire(w, at, target_embarked).build(from, target, modifier);
     let opacity = lov.fire_opacity(w);
     tracing::trace!(name="visibility-fire-opacity", from=?from, target=?target, opacity=?opacity);
     opacity
@@ -335,9 +332,11 @@ pub fn path_objects_at(
     }
 
     // Vehicle chassis blocks the view
-    if indexes.tile_vehicles(i).iter().any(|vehicle| {
-        !ignore.contains(vehicle) && world.vehicle(*vehicle).occupies_z(z, w, mod_)
-    }) {
+    if indexes
+        .tile_vehicles(i)
+        .iter()
+        .any(|vehicle| !ignore.contains(vehicle) && world.vehicle(*vehicle).occupies_z(z, w, mod_))
+    {
         out.push(oc_lov::Step::opaque());
     }
 
