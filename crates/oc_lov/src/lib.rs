@@ -103,7 +103,7 @@ where
         let near_start = self.exclusion.near_start.pixels(self.w);
         let near_start_ignorable = self.exclusion.near_start_ignorable.pixels(self.w);
         let near_end = self.exclusion.near_end.pixels(self.w);
-        let ignore_end_opacity = matches!(modifier, Modifier::None(true));
+        let ignore_end_opacity = matches!(modifier, Modifier::LikeStanding);
 
         // Ceil to prevent > 0 been cast to 0
         let start_ = (
@@ -210,7 +210,7 @@ where
         opacity: &mut CumulatedOpacity,
     ) {
         // No bonus can apply: skip the end area scan
-        if matches!(modifier, Modifier::None(_)) {
+        if matches!(modifier, Modifier::Point | Modifier::LikeStanding) {
             return;
         }
         let distance = start.distance(end) / self.w.geo_pixels_per_meters();
@@ -245,16 +245,15 @@ where
             }
         }
 
-        let (bonus, apply_best_opacity) = match modifier {
-            Modifier::Hiding => (best_hiding_bonus, true),
-            Modifier::Crawling => (best_crawling_bonus, true),
-            Modifier::None(best_opacity) => (0.0, best_opacity),
+        let bonus = match modifier {
+            Modifier::Hiding => best_hiding_bonus,
+            Modifier::Crawling => best_crawling_bonus,
+            Modifier::Point | Modifier::LikeStanding => return,
         };
 
         if bonus > 0.0 {
             // Bonus is applied + bonus per meters
             let bonus = bonus + distance * bonus * self.w.hide_opacity_bonus_meter_factor();
-            let best_opacity = apply_best_opacity.then_some(best_opacity).unwrap_or(0.0);
             opacity.0 = (opacity.0 + bonus + best_opacity).min(1.0);
         }
     }
@@ -339,8 +338,13 @@ impl Step {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Modifier {
-    None(bool), // bool = apply "best opacity" or not
+    /// Target is a point: every tile up to it counts
+    Point,
+    /// Target not hided by its tile (last tile opacity is ignored)
+    LikeStanding,
+    /// Hiding target: best hiding bonus and best opacity around the target are added
     Hiding,
+    /// Crawling target: best crawling bonus and best opacity around the target are added
     Crawling,
 }
 
@@ -365,7 +369,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -416,7 +420,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -460,7 +464,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -509,7 +513,7 @@ mod test {
                 near_start: Meters(999.),
                 ..Default::default()
             })
-            .build(start.into(), end.into(), Modifier::None(false));
+            .build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -656,7 +660,7 @@ mod test {
         let path = PathBuilder::new(&w, at).build(
             [1., 11., 0.].into(),
             [36., 11., 0.].into(),
-            Modifier::None(false),
+            Modifier::Point,
         );
 
         // Then
@@ -697,7 +701,7 @@ mod test {
 
         // When
         let hiding = PathBuilder::new(&w, at).build(start, end, Modifier::Hiding);
-        let none = PathBuilder::new(&w, at).build(start, end, Modifier::None(false));
+        let none = PathBuilder::new(&w, at).build(start, end, Modifier::Point);
 
         // Then
         assert_eq!(hiding, none);
@@ -740,7 +744,7 @@ mod test {
         let diagonal: WorldVec3 = [48., 48., 0.].into();
         let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(near_start(2.));
         let opacity = |end| {
-            let path = builder.build(start, end, Modifier::None(false));
+            let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
         };
 
@@ -751,7 +755,7 @@ mod test {
         // And without exclusion both are blocked
         let builder = PathBuilder::new(&w, opaque_at(&opaque));
         let opacity = |end| {
-            let path = builder.build(start, end, Modifier::None(false));
+            let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
         };
         assert_eq!(opacity(straight), 1.);
@@ -766,7 +770,7 @@ mod test {
         let (start, end) = ([2., 2., 0.].into(), [47., 2., 0.].into());
         let opacity = |exclusion| {
             let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(exclusion);
-            let path = builder.build(start, end, Modifier::None(false));
+            let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
         };
 
@@ -783,7 +787,7 @@ mod test {
 
         let path = PathBuilder::new(&w, opaque_at(&opaque))
             .with_exclusion(near_end(2.))
-            .build(p, p, Modifier::None(false));
+            .build(p, p, Modifier::Point);
 
         assert!(path.sections.is_empty());
     }
@@ -817,7 +821,7 @@ mod test {
                 near_start_ignorable: Meters::from_pixels(16., &w),
                 ..Default::default()
             })
-            .build(start.into(), end.into(), Modifier::None(false));
+            .build(start.into(), end.into(), Modifier::Point);
 
         // Then: 3 tiles with only obstacle, 2 tiles with both
         let opacity = path.sections.last().unwrap().opacity.0;
@@ -854,7 +858,7 @@ mod diagonal_wall_test {
                 let start = [sx as f32 * 2., 10., 0.];
                 let end = [ex as f32 + 20., 80., 0.];
                 let path =
-                    PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
+                    PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
                 let opacity = path.sections.last().unwrap().opacity;
                 if opacity.0 < 1.0 {
                     leaks.push((start, end));

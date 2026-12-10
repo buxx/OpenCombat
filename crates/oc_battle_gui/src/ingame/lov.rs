@@ -247,7 +247,7 @@ fn on_update_lov_for(
 
     let stop = position.extend(stop_tile.z_pixels(&g.w) + lov.stop_plus_z.pixels(&g.w));
     let at = |xy, z| path_objects_at(&g.w, &g.mod_, &world, xy, z);
-    let modifier = oc_lov::Modifier::None(false);
+    let modifier = oc_lov::Modifier::Point;
     // Like server visibilities, ignore firsts tiles (like the wall the individual stands against)
     let path = oc_lov::PathBuilder::sight(&g.w, at).build(start, stop, modifier);
 
