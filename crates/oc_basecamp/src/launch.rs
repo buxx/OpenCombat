@@ -14,7 +14,6 @@ use oc_mod::Mod;
 use oc_root::side::Side;
 use oc_root::uuids::SquadUuid;
 use oc_world::{
-    flag::Ownership,
     snapshot::{IndividualState, State},
     spawn::SpawnZoneName,
 };
@@ -331,11 +330,7 @@ pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Resu
     }
     deaths.save(&dir)?;
 
-    battle.update_status(state.flags.iter().map(|(_, ownership)| match ownership {
-        Ownership::A => Some(Side::A),
-        Ownership::B => Some(Side::B),
-        Ownership::Nobody | Ownership::Both => None,
-    }));
+    battle.update_status(state.flags.iter().map(|(_, ownership)| ownership.owner()));
 
     Ok(())
 }

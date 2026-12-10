@@ -1,5 +1,6 @@
 use derive_more::Constructor;
 use oc_root::geo::WorldVec2;
+use oc_root::side::Side;
 use oc_utils::d2::Shape;
 use oc_utils::polygon::Polygon;
 
@@ -70,6 +71,41 @@ pub enum Ownership {
     Both,
 }
 
+impl Ownership {
+    /// Ownership given which sides are present
+    pub fn from_presence(a: bool, b: bool) -> Self {
+        match (a, b) {
+            (true, true) => Ownership::Both,
+            (true, false) => Ownership::A,
+            (false, true) => Ownership::B,
+            (false, false) => Ownership::Nobody,
+        }
+    }
+
+    /// The single side owning this flag (`None` if nobody or contested)
+    pub fn owner(&self) -> Option<Side> {
+        match self {
+            Ownership::A => Some(Side::A),
+            Ownership::B => Some(Side::B),
+            Ownership::Nobody | Ownership::Both => None,
+        }
+    }
+
+    /// True if `side` owns (or shares) this flag
+    pub fn owned_by(&self, side: Side) -> bool {
+        *self == Ownership::Both || self.owner() == Some(side)
+    }
+}
+
+impl From<Side> for Ownership {
+    fn from(side: Side) -> Self {
+        match side {
+            Side::A => Ownership::A,
+            Side::B => Ownership::B,
+        }
+    }
+}
+
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Constructor, Clone, PartialEq, Default)]
 pub struct Flags(Vec<(Flag, Ownership)>);
@@ -82,13 +118,7 @@ impl Flags {
             let is_a_control = a_spawns.iter().any(|s| s.include_shape(&flag.shape()));
             let is_b_control = b_spawns.iter().any(|s| s.include_shape(&flag.shape()));
 
-            let flag_ownership = match (is_a_control, is_b_control) {
-                (true, true) => Ownership::Both,
-                (true, false) => Ownership::A,
-                (false, true) => Ownership::B,
-                (false, false) => Ownership::Nobody,
-            };
-            ownerships.push((flag, flag_ownership));
+            ownerships.push((flag, Ownership::from_presence(is_a_control, is_b_control)));
         }
 
         Self(ownerships)
@@ -100,5 +130,50 @@ impl Flags {
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut (Flag, Ownership)> {
         self.0.iter_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(Ownership::A, Some(Side::A))]
+    #[case(Ownership::B, Some(Side::B))]
+    #[case(Ownership::Nobody, None)]
+    #[case(Ownership::Both, None)]
+    fn test_owner(#[case] ownership: Ownership, #[case] expected: Option<Side>) {
+        assert_eq!(ownership.owner(), expected);
+    }
+
+    #[rstest]
+    #[case(Ownership::A, Side::A, true)]
+    #[case(Ownership::A, Side::B, false)]
+    #[case(Ownership::B, Side::A, false)]
+    #[case(Ownership::B, Side::B, true)]
+    #[case(Ownership::Both, Side::A, true)]
+    #[case(Ownership::Both, Side::B, true)]
+    #[case(Ownership::Nobody, Side::A, false)]
+    #[case(Ownership::Nobody, Side::B, false)]
+    fn test_owned_by(#[case] ownership: Ownership, #[case] side: Side, #[case] expected: bool) {
+        assert_eq!(ownership.owned_by(side), expected);
+    }
+
+    #[rstest]
+    #[case(Side::A, Ownership::A)]
+    #[case(Side::B, Ownership::B)]
+    fn test_from_side(#[case] side: Side, #[case] expected: Ownership) {
+        assert_eq!(Ownership::from(side), expected);
+        assert_eq!(expected.owner(), Some(side));
+    }
+
+    #[rstest]
+    #[case(true, true, Ownership::Both)]
+    #[case(true, false, Ownership::A)]
+    #[case(false, true, Ownership::B)]
+    #[case(false, false, Ownership::Nobody)]
+    fn test_from_presence(#[case] a: bool, #[case] b: bool, #[case] expected: Ownership) {
+        assert_eq!(Ownership::from_presence(a, b), expected);
     }
 }
