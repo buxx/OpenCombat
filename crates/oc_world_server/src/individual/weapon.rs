@@ -83,12 +83,8 @@ impl Processor<'_> {
         let rayon = (THROW_SCATTER_METERS * (1.0 / divisor)).pixels(w)
             + (THROW_SCATTER_OPACITY_METERS * opacity).pixels(w);
 
-        let distance = fastrand::f32().sqrt() * rayon;
-        let angle = fastrand::f32() * std::f32::consts::TAU;
-        WorldVec2::new(
-            target.x + angle.cos() * distance,
-            target.y + angle.sin() * distance,
-        )
+        let (dx, dy) = oc_utils::random::in_disc(rayon, fastrand::f32(), fastrand::f32());
+        WorldVec2::new(target.x + dx, target.y + dy)
     }
 
     pub fn grenade_of(
