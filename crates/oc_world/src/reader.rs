@@ -84,99 +84,76 @@ impl MapReader {
     }
 
     fn layer(&self, name: &str) -> Result<Layer<'_>, MapReaderError> {
-        match self
-            .map
+        self.map
             .layers()
-            .filter(|layer| layer.name == name)
-            .collect::<Vec<Layer>>()
-            .first()
-        {
-            Some(layer) => Ok(*layer),
-            None => Result::Err(MapReaderError::LayerNotFound(format!(
-                "Failed to find layer '{}' in map",
+            .find(|layer| layer.name == name)
+            .ok_or_else(|| {
+                MapReaderError::LayerNotFound(format!("Failed to find layer '{}' in map", name))
+            })
+    }
+
+    fn image_layer(&self, name: &str) -> Result<ImageLayer<'_>, MapReaderError> {
+        match self.layer(name)?.layer_type() {
+            LayerType::Image(layer) => Ok(layer),
+            _ => Err(MapReaderError::InvalidLayer(format!(
+                "Layer '{}' in map is not an image layer",
                 name,
             ))),
         }
     }
 
-    fn background_image_layer(&self) -> Result<ImageLayer<'_>, MapReaderError> {
-        match self.layer(BACKGROUND_IMAGE_LAYER_NAME)?.layer_type() {
-            LayerType::Image(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an image layer",
-                BACKGROUND_IMAGE_LAYER_NAME,
+    fn layer_image(&self, name: &str) -> Result<Image, MapReaderError> {
+        self.image_layer(name)?.image.clone().ok_or_else(|| {
+            MapReaderError::InvalidLayer(format!("Layer '{}' in map must contains image", name))
+        })
+    }
+
+    fn object_layer(&self, name: &str) -> Result<ObjectLayer<'_>, MapReaderError> {
+        match self.layer(name)?.layer_type() {
+            LayerType::Objects(layer) => Ok(layer),
+            _ => Err(MapReaderError::InvalidLayer(format!(
+                "Layer '{}' in map is not an object layer",
+                name,
+            ))),
+        }
+    }
+
+    fn finite_tile_layer(&self, name: &str) -> Result<FiniteTileLayer<'_>, MapReaderError> {
+        match self.layer(name)?.layer_type() {
+            LayerType::Tiles(TileLayer::Finite(layer)) => Ok(layer),
+            LayerType::Tiles(TileLayer::Infinite(_)) => Err(MapReaderError::InvalidLayer(format!(
+                "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
+                name,
+            ))),
+            _ => Err(MapReaderError::InvalidLayer(format!(
+                "Layer '{}' in map is not an tile layer",
+                name,
             ))),
         }
     }
 
     fn background_image(&self) -> Result<Image, MapReaderError> {
-        match &self.background_image_layer()?.image {
-            Some(image) => Ok(image.clone()),
-            None => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in ma must contains image",
-                BACKGROUND_IMAGE_LAYER_NAME,
-            ))),
-        }
-    }
-
-    fn interiors_image_layer(&self) -> Result<ImageLayer<'_>, MapReaderError> {
-        match self.layer(INTERIORS_IMAGE_LAYER_NAME)?.layer_type() {
-            LayerType::Image(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an image layer",
-                INTERIORS_IMAGE_LAYER_NAME,
-            ))),
-        }
+        self.layer_image(BACKGROUND_IMAGE_LAYER_NAME)
     }
 
     fn interiors_image(&self) -> Result<Image, MapReaderError> {
-        match &self.interiors_image_layer()?.image {
-            Some(image) => Ok(image.clone()),
-            None => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map must contains image",
-                INTERIORS_IMAGE_LAYER_NAME,
-            ))),
-        }
+        self.layer_image(INTERIORS_IMAGE_LAYER_NAME)
     }
 
     fn interiors_zones_layer(&self) -> Result<ObjectLayer<'_>, MapReaderError> {
-        match self.layer(INTERIORS_ZONES_LAYER_NAME)?.layer_type() {
-            LayerType::Objects(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an object layer",
-                INTERIORS_ZONES_LAYER_NAME,
-            ))),
-        }
+        self.object_layer(INTERIORS_ZONES_LAYER_NAME)
     }
 
     fn spawn_zones_layer(&self) -> Result<ObjectLayer<'_>, MapReaderError> {
-        match self.layer(SPAWN_ZONES_LAYER_NAME)?.layer_type() {
-            LayerType::Objects(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an object layer",
-                SPAWN_ZONES_LAYER_NAME,
-            ))),
-        }
+        self.object_layer(SPAWN_ZONES_LAYER_NAME)
     }
 
     fn places_layer(&self) -> Result<ObjectLayer<'_>, MapReaderError> {
-        match self.layer(PLACES_LAYER_NAME)?.layer_type() {
-            LayerType::Objects(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an object layer",
-                PLACES_LAYER_NAME,
-            ))),
-        }
+        self.object_layer(PLACES_LAYER_NAME)
     }
 
     fn flags_layer(&self) -> Result<ObjectLayer<'_>, MapReaderError> {
-        match self.layer(FLAGS_LAYER_NAME)?.layer_type() {
-            LayerType::Objects(layer) => Ok(layer),
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an object layer",
-                FLAGS_LAYER_NAME,
-            ))),
-        }
+        self.object_layer(FLAGS_LAYER_NAME)
     }
 
     pub fn interiors(&self) -> Result<Vec<Interior>, MapReaderError> {
@@ -352,52 +329,15 @@ impl MapReader {
     }
 
     fn terrain_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        match self.layer(TERRAIN_LAYER_NAME)?.layer_type() {
-            LayerType::Tiles(layer) => match layer {
-                TileLayer::Finite(layer) => Ok(layer),
-                TileLayer::Infinite(_) => Result::Err(MapReaderError::InvalidLayer(format!(
-                    "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
-                    TERRAIN_LAYER_NAME,
-                ))),
-            },
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an tile layer",
-                TERRAIN_LAYER_NAME,
-            ))),
-        }
+        self.finite_tile_layer(TERRAIN_LAYER_NAME)
     }
 
     fn height_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        match self.layer(HEIGHT_LAYER_NAME)?.layer_type() {
-            LayerType::Tiles(layer) => match layer {
-                TileLayer::Finite(layer) => Ok(layer),
-                TileLayer::Infinite(_) => Result::Err(MapReaderError::InvalidLayer(format!(
-                    "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
-                    HEIGHT_LAYER_NAME,
-                ))),
-            },
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an tile layer",
-                HEIGHT_LAYER_NAME,
-            ))),
-        }
+        self.finite_tile_layer(HEIGHT_LAYER_NAME)
     }
 
-    fn decor_layer(&self) -> Result<(Layer<'_>, FiniteTileLayer<'_>), MapReaderError> {
-        let decor_layer = self.layer(DECOR_LAYER_NAME)?;
-        match decor_layer.layer_type() {
-            LayerType::Tiles(layer) => match layer {
-                TileLayer::Finite(layer_) => Ok((decor_layer, layer_)),
-                TileLayer::Infinite(_) => Result::Err(MapReaderError::InvalidLayer(format!(
-                    "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
-                    DECOR_LAYER_NAME,
-                ))),
-            },
-            _ => Result::Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an tile layer",
-                DECOR_LAYER_NAME,
-            ))),
-        }
+    fn decor_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
+        self.finite_tile_layer(DECOR_LAYER_NAME)
     }
 
     pub fn width(&self) -> Result<u32, MapReaderError> {
@@ -534,7 +474,7 @@ impl MapReader {
 
     /// Decor of each tile of the map (same order than `tiles`)
     pub fn decor(&self) -> Result<Vec<Option<Decor>>, MapReaderError> {
-        let (_, decor_layer) = self.decor_layer()?;
+        let decor_layer = self.decor_layer()?;
         let (decor_tileset_index, decor_tileset) = self.decor_tileset()?;
         let mut decor_tiles = vec![];
 
@@ -602,5 +542,46 @@ impl MapReader {
             flags,
             places,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader() -> MapReader {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps/height");
+        MapReader::new(&path).unwrap()
+    }
+
+    #[test]
+    fn test_missing_layer_error() {
+        let error = reader().object_layer("does_not_exist").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Layer not found: Failed to find layer 'does_not_exist' in map"
+        );
+    }
+
+    #[test]
+    fn test_wrong_layer_type_error() {
+        let error = reader().object_layer(TERRAIN_LAYER_NAME).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Invalid layer: Layer 'terrain' in map is not an object layer"
+        );
+    }
+
+    #[test]
+    fn test_build_all_maps() {
+        let maps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps");
+        for entry in std::fs::read_dir(maps).unwrap() {
+            let path = entry.unwrap().path();
+            if path.join("world.tmx").exists() {
+                MapReader::new(&path)
+                    .and_then(|reader| reader.build())
+                    .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
+            }
+        }
     }
 }
