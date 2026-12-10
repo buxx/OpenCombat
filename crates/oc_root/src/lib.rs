@@ -164,15 +164,17 @@ pub struct WorldConfig {
     /// higher than wide. The height is not changed.
     #[getset(set_with = "pub")]
     inaccuracy_lateral_factor: f32,
-    /// To prevent problems due to "square 3d" (when gunner is close to the edge)
+    /// Line of view/fire ignores every obstacle on tiles entered within this horizontal distance
+    /// from its start. To prevent problems due to "square 3d" (when gunner is close to the edge)
     #[getset(set_with = "pub")]
-    ignore_firsts_lov_tiles: u8,
+    ignore_firsts_lov: Meters,
     /// To prevent problems due to "square 3d" (when gunner is close to the edge)
     #[getset(set_with = "pub")]
     ignore_firsts_physics_pixels: u8,
-    /// Vehicle as target opacity ignores obstacles in these last pixels before the target
+    /// Line of fire on an embarked target ignores every obstacle on tiles entered within this
+    /// horizontal distance before the target
     #[getset(set_with = "pub")]
-    ignore_lasts_fire_opacity_pixels: u8,
+    ignore_lasts_fire_opacity: Meters,
     /// Consider individual proximity in this tile rayon
     #[getset(set_with = "pub")]
     proximity_individual_rayon: u64,
@@ -327,9 +329,10 @@ impl WorldConfig {
         let opacity_aim_error = 0.05;
         let inaccuracy_depth_factor = 15.0;
         let inaccuracy_lateral_factor = 5.0;
-        let ignore_firsts_lov_tiles = 5;
+        let meters_per_tile = geo_pixels_per_tile as f32 / geo_pixels_per_meters;
+        let ignore_firsts_lov = Meters(5. * meters_per_tile);
         let ignore_firsts_physics_pixels = (geo_pixels_per_tile * 13).clamp(0, 255) as u8;
-        let ignore_lasts_fire_opacity_pixels = (geo_pixels_per_tile * 4).clamp(0, 255) as u8;
+        let ignore_lasts_fire_opacity = Meters(4. * meters_per_tile);
 
         let proximity_individual_rayon = 4;
         let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50));
@@ -404,9 +407,9 @@ impl WorldConfig {
             opacity_aim_error,
             inaccuracy_depth_factor,
             inaccuracy_lateral_factor,
-            ignore_firsts_lov_tiles,
+            ignore_firsts_lov,
             ignore_firsts_physics_pixels,
-            ignore_lasts_fire_opacity_pixels,
+            ignore_lasts_fire_opacity,
             proximity_individual_rayon,
             proximity_projectile_fly_tick_increase_value,
             proximity_projectile_impact_tick_increase_value,
