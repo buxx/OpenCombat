@@ -359,10 +359,12 @@ fn accuracy(
     };
 
     let distance = Meters::from_pixels(from.distance(target), w);
-    let at = |xy, z, out: &mut Vec<oc_lov::Step>| crate::ingame::lov::path_objects_at(w, mod_, world, xy, z, out);
+    let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
+        crate::ingame::lov::path_objects_at(w, mod_, world, xy, z, out)
+    };
     let modifier = oc_lov::Modifier::Point;
     // Like server fire opacity, tiles nature ignored by projectile physics near `from` are ignored
-    let path = oc_lov::PathBuilder::fire(w, at).build(from, target, modifier);
+    let path = oc_lov::PathBuilder::fire(w, at, target_embarked).build(from, target, modifier);
     let fire_opacity = path.fire_opacity(w);
     let (opacity, opaque) = (fire_opacity.opacity, fire_opacity.opaque);
     let sections = path
