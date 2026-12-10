@@ -48,12 +48,12 @@ pub const DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS: Meters = Meters(1.5);
 #[derive(Debug, Clone, PartialEq, Constructor)]
 #[allow(clippy::too_many_arguments)]
 pub struct Mod {
-    name: String,
-    version: u32,
-    a_name: String,
-    b_name: String,
-    a_color: [u8; 3],
-    b_color: [u8; 3],
+    pub name: String,
+    pub version: u32,
+    pub a_name: String,
+    pub b_name: String,
+    pub a_color: [u8; 3],
+    pub b_color: [u8; 3],
     #[serde(skip, default)]
     pub natures: Vec<nature::IndexedNature>,
     /// Matching NatureIndex of `Alter`

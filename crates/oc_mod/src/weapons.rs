@@ -197,22 +197,22 @@ pub struct Gun<
     S: ArchivedDebug = Vec<IndexedShotMode>,
     R: ArchivedDebug = Option<SoundIndex>,
 > {
-    name: String,
-    amunitions: A,
-    magazines: M,
-    shots: S,
-    interval: Seconds,
-    velocity: MetersSeconds,
-    reload: Seconds,
+    pub name: String,
+    pub amunitions: A,
+    pub magazines: M,
+    pub shots: S,
+    pub interval: Seconds,
+    pub velocity: MetersSeconds,
+    pub reload: Seconds,
     #[serde(default)]
-    reload_sound: R,
-    aim: Seconds,
-    inaccuracy: f32,
+    pub reload_sound: R,
+    pub aim: Seconds,
+    pub inaccuracy: f32,
     /// Maximum distance the projectile flies (see [`WeaponKind::range`])
     #[serde(default)]
-    range: Option<Meters>,
+    pub range: Option<Meters>,
     /// Weight of the (unloaded) weapon
-    weight: Grams,
+    pub weight: Grams,
 }
 
 pub type GunRaw = Gun<Vec<String>, Vec<String>, Vec<ShotModeRaw>, Option<String>>;
