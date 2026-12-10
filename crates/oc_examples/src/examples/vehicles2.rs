@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use bevy::prelude::{Commands, On};
+use bevy::prelude::{Commands, On, Vec2};
 use clap::{Parser, ValueEnum};
 use oc_battle_gui::ingame::{GameConfigReceived, camera::move_::CenterCameraOn};
 use oc_individual::{Individual, IndividualIndex, squad::Squad};
@@ -140,11 +140,9 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
 
 /// Middle of the tanks, to center the camera on
 fn center(tanks: &[TankSetup]) -> WorldVec2 {
-    let sum = tanks.iter().fold(WorldVec2::new(0., 0.), |sum, tank| {
-        WorldVec2::new(sum.x + tank.position.x, sum.y + tank.position.y)
-    });
-    let count = tanks.len().max(1) as f32;
-    WorldVec2::new(sum.x / count, sum.y / count)
+    let center = oc_utils::d2::centroid(tanks.iter().map(|tank| Vec2::from(tank.position)))
+        .unwrap_or(Vec2::ZERO);
+    WorldVec2::new(center.x, center.y)
 }
 
 /// Full crew (all roles of the vehicle type) of each tank
