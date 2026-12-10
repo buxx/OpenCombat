@@ -115,6 +115,8 @@ individual_update_events! {
         SetWeapons(oc_individual::Weapons) => SetWeaponsEvent;
         SetSuppress(oc_root::behavior::Suppress) => SetSuppressEvent;
         SetMagazines(Vec<MagazineIndex>) => SetMagazinesEvent;
+        SetFatigue(oc_root::behavior::Fatigue) => SetFatigueEvent;
+        SetCarried(oc_root::physics::Grams) => SetCarriedEvent;
         MoveStepAccomplished(oc_root::geo::WorldVec2) => MoveStepAccomplishedEvent;
     }
     signals {
@@ -151,6 +153,8 @@ sync_individual_field!(on_set_behavior_event, SetBehaviorEvent, Behavior, behavi
 sync_individual_field!(on_set_forces_event, SetForcesEvent, Forces, forces);
 sync_individual_field!(on_set_weapons_event, SetWeaponsEvent, Weapons, weapons);
 sync_individual_field!(on_set_suppress_event, SetSuppressEvent, Suppress, suppress);
+sync_individual_field!(on_set_fatigue_event, SetFatigueEvent, Fatigue, fatigue);
+sync_individual_field!(on_set_carried_event, SetCarriedEvent, Carried, carried);
 sync_individual_field!(
     on_set_magazines_event,
     SetMagazinesEvent,
@@ -172,6 +176,12 @@ pub struct Suppress(pub oc_root::behavior::Suppress);
 
 #[derive(Debug, Deref, Component)]
 pub struct Magazines(pub Vec<MagazineIndex>);
+
+#[derive(Debug, Deref, Component)]
+pub struct Fatigue(pub oc_root::behavior::Fatigue);
+
+#[derive(Debug, Deref, Component)]
+pub struct Carried(pub oc_root::physics::Grams);
 
 #[cfg(feature = "debug")]
 pub fn setup(mut config: ResMut<GizmoConfigStore>) {
@@ -287,6 +297,7 @@ pub fn on_insert_individual(
                 Gesture(individual.1.gesture.clone()),
                 Magazines(individual.1.magazines.clone()),
                 Weapons(individual.1.weapons.clone()),
+                (Fatigue(individual.1.fatigue), Carried(individual.1.carried)),
             ),
             (
                 Direction(individual.1.gesture.direction()),
@@ -523,6 +534,8 @@ impl Plugin for IndividualPlugin {
             .add_observer(on_move_step_accomplished_event)
             .add_observer(on_set_suppress_event)
             .add_observer(on_set_magazines_event)
+            .add_observer(on_set_fatigue_event)
+            .add_observer(on_set_carried_event)
             .add_observer(on_refresh_render)
             .add_observer(on_prepare_open_squad_contextual_menu)
             .add_systems(
