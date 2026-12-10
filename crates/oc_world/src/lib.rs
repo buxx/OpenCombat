@@ -71,6 +71,20 @@ pub mod utils;
 pub mod visibility;
 pub mod wreck;
 
+/// Walls grid at a given navmesh generation, see [`World::alter_tiles`]
+#[derive(Debug, Clone)]
+pub struct WallsSnapshot {
+    pub generation: u64,
+    pub walls: Vec<bool>,
+}
+
+impl WallsSnapshot {
+    /// Build the navmesh of these walls (slow)
+    pub fn navmesh(&self, w: &WorldConfig) -> polyanya::Mesh {
+        navmesh::navmesh(w, &self.walls)
+    }
+}
+
 pub struct World {
     pub w: WorldConfig,
     pub mod_: Mod, // Maybe its place is not in world (when want to access, need to read lock World, but Mod never change)
@@ -92,6 +106,8 @@ pub struct World {
     pub smoke: Vec<Percent>,
     pub smoke_clouds: Vec<SmokeCloud>,
     pub navmesh: polyanya::Mesh,
+    /// Incremented each time walls change; tells if a rebuilt navmesh is still current
+    pub navmesh_generation: u64,
     pub visibilities: Visibilities,
     pub traces: BySide<IndividualTraces>,
     pub individuals: Vec<Individual>,
@@ -138,7 +154,11 @@ impl World {
         tiles
     }
 
-    pub fn alter_tiles(&mut self, altered: Vec<AlteredTile>) {
+    /// Alter tiles. When walls changed, returns their snapshot: the caller must rebuild the
+    /// navmesh from it ([`navmesh::navmesh`], possibly without holding the world lock) then
+    /// give it to [`World::set_navmesh`].
+    #[must_use]
+    pub fn alter_tiles(&mut self, altered: Vec<AlteredTile>) -> Option<WallsSnapshot> {
         let mod_ = &self.mod_;
         let mut walls_changed = false;
 
@@ -151,10 +171,25 @@ impl World {
             self.altered_tiles[i] = Some(altered);
         }
 
-        if walls_changed {
-            let walls = self.tiles.as_walls(mod_);
-            self.navmesh = navmesh::navmesh(&self.w, &walls);
+        if !walls_changed {
+            return None;
         }
+
+        self.navmesh_generation += 1;
+        Some(WallsSnapshot {
+            generation: self.navmesh_generation,
+            walls: self.tiles.as_walls(mod_),
+        })
+    }
+
+    /// Set navmesh rebuilt from given walls snapshot generation. Ignored (returns false) if walls
+    /// changed again since this snapshot.
+    pub fn set_navmesh(&mut self, generation: u64, navmesh: polyanya::Mesh) -> bool {
+        if generation != self.navmesh_generation {
+            return false;
+        }
+        self.navmesh = navmesh;
+        true
     }
 
     pub fn region_altered_tiles(&self, region: WorldRegionIndex) -> Vec<AlteredTile> {
@@ -429,7 +464,8 @@ mod tests {
         assert!(world.navmesh.point_in_mesh(center(other)));
 
         // When
-        world.alter_tiles(vec![AlteredTile::new(wall, rock)]);
+        let walls = world.alter_tiles(vec![AlteredTile::new(wall, rock)]).unwrap();
+        assert!(world.set_navmesh(walls.generation, walls.navmesh(&world.w)));
 
         // Then
         assert_eq!(world.tiles.at(wall).nature, rock);
@@ -441,5 +477,13 @@ mod tests {
         assert!(!world.navmesh.point_in_mesh(center(wall)));
         assert!(world.navmesh.point_in_mesh(center(other)));
         assert_eq!(*world.altered_tiles.at(other), None);
+
+        // A navmesh rebuilt from walls older than the last alteration is ignored
+        let first = world.alter_tiles(vec![AlteredTile::new(other, rock)]).unwrap();
+        let second = world.alter_tiles(vec![AlteredTile::new(other, grass)]).unwrap();
+        assert!(!world.set_navmesh(first.generation, first.navmesh(&world.w)));
+        assert!(world.navmesh.point_in_mesh(center(other)));
+        assert!(world.set_navmesh(second.generation, second.navmesh(&world.w)));
+        assert!(world.navmesh.point_in_mesh(center(other)));
     }
 }

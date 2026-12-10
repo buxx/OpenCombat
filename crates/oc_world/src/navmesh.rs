@@ -12,6 +12,7 @@ pub fn navmesh(w: &WorldConfig, grid: &[bool]) -> Mesh {
     let width = w.world_width_pixels() as f32;
     let cols = w.world_width();
     let height = w.world_height_pixels() as f32;
+    // FIXME: should be world_height? see simplify index
     let rows = w.world_width();
     let tile_size = w.geo_pixels_per_tile() as f32;
 
