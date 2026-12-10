@@ -34,7 +34,7 @@ impl Tile {
     }
 
     pub fn z_pixels(&self, w: &WorldConfig) -> f32 {
-        self.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters()
+        w.z_to_pixels(self.z)
     }
 }
 
@@ -73,7 +73,7 @@ impl Physic for Tile {
         WorldVec3::new(
             point[0],
             point[1],
-            self.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters(),
+            w.z_to_pixels(self.z),
         )
     }
 
@@ -294,6 +294,18 @@ mod test {
                 MyObjectId(1),
                 Default::default()
             )]
+        );
+    }
+
+    #[test]
+    fn test_z_pixels() {
+        let w = WorldConfig::new(10, 10).with_geo_pixels_per_meters(10.);
+        let tile = |z| Tile::new(WorldTileIndex(0), NatureIndex(0), z, Traversability::all());
+
+        assert_eq!(tile(0).z_pixels(&w), 0.);
+        assert_eq!(
+            tile(255).z_pixels(&w),
+            255. * w.geo_meters_per_z().0 * w.geo_pixels_per_meters()
         );
     }
 }

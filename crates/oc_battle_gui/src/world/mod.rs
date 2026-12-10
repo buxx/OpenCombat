@@ -539,7 +539,7 @@ impl World {
         let tile = TileXy::try_from_pixels(p, w)?;
         let tile = self.tile(w, tile)?;
         let z =
-            (tile.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters()) + plus_z.pixels(w);
+            w.z_to_pixels(tile.z) + plus_z.pixels(w);
         let p = [p.x, p.y, z];
         Some(p.into())
     }
