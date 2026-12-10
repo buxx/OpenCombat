@@ -409,6 +409,9 @@ impl Deployments {
             individual.magazines.push(magazine.index());
         }
 
+        // Then carried weight is periodically updated by server
+        individual.carried = individual.compute_carried(w, mod_);
+
         Ok(individual)
     }
 

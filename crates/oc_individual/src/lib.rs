@@ -29,11 +29,11 @@ use oc_root::WEAPON_Z_STANDUP;
 use oc_root::WcfgFrom;
 use oc_root::WcfgInto;
 use oc_root::WorldConfig;
-use oc_root::behavior::{Stun, Suppress};
+use oc_root::behavior::{Fatigue, FatigueState, Stun, Suppress};
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
 use oc_root::material::MaterialKind;
-use oc_root::physics::Meters;
+use oc_root::physics::{Grams, Meters};
 use oc_root::side::Side;
 use oc_root::utils::U8Progress;
 #[cfg(feature = "bevy")]
@@ -97,8 +97,13 @@ pub struct Individual {
     /// Intent is the intention of individual, like taking cover, to accomplish its defending behavior
     pub intent: Intent,
     pub suppress: Suppress,
+    /// Fatigue, increased by movements and carried weight, decreased at each tick
+    pub fatigue: Fatigue,
     pub weapons: Weapons,
     pub magazines: Vec<MagazineIndex>,
+    /// Carried weight (weapons, magazines). Not computed on demand but periodically (for
+    /// performances, see [`WorldConfig::encumbrance_tick`] and [`Individual::compute_carried`])
+    pub carried: Grams,
     /// Vehicle (and crew role in it) this individual is embarked in
     #[getset(set_with = "pub")]
     pub embarked: Option<(VehicleIndex, CrewRole)>,
@@ -124,6 +129,8 @@ pub enum Update {
     SetWeapons(Weapons),
     SetSuppress(Suppress),
     SetMagazines(Vec<MagazineIndex>),
+    SetFatigue(Fatigue),
+    SetCarried(Grams),
 }
 
 impl Region for Individual {
@@ -168,6 +175,8 @@ impl Individual {
             Update::SetWeapons(weapons) => self.weapons = weapons.clone(),
             Update::SetSuppress(suppress) => self.suppress = *suppress,
             Update::SetMagazines(magazines) => self.magazines = magazines.clone(),
+            Update::SetFatigue(fatigue) => self.fatigue = *fatigue,
+            Update::SetCarried(carried) => self.carried = *carried,
         }
 
         vec![]
@@ -220,8 +229,10 @@ impl Individual {
             Gesture::body(BodyGesture::StandUp(Direction::default())),
             Intent::Idle(Direction::default()),
             Suppress::zero(),
+            Fatigue::ZERO,
             Weapons::default(),
             vec![],
+            Grams::ZERO,
             None,
             None,
         )
@@ -249,6 +260,16 @@ impl Individual {
 
     pub fn with_magazines(mut self, value: Vec<MagazineIndex>) -> Self {
         self.magazines = value;
+        self
+    }
+
+    pub fn with_fatigue(mut self, value: Fatigue) -> Self {
+        self.fatigue = value;
+        self
+    }
+
+    pub fn with_carried(mut self, value: Grams) -> Self {
+        self.carried = value;
         self
     }
 
@@ -326,6 +347,61 @@ impl Individual {
 
     pub fn suppress_inaccuracy(&self, w: &WorldConfig) -> f32 {
         self.suppress.normalize() * w.suppress_inaccuracy()
+    }
+
+    /// Compute carried weight: base kit, weapons (with their filled magazine, proportionally to
+    /// its remaining rounds) and magazines. Grenades are not counted.
+    pub fn compute_carried(&self, w: &WorldConfig, mod_: &Mod) -> Grams {
+        let weapons: Grams = [&self.weapons.primary, &self.weapons.anti_tank]
+            .into_iter()
+            .flatten()
+            .map(|weapon| {
+                let filled = weapon
+                    .filled
+                    .map(|(magazine, _)| {
+                        let magazine = mod_.magazine(magazine);
+                        let capacity = magazine.capacity().max(1) as f32;
+                        magazine.weight() * (weapon.filled_count as f32 / capacity)
+                    })
+                    .unwrap_or(Grams::ZERO);
+                mod_.weapon(weapon.i).weight() + filled
+            })
+            .sum();
+        let magazines: Grams = self
+            .magazines
+            .iter()
+            .map(|magazine| mod_.magazine(*magazine).weight())
+            .sum();
+
+        w.individual_kit_weight() + weapons + magazines
+    }
+
+    /// Fatigue after an individual tick, according to current body gesture (movement) and
+    /// carried weight
+    pub fn next_fatigue(&self, w: &WorldConfig) -> Fatigue {
+        let increase = self.gesture.body.fatigue(w)
+            * (1.0 + self.carried.kilograms() * w.fatigue_weight_factor());
+        self.fatigue
+            .tick(increase, w.individual_tick_decrease_fatigue())
+    }
+
+    pub fn fatigue_state(&self) -> FatigueState {
+        self.fatigue.state()
+    }
+
+    /// Movement speed factor implied by fatigue (`1.0` when rested)
+    pub fn fatigue_speed_factor(&self, w: &WorldConfig) -> f32 {
+        (1.0 - self.fatigue.0 * w.fatigue_speed_factor()).max(0.0)
+    }
+
+    /// Reloading duration factor implied by fatigue (`1.0` when rested)
+    pub fn fatigue_reload_factor(&self, w: &WorldConfig) -> f32 {
+        1.0 + self.fatigue.0 * w.fatigue_reload_factor()
+    }
+
+    /// Aiming duration factor implied by fatigue (`1.0` when rested)
+    pub fn fatigue_aim_factor(&self, w: &WorldConfig) -> f32 {
+        1.0 + self.fatigue.0 * w.fatigue_aim_factor()
     }
 
     pub fn action_hud_label(&self) -> &str {
@@ -613,6 +689,16 @@ impl BodyGesture {
         }
     }
 
+    /// Fatigue increase (before weight factor) at individual tick implied by body gesture
+    pub fn fatigue(&self, w: &WorldConfig) -> f32 {
+        match self {
+            BodyGesture::StandUp(_) | BodyGesture::Prone(_) => 0.0,
+            BodyGesture::Walking(_) => w.walking_fatigue(),
+            BodyGesture::Running(_) => w.running_fatigue(),
+            BodyGesture::Crawling(_) => w.crawling_fatigue(),
+        }
+    }
+
     /// Reloading duration factor implied by body gesture (moving makes reload longer)
     pub fn reload_factor(&self, w: &WorldConfig) -> f32 {
         match self {
@@ -746,6 +832,56 @@ mod test {
     fn filled_weapon(count: u16) -> Weapon {
         let filled = Some((MagazineIndex(0), AmmunitionIndex(0)));
         Weapon::new(WeaponIndex(0), filled, count)
+    }
+
+    fn individual_with_body(body: BodyGesture) -> Individual {
+        let w = WorldConfig::new(1000, 1000);
+        Individual::fresh(&w, Side::A, WorldVec3::new(10., 10., 0.))
+            .with_gesture(Gesture::body(body))
+            .with_carried(Grams(24_000))
+            .with_fatigue(Fatigue(0.5))
+    }
+
+    #[test]
+    fn running_tires_more_than_crawling_which_tires_more_than_walking() {
+        let w = WorldConfig::new(1000, 1000);
+        let d = Direction::default();
+        let walk = individual_with_body(BodyGesture::Walking(d)).next_fatigue(&w);
+        let crawl = individual_with_body(BodyGesture::Crawling(d)).next_fatigue(&w);
+        let run = individual_with_body(BodyGesture::Running(d)).next_fatigue(&w);
+        assert!(walk < crawl, "{walk:?} {crawl:?}");
+        assert!(crawl < run, "{crawl:?} {run:?}");
+    }
+
+    #[test]
+    fn resting_recovers_fatigue() {
+        let w = WorldConfig::new(1000, 1000);
+        let fatigue =
+            individual_with_body(BodyGesture::StandUp(Direction::default())).next_fatigue(&w);
+        assert!(fatigue < Fatigue(0.5));
+    }
+
+    #[test]
+    fn heavier_load_tires_more() {
+        let w = WorldConfig::new(1000, 1000);
+        let running = individual_with_body(BodyGesture::Running(Direction::default()));
+        let light = running.clone().with_carried(Grams(10_000)).next_fatigue(&w);
+        let heavy = running.with_carried(Grams(40_000)).next_fatigue(&w);
+        assert!(light < heavy);
+    }
+
+    #[test]
+    fn fatigue_slows_and_lengthens_actions() {
+        let w = WorldConfig::new(1000, 1000);
+        let rested = individual_with_body(BodyGesture::StandUp(Direction::default()))
+            .with_fatigue(Fatigue::ZERO);
+        let tired = rested.clone().with_fatigue(Fatigue(1.0));
+        assert_eq!(rested.fatigue_speed_factor(&w), 1.0);
+        assert_eq!(rested.fatigue_aim_factor(&w), 1.0);
+        assert_eq!(rested.fatigue_reload_factor(&w), 1.0);
+        assert!(tired.fatigue_speed_factor(&w) < 1.0);
+        assert!(tired.fatigue_aim_factor(&w) > 1.0);
+        assert!(tired.fatigue_reload_factor(&w) > 1.0);
     }
 
     #[test]

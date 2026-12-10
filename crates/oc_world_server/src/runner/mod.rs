@@ -127,6 +127,7 @@ impl<E: Client> Runner<E> {
         let mut threads = vec![];
         threads.extend(self.start_physics());
         threads.extend(self.start_individuals());
+        threads.push(self.start_encumbrance());
         threads.extend(self.start_visibilities());
         threads.extend(self.start_squads());
         threads.push(self.start_world());
@@ -244,6 +245,20 @@ impl<E: Client> Runner<E> {
                     individual::Processor::new(world, indexes, i).step()
                 })
                 .collect::<Vec<_>>()
+        })
+    }
+
+    /// Periodically compute individuals carried weight (not computed on demand for performances)
+    fn start_encumbrance(&self) -> JoinHandle<()> {
+        tracing::debug!("Start encumbrance");
+
+        spawn_ticker(self.context(), Kind::Encumbrance, true, |ctx| {
+            let updates = {
+                let world = &ctx.state.world();
+                tracing::trace!(name = "runner-encumbrance");
+                crate::individual::encumbrance(world)
+            };
+            update::update_all(ctx, updates);
         })
     }
 
@@ -472,6 +487,7 @@ fn ended<E: Client>(ctx: &Context<E>) -> bool {
 enum Kind {
     Physics,
     Individuals,
+    Encumbrance,
     Squads,
     Visibilities,
     World,
@@ -485,6 +501,7 @@ impl Kind {
         match self {
             Kind::Physics => w.physics_tick().interval(),
             Kind::Individuals => w.individual_tick().interval(),
+            Kind::Encumbrance => w.encumbrance_tick().interval(),
             Kind::Squads => w.squad_tick().interval(),
             Kind::Visibilities => w.visibilities_tick().interval(),
             Kind::World => WORLD_INTERVAL.div_f32(w.speed()),
@@ -500,7 +517,7 @@ impl Kind {
             Kind::Individuals => &perf.individuals,
             Kind::Squads => &perf.squads,
             Kind::Visibilities => &perf.visibilities,
-            Kind::World | Kind::Smoke | Kind::Ai => &perf.world,
+            Kind::World | Kind::Smoke | Kind::Ai | Kind::Encumbrance => &perf.world,
         }
     }
 }

@@ -17,6 +17,7 @@
         reload: Seconds(2.0),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(4220),
     )),
     Rifle((
         name: "Mauser G41",
@@ -33,6 +34,7 @@
         reload: Seconds(2.0),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(4900),
     )),
     MachineGun((
         name: "Bren Mark2",
@@ -47,6 +49,7 @@
         reload: Seconds(2.0),
         aim: Seconds(3.5),
         inaccuracy: 0.25,
+        weight: Grams(10400),
     )),
     MachineGun((
         name: "Mg34",
@@ -61,6 +64,7 @@
         reload: Seconds(3.0),
         aim: Seconds(4.0),
         inaccuracy: 0.28,
+        weight: Grams(12100),
     )),
     Rifle((
         name: "M1 Garand",
@@ -75,6 +79,7 @@
         reload_sound: Some("MosinNagantReload1.ogg"),
         aim: Seconds(2.5),
         inaccuracy: 0.2,
+        weight: Grams(4370),
     )),
     Rifle((
         name: "Lee-Enfield No.4 Mk I",
@@ -89,6 +94,7 @@
         reload_sound: Some("MosinNagantReload2.ogg"),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(4100),
     )),
     Rifle((
         name: "Mosin-Nagant M1891/30",
@@ -103,6 +109,7 @@
         reload_sound: Some("MosinNagantReload3.ogg"),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(4000),
     )),
     Rifle((
         name: "M1 Carbine",
@@ -116,6 +123,7 @@
         reload: Seconds(2.0),
         aim: Seconds(2.0),
         inaccuracy: 0.23,
+        weight: Grams(2360),
     )),
     Rifle((
         name: "Thompson M1A1",
@@ -130,6 +138,7 @@
         reload: Seconds(2.5),
         aim: Seconds(1.5),
         inaccuracy: 0.2,
+        weight: Grams(4800),
     )),
     Rifle((
         name: "Sten Mk II",
@@ -144,6 +153,7 @@
         reload: Seconds(2.5),
         aim: Seconds(1.5),
         inaccuracy: 0.22,
+        weight: Grams(3200),
     )),
     Rifle((
         name: "PPSh-41",
@@ -158,6 +168,7 @@
         reload: Seconds(3.5),
         aim: Seconds(1.5),
         inaccuracy: 0.22,
+        weight: Grams(3630),
     )),
     MachineGun((
         name: "BAR M1918A2",
@@ -171,6 +182,7 @@
         reload: Seconds(2.5),
         aim: Seconds(3.0),
         inaccuracy: 0.24,
+        weight: Grams(8800),
     )),
     MachineGun((
         name: "Browning M1919A4",
@@ -184,6 +196,7 @@
         reload: Seconds(4.0),
         aim: Seconds(4.5),
         inaccuracy: 0.26,
+        weight: Grams(14000),
     )),
     Rifle((
         name: "Karabiner 98k",
@@ -198,6 +211,7 @@
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(3900),
     )),
     Rifle((
         name: "Gewehr 43",
@@ -212,6 +226,7 @@
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(2.5),
         inaccuracy: 0.21,
+        weight: Grams(4400),
     )),
     Rifle((
         name: "MP 40",
@@ -226,6 +241,7 @@
         reload: Seconds(2.5),
         aim: Seconds(1.5),
         inaccuracy: 0.2,
+        weight: Grams(4000),
     )),
     Rifle((
         name: "StG 44",
@@ -240,6 +256,7 @@
         reload: Seconds(2.5),
         aim: Seconds(2.0),
         inaccuracy: 0.25,
+        weight: Grams(4600),
     )),
     MachineGun((
         name: "Mg42",
@@ -253,6 +270,7 @@
         reload: Seconds(3.0),
         aim: Seconds(4.0),
         inaccuracy: 0.28,
+        weight: Grams(11570),
     )),
     Rifle((
         name: "Arisaka Type 99",
@@ -267,6 +285,7 @@
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
         inaccuracy: 0.2,
+        weight: Grams(3800),
     )),
     Rifle((
         name: "Carcano M91/38",
@@ -281,6 +300,7 @@
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(3.0),
         inaccuracy: 0.21,
+        weight: Grams(3400),
     )),
     Rifle((
         name: "Beretta MAB 38A",
@@ -295,6 +315,7 @@
         reload: Seconds(2.5),
         aim: Seconds(1.5),
         inaccuracy: 0.29,
+        weight: Grams(4200),
     )),
     MachineGun((
         name: "Type 99 LMG",
@@ -308,6 +329,7 @@
         reload: Seconds(2.5),
         aim: Seconds(3.5),
         inaccuracy: 0.25,
+        weight: Grams(10400),
     )),
     RocketLauncher((
         name: "M1A1 Bazooka",
@@ -322,6 +344,7 @@
         aim: Seconds(5.0),
         inaccuracy: 0.25,
         range: Some(Meters(140.0)),
+        weight: Grams(5900),
     )),
     SpigotMortar((
         name: "PIAT",
@@ -336,6 +359,7 @@
         aim: Seconds(4.0),
         inaccuracy: 0.32,
         range: Some(Meters(100.0)),
+        weight: Grams(14500),
     )),
     // Axis
     RocketLauncher((
@@ -351,6 +375,7 @@
         aim: Seconds(4.0),
         inaccuracy: 0.22,
         range: Some(Meters(120.0)),
+        weight: Grams(11000),
     )),
     RecoillessLauncher((
         name: "Panzerfaust 60",
@@ -365,5 +390,7 @@
         aim: Seconds(4),
         inaccuracy: 0.3,
         range: Some(Meters(60.0)),
+        // Disposable launcher: the whole weapon weight (~6.1kg) is in its "round"
+        weight: Grams(0),
     )),
 ]

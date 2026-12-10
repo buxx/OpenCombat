@@ -24,6 +24,23 @@ mod tests;
 pub mod update;
 mod weapon;
 
+/// Carried weight updates of individuals whose carried weight changed
+pub fn encumbrance(world: &World) -> Vec<runner::update::Update> {
+    world
+        .individuals()
+        .iter()
+        .enumerate()
+        .filter(|(_, individual)| individual.status.can_step())
+        .filter_map(|(i, individual)| {
+            let carried = individual.compute_carried(&world.w, &world.mod_);
+            (carried != individual.carried).then_some(runner::update::Update::UpdateIndividual(
+                IndividualIndex(i as u64),
+                Update::SetCarried(carried),
+            ))
+        })
+        .collect()
+}
+
 const POSITION_TOLERANCE: f32 = 3.0;
 
 // Tolerance to consider a path step reached. Must stay under the navmesh agent radius (2.5px), or
@@ -64,6 +81,7 @@ impl<'a> Processor<'a> {
 
         self.stunned(&mut updates, individual);
         self.suppress(&mut updates, individual);
+        self.fatigue(&mut updates, individual);
 
         if !individual.can_act() {
             tracing::trace!(name="individual-step-cant-act", i=?self.i);
@@ -199,6 +217,16 @@ impl<'a> Processor<'a> {
             updates.push(runner::update::Update::UpdateIndividual(
                 self.i,
                 oc_individual::Update::SetSuppress(suppress),
+            ));
+        }
+    }
+
+    fn fatigue(&self, updates: &mut Vec<runner::update::Update>, individual: &Individual) {
+        let fatigue = individual.next_fatigue(&self.world.w);
+        if fatigue != individual.fatigue {
+            updates.push(runner::update::Update::UpdateIndividual(
+                self.i,
+                oc_individual::Update::SetFatigue(fatigue),
             ));
         }
     }

@@ -13,7 +13,7 @@ use getset::{CopyGetters, Getters, WithSetters};
 use crate::{
     behavior::{Stun, Suppress},
     opacity::CumulatedOpacity,
-    physics::{Meters, MetersSeconds},
+    physics::{Grams, Meters, MetersSeconds},
     utils::Frequency,
 };
 
@@ -63,6 +63,21 @@ pub const SPAWN_ZONE_ENEMY_OPACITY: f32 = 0.95;
 pub const WEAPON_Z_STANDUP: Meters = Meters(1.5);
 pub const WEAPON_Z_PRONE: Meters = Meters(0.70);
 
+// Fatigue defaults (per individual tick, one second). See `WorldConfig` fields documentation.
+// Inspired by Close Combat: running tires quickly (more under heavy load), walking with a normal
+// load is about neutral, resting recovers. With kit + rifle (~24kg), weight factor is ~1.5: a
+// rifleman becomes fatigued after ~35s of running (~100m) and exhausted after ~55s. Exhausted
+// individual is rested in ~4 minutes.
+pub const WALKING_FATIGUE: f32 = 0.0025;
+pub const RUNNING_FATIGUE: f32 = 0.012;
+pub const CRAWLING_FATIGUE: f32 = 0.006;
+pub const INDIVIDUAL_KIT_WEIGHT: Grams = Grams(18_000);
+pub const FATIGUE_WEIGHT_FACTOR: f32 = 0.02;
+pub const INDIVIDUAL_TICK_DECREASE_FATIGUE: f32 = 0.004;
+pub const FATIGUE_SPEED_FACTOR: f32 = 0.4;
+pub const FATIGUE_RELOAD_FACTOR: f32 = 0.5;
+pub const FATIGUE_AIM_FACTOR: f32 = 0.75;
+
 #[oc_derive::archivable]
 #[derive(Debug, Clone, PartialEq, WithSetters, Getters, CopyGetters)]
 pub struct WorldConfig {
@@ -104,6 +119,9 @@ pub struct WorldConfig {
     scheduler_tick: Frequency,
     #[getset(set_with = "pub")]
     interiors_tick: Frequency, // TODO: Only for GUI, maybe move it in gui
+    /// Frequency of individuals carried weight computing (not computed on demand, for performances)
+    #[getset(set_with = "pub")]
+    encumbrance_tick: Frequency,
     #[getset(get_copy = "pub", set_with = "pub")]
     geo_pixels_per_meters: f32,
     #[getset(get_copy = "pub", set_with = "pub")]
@@ -252,6 +270,34 @@ pub struct WorldConfig {
     /// Reloading duration factor when crawling
     #[getset(set_with = "pub")]
     crawling_reload_factor: f32,
+    /// Fatigue (`0.0..=1.0`) increase at individual tick when walking (before weight factor)
+    #[getset(set_with = "pub")]
+    walking_fatigue: f32,
+    /// Fatigue (`0.0..=1.0`) increase at individual tick when running (before weight factor)
+    #[getset(set_with = "pub")]
+    running_fatigue: f32,
+    /// Fatigue (`0.0..=1.0`) increase at individual tick when crawling (before weight factor)
+    #[getset(set_with = "pub")]
+    crawling_fatigue: f32,
+    /// Weight of the base kit (uniform, pack, helmet, tools, etc) carried by each individual,
+    /// added to its weapons and magazines weight (Close Combat uses 40 lb for each soldier)
+    #[getset(set_with = "pub")]
+    individual_kit_weight: Grams,
+    /// Fatigue increase is multiplied by `1.0 + carried kilograms * fatigue_weight_factor`
+    #[getset(set_with = "pub")]
+    fatigue_weight_factor: f32,
+    /// Decrease each individual fatigue (`0.0..=1.0`) value at tick by this value
+    #[getset(set_with = "pub")]
+    individual_tick_decrease_fatigue: f32,
+    /// Movement speed is multiplied by `1.0 - fatigue * fatigue_speed_factor`
+    #[getset(set_with = "pub")]
+    fatigue_speed_factor: f32,
+    /// Reloading duration is multiplied by `1.0 + fatigue * fatigue_reload_factor`
+    #[getset(set_with = "pub")]
+    fatigue_reload_factor: f32,
+    /// Aiming duration is multiplied by `1.0 + fatigue * fatigue_aim_factor`
+    #[getset(set_with = "pub")]
+    fatigue_aim_factor: f32,
     #[getset(set_with = "pub")]
     walk_nominal_speed: MetersSeconds,
     #[getset(set_with = "pub")]
@@ -298,6 +344,7 @@ impl WorldConfig {
         let physics_tick = Frequency::each(Duration::from_millis(500));
         let scheduler_tick = Frequency::each(Duration::from_millis(5));
         let interiors_tick = Frequency::each(Duration::from_secs(2));
+        let encumbrance_tick = Frequency::each(Duration::from_secs(5));
         let geo_pixels_per_meters: f32 = 5.;
         let geo_pixels_per_tile: u64 = geo_pixels_per_meters as u64;
 
@@ -360,6 +407,16 @@ impl WorldConfig {
         let running_reload_factor = 3.0;
         let crawling_reload_factor = 2.5;
 
+        let walking_fatigue = WALKING_FATIGUE;
+        let running_fatigue = RUNNING_FATIGUE;
+        let crawling_fatigue = CRAWLING_FATIGUE;
+        let individual_kit_weight = INDIVIDUAL_KIT_WEIGHT;
+        let fatigue_weight_factor = FATIGUE_WEIGHT_FACTOR;
+        let individual_tick_decrease_fatigue = INDIVIDUAL_TICK_DECREASE_FATIGUE;
+        let fatigue_speed_factor = FATIGUE_SPEED_FACTOR;
+        let fatigue_reload_factor = FATIGUE_RELOAD_FACTOR;
+        let fatigue_aim_factor = FATIGUE_AIM_FACTOR;
+
         let walk_nominal_speed = MetersSeconds(1.2);
         let run_nominal_speed = MetersSeconds(2.7);
         let crawl_nominal_speed = MetersSeconds(0.50);
@@ -386,6 +443,7 @@ impl WorldConfig {
             physics_tick,
             scheduler_tick,
             interiors_tick,
+            encumbrance_tick,
             geo_pixels_per_meters,
             geo_pixels_per_tile,
             geo_meters_per_z,
@@ -434,6 +492,15 @@ impl WorldConfig {
             walking_reload_factor,
             running_reload_factor,
             crawling_reload_factor,
+            walking_fatigue,
+            running_fatigue,
+            crawling_fatigue,
+            individual_kit_weight,
+            fatigue_weight_factor,
+            individual_tick_decrease_fatigue,
+            fatigue_speed_factor,
+            fatigue_reload_factor,
+            fatigue_aim_factor,
             walk_nominal_speed,
             run_nominal_speed,
             crawl_nominal_speed,
@@ -498,6 +565,10 @@ impl WorldConfig {
 
     pub fn scheduler_tick(&self) -> Frequency {
         self.get(|w| w.scheduler_tick) * self.speed()
+    }
+
+    pub fn encumbrance_tick(&self) -> Frequency {
+        self.get(|w| w.encumbrance_tick) * self.speed()
     }
 
     /// Forced inaccuracy spread (always `None` without `debug` feature). Not read from live

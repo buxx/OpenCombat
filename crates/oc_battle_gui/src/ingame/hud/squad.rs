@@ -9,6 +9,7 @@ use crate::utils::hover::Hovered;
 use bevy::prelude::*;
 use oc_individual::{Individual, IndividualIndex, Status};
 use oc_mod::{Mod, grenade::GrenadeNature, illustration::IllustrationKind, vehicle::CrewRole};
+use oc_root::behavior::FatigueState;
 use oc_root::files::Files;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::{every, let_ok, let_some};
@@ -19,6 +20,9 @@ const STATUS_OPERATIONAL_BG: Color = Color::srgb(0.1, 0.5, 0.15);
 const STATUS_STUNNED_BG: Color = Color::srgba(1.0, 0.55, 0.0, 0.3);
 const STATUS_DEAD_BG: Color = Color::srgb(0.5, 0., 0.);
 pub const HOVER_COLOR: Color = Color::srgb(0.6, 0.8, 1.0);
+const FATIGUE_OK_COLOR: Color = Color::srgb(0.6, 0.9, 0.6);
+const FATIGUE_FATIGUED_COLOR: Color = Color::srgb(1.0, 0.75, 0.3);
+const FATIGUE_EXHAUSTED_COLOR: Color = Color::srgb(1.0, 0.3, 0.3);
 const ROW_HEIGHT: f32 = 32.;
 const COLUMNS_WIDTH: f32 = 320.;
 const INDIVIDUAL_ICON_WIDTH: f32 = 30.;
@@ -41,6 +45,9 @@ pub struct IndividualNameText(pub Option<IndividualIndex>);
 
 #[derive(Component, Default, Clone)]
 pub struct IndividualStatusText(pub Option<IndividualIndex>);
+
+#[derive(Component, Default, Clone)]
+pub struct IndividualFatigueText(pub Option<IndividualIndex>);
 
 #[derive(Component, Default, Clone)]
 pub struct IndividualKiaText(pub Option<IndividualIndex>);
@@ -78,6 +85,8 @@ fn row(
     let kia_visibility = kia_visibility(individual.status);
     let rounds = rounds_label(&g.mod_, world, individual);
     let status_color = status_color(individual.status);
+    let fatigue = fatigue_label(individual);
+    let fatigue_color = fatigue_color(individual);
     let grenades = grenades_label(&g.mod_, individual);
     let primary_name = weapon_name(&g.mod_, individual.weapons.primary.as_ref());
     let anti_tank_name = weapon_name(&g.mod_, individual.weapons.anti_tank.as_ref());
@@ -115,12 +124,22 @@ fn row(
             Node { flex_direction: FlexDirection::Column }
             Pickable::IGNORE
             Children [
-                // Name
-                IndividualNameText(i)
-                Text({format!("Individual {}", i.0)})
-                TextFont { font_size: px(11) }
-                BackgroundColor(status_color)
+                // Name and fatigue
+                Node { flex_direction: FlexDirection::Row, column_gap: px(4) }
                 Pickable::IGNORE
+                Children [
+                    IndividualNameText(i)
+                    Text({format!("Individual {}", i.0)})
+                    TextFont { font_size: px(11) }
+                    BackgroundColor(status_color)
+                    Pickable::IGNORE
+                    --
+                    IndividualFatigueText(i)
+                    Text(fatigue)
+                    TextFont { font_size: px(11) }
+                    TextColor(fatigue_color)
+                    Pickable::IGNORE
+                ]
                 --
                 // Status
                 IndividualStatusText(i)
@@ -204,6 +223,7 @@ type StatusTexts<'w, 's> = Query<
     (
         Without<IndividualRoundsText>,
         Without<IndividualGrenadesText>,
+        Without<IndividualFatigueText>,
     ),
 >;
 type RoundsTexts<'w, 's> = Query<
@@ -213,13 +233,32 @@ type RoundsTexts<'w, 's> = Query<
     (
         Without<IndividualStatusText>,
         Without<IndividualGrenadesText>,
+        Without<IndividualFatigueText>,
     ),
 >;
 type GrenadesTexts<'w, 's> = Query<
     'w,
     's,
     (&'static IndividualGrenadesText, &'static mut Text),
-    (Without<IndividualStatusText>, Without<IndividualRoundsText>),
+    (
+        Without<IndividualStatusText>,
+        Without<IndividualRoundsText>,
+        Without<IndividualFatigueText>,
+    ),
+>;
+type FatigueTexts<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static IndividualFatigueText,
+        &'static mut Text,
+        &'static mut TextColor,
+    ),
+    (
+        Without<IndividualStatusText>,
+        Without<IndividualRoundsText>,
+        Without<IndividualGrenadesText>,
+    ),
 >;
 
 #[allow(clippy::too_many_arguments)]
@@ -229,6 +268,7 @@ pub fn update_rows(
     mut texts: StatusTexts,
     mut rounds: RoundsTexts,
     mut grenades: GrenadesTexts,
+    mut fatigues: FatigueTexts,
     mut names: Query<(&IndividualNameText, &mut BackgroundColor)>,
     mut kias: Query<(&IndividualKiaText, &mut Visibility)>,
     time: Res<Time>,
@@ -265,6 +305,30 @@ pub fn update_rows(
         let_some!(individual = individual.0, continue);
         let_some!(individual = world.individual(individual), continue);
         text.0 = grenades_label(&g.mod_, individual);
+    }
+
+    for (individual, mut text, mut color) in &mut fatigues {
+        let_some!(individual = individual.0, continue);
+        let_some!(individual = world.individual(individual), continue);
+        text.0 = fatigue_label(individual);
+        color.0 = fatigue_color(individual);
+    }
+}
+
+fn fatigue_label(individual: &Individual) -> String {
+    match individual.status {
+        Status::Dead => String::new(),
+        Status::Operational | Status::Stunned(_) => {
+            individual.fatigue_state().hud_label().to_string()
+        }
+    }
+}
+
+fn fatigue_color(individual: &Individual) -> Color {
+    match individual.fatigue_state() {
+        FatigueState::Ok => FATIGUE_OK_COLOR,
+        FatigueState::Fatigued => FATIGUE_FATIGUED_COLOR,
+        FatigueState::Exhausted => FATIGUE_EXHAUSTED_COLOR,
     }
 }
 
