@@ -1,3 +1,6 @@
+/// Tiled tile property holding the tile identifier
+pub const TILE_ID_PROPERTY_KEY: &str = "ID";
+
 pub fn extract<I, K>(
     mapping: Vec<(I, K)>,
     tileset: &tiled::Tileset,
@@ -10,7 +13,8 @@ where
         .iter()
         .map(|(i, k)| {
             match tileset.tiles().find(|(_, tile)| {
-                tile.properties.get("ID") == Some(&tiled::PropertyValue::StringValue(k.to_string()))
+                tile.properties.get(TILE_ID_PROPERTY_KEY)
+                    == Some(&tiled::PropertyValue::StringValue(k.to_string()))
             }) {
                 Some((id, _)) => Ok((i.clone(), id)),
                 None => Err(format!("No found for {i:?}")),

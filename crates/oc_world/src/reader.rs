@@ -37,7 +37,7 @@ const TERRAIN_LAYER_NAME: &str = "terrain";
 const HEIGHT_LAYER_NAME: &str = "height";
 const TERRAIN_TILESET_NAME: &str = "terrain";
 const DECOR_TILESET_NAME: &str = "decor";
-const TILE_ID_PROPERTY_KEY: &str = "ID";
+use oc_utils::tileset::TILE_ID_PROPERTY_KEY;
 
 #[derive(Debug, thiserror::Error)]
 pub enum MapReaderError {

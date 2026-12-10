@@ -2,20 +2,15 @@
 #![allow(clippy::redundant_field_names)]
 
 use oc_utils::index::AtIndex;
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Context;
 use derive_more::Constructor;
-use flate2::{Compression, write::GzEncoder};
 use oc_root::{
     alter::Alter,
     files::{self, Roots},
     physics::Meters,
 };
-use tar::Builder;
 use thiserror::Error;
 
 use crate::{
@@ -94,7 +89,7 @@ pub struct Mod {
 }
 
 impl Mod {
-    pub fn load(path: &PathBuf, cache_: Option<&Roots>) -> Result<Self, Error> {
+    pub fn load(path: &Path, cache_: Option<&Roots>) -> Result<Self, Error> {
         let mut mod_ = load_mod(path)?;
 
         mod_.natures = nature::load(path)?;
@@ -446,7 +441,7 @@ fn load_mod(path: &Path) -> Result<Mod, ModError> {
 }
 
 // TODO: centralize caching at server startup
-fn cache(mod_: &Mod, path: &PathBuf, roots: &Roots) -> Result<(), CacheError> {
+fn cache(mod_: &Mod, path: &Path, roots: &Roots) -> Result<(), CacheError> {
     let files = files::Files::derived_only(roots.clone(), &mod_.canonical(), "");
     let cache = files.fs(files::File::ModArchive);
     if let Some(parent) = cache.parent() {
@@ -455,20 +450,13 @@ fn cache(mod_: &Mod, path: &PathBuf, roots: &Roots) -> Result<(), CacheError> {
     if !std::fs::exists(&cache).context(format!("Test if {} exists", cache.display()))? {
         tracing::info!("Caching {} to {}", &mod_.name, cache.display());
 
-        let file = std::fs::File::create(&cache);
-        let file = file.context(format!("Create file {}", cache.display()))?;
-        let encoder = GzEncoder::new(file, Compression::default());
-        let mut builder = Builder::new(encoder);
-
         // Archive content at its root: clients extract it under their own mod directory
-        builder.append_dir_all(".", path).context(format!(
-            "Create archive from '{}' ({})",
+        oc_utils::archive::tar_gz_dir(path, &cache).context(format!(
+            "Create archive {} from '{}' ({})",
+            cache.display(),
             path.display(),
             mod_.name
         ))?;
-        builder
-            .finish()
-            .context(format!("Finish builder ({})", path.display()))?;
     }
 
     Ok(())
@@ -547,6 +535,7 @@ fn default_human_default_stand_up_fire_meters() -> Meters {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn std1_sound_groups() {
