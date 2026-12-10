@@ -246,7 +246,7 @@ fn on_update_lov_for(
     tracing::trace!(name = "on-update-lov-for");
 
     let stop = position.extend(stop_tile.z_pixels(&g.w) + lov.stop_plus_z.pixels(&g.w));
-    let at = |xy, z| path_objects_at(&g.w, &g.mod_, &world, xy, z);
+    let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(&g.w, &g.mod_, &world, xy, z, out);
     let modifier = oc_lov::Modifier::Point;
     // Like server visibilities, ignore firsts tiles (like the wall the individual stands against)
     let path = oc_lov::PathBuilder::sight(&g.w, at).build(start, stop, modifier);
@@ -311,21 +311,13 @@ pub fn path_objects_at(
     world: &World,
     at: Xy,
     z: f32,
-) -> Vec<oc_lov::Step> {
-    world
-        .tile(w, TileXy(at))
-        .map(|t| {
-            let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
-            let relative_z = z - tile_z;
-            let nature = mod_.nature(t.nature);
-            let mut steps = vec![oc_lov::Step::from_nature(w, nature, relative_z)];
-            let smoke = world.smoke_at(TileXy(at), w);
-            if !smoke.is_zero() {
-                steps.push(oc_lov::Step::from_smoke(smoke));
-            }
-            steps
-        })
-        .unwrap_or(vec![])
+    out: &mut Vec<oc_lov::Step>,
+) {
+    if let Some(t) = world.tile(w, TileXy(at)) {
+        let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
+        let smoke = world.smoke_at(TileXy(at), w);
+        oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, smoke, out);
+    }
 }
 
 fn on_despawn_lov(_: On<DespawnLov>, mut commands: Commands, lovs: Query<(Entity, &Lov)>) {

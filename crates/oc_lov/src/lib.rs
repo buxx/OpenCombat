@@ -49,21 +49,21 @@ impl Exclusion {
     }
 }
 
+/// Steps at given tile and z (pixels) are pushed by `at` callback into given buffer (reused across
+/// tiles, so no allocation per tile)
 #[derive(Debug)]
-pub struct PathBuilder<'a, F, I>
+pub struct PathBuilder<'a, F>
 where
-    F: Fn(Xy, f32) -> I,
-    I: IntoIterator<Item = Step>,
+    F: Fn(Xy, f32, &mut Vec<Step>),
 {
     w: &'a WorldConfig,
     at: F,
     exclusion: Exclusion,
 }
 
-impl<'a, F, I> PathBuilder<'a, F, I>
+impl<'a, F> PathBuilder<'a, F>
 where
-    F: Fn(Xy, f32) -> I,
-    I: IntoIterator<Item = Step>,
+    F: Fn(Xy, f32, &mut Vec<Step>),
 {
     /// Path builder ignoring nothing (see [`Self::sight`] and [`Self::fire`])
     pub fn new(w: &'a WorldConfig, at: F) -> Self {
@@ -104,6 +104,7 @@ where
         let near_start_ignorable = self.exclusion.near_start_ignorable.pixels(self.w);
         let near_end = self.exclusion.near_end.pixels(self.w);
         let ignore_end_opacity = matches!(modifier, Modifier::StandingTarget);
+        let mut buffer: Vec<Step> = Vec::with_capacity(4);
 
         // Ceil to prevent > 0 been cast to 0
         let start_ = (
@@ -146,10 +147,12 @@ where
                     continue;
                 }
 
-                let in_ignorable_range = from_start < near_start_ignorable;
-                let tile_opacity = |xy: Xy| -> f32 {
-                    (self.at)(xy, pixel.z)
-                        .into_iter()
+                let in_ignorable_range = pixel.near_origin(start, near_start_ignorable);
+                let mut tile_opacity = |xy: Xy| -> f32 {
+                    buffer.clear();
+                    (self.at)(xy, pixel.z, &mut buffer);
+                    buffer
+                        .iter()
                         .filter(|obj| !(in_ignorable_range && obj.collision_ignorable))
                         .map(|obj| obj.opacity.0)
                         .sum()
@@ -159,7 +162,8 @@ where
 
                 // Diagonal pixel step must consider jumped tile
                 if let Some([a, b]) = xy.diagonal_corners(previous) {
-                    let corner = tile_opacity(a).min(tile_opacity(b));
+                    let (a, b) = (tile_opacity(a), tile_opacity(b));
+                    let corner = a.min(b);
                     tracing::trace!(name="lov-path-build-bresenham3d-corner", pixel=?pixel, xy=?xy, previous=?previous, corner=corner);
                     entered = entered.max(corner);
                 }
@@ -187,7 +191,7 @@ where
         }
 
         if start != end {
-            self.modify(start, end, modifier, &mut opacity);
+            self.modify(start, end, modifier, &mut opacity, &mut buffer);
 
             let section = Section {
                 start: last,
@@ -208,6 +212,7 @@ where
         end: WorldVec3,
         modifier: Modifier,
         opacity: &mut CumulatedOpacity,
+        buffer: &mut Vec<Step>,
     ) {
         // No bonus can apply: skip the end area scan
         if matches!(modifier, Modifier::Point | Modifier::StandingTarget) {
@@ -237,7 +242,9 @@ where
                     continue;
                 }
                 let neighbor = TileXy(Xy(nx as u64, ny as u64)).clamped(self.w).0;
-                for step in (self.at)(neighbor, end.z) {
+                buffer.clear();
+                (self.at)(neighbor, end.z, buffer);
+                for step in buffer.iter() {
                     best_crawling_bonus = best_crawling_bonus.max(step.crawling_opacity_bonus);
                     best_hiding_bonus = best_hiding_bonus.max(step.hiding_opacity_bonus);
                     best_opacity = best_opacity.max(step.opacity.0);
@@ -316,6 +323,22 @@ impl Step {
     }
 }
 
+/// Push steps of a tile of given `nature` (its ground at `tile_z` pixels) seen at `z` pixels, and
+/// its `smoke` (if any)
+pub fn tile_steps(
+    w: &WorldConfig,
+    nature: &Nature,
+    tile_z: f32,
+    z: f32,
+    smoke: Percent,
+    out: &mut impl Extend<Step>,
+) {
+    out.extend([Step::from_nature(w, nature, z - tile_z)]);
+    if !smoke.is_zero() {
+        out.extend([Step::from_smoke(smoke)]);
+    }
+}
+
 impl Step {
     pub fn opaque() -> Self {
         Self {
@@ -348,6 +371,12 @@ pub enum Modifier {
     Crawling,
 }
 
+/// Adapt a closure returning steps to [`PathBuilder`] callback
+#[cfg(test)]
+fn steps(at: impl Fn(Xy, f32) -> Vec<Step>) -> impl Fn(Xy, f32, &mut Vec<Step>) {
+    move |xy, z, out| out.extend(at(xy, z))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -369,7 +398,8 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -420,7 +450,8 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -464,7 +495,8 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Point);
 
         // Then
         assert_eq!(
@@ -508,7 +540,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at)
+        let path = PathBuilder::new(&w, steps(&at))
             .with_exclusion(Exclusion {
                 near_start: Meters(999.),
                 ..Default::default()
@@ -552,7 +584,8 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Hiding);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Hiding);
 
         // Then
         // 0.2 + (20 * 0.2 * 0.005) = 0.22
@@ -584,7 +617,8 @@ mod test {
         };
 
         // When (target is hiding)
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Hiding);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Hiding);
 
         // Then
         // Too close, no bonus applied
@@ -624,7 +658,8 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Crawling);
+        let path =
+            PathBuilder::new(&w, steps(&at)).build(start.into(), end.into(), Modifier::Crawling);
 
         // Then
         // 0.3 + (20 * 0.3 * 0.005) = 0.33
@@ -657,7 +692,7 @@ mod test {
         };
 
         // When: straight ray from tile (0, 2) to tile (7, 2)
-        let path = PathBuilder::new(&w, at).build(
+        let path = PathBuilder::new(&w, steps(&at)).build(
             [1., 11., 0.].into(),
             [36., 11., 0.].into(),
             Modifier::Point,
@@ -700,8 +735,8 @@ mod test {
         let (start, end) = ([2., 0., 0.].into(), [7., 0., 0.].into());
 
         // When
-        let hiding = PathBuilder::new(&w, at).build(start, end, Modifier::Hiding);
-        let none = PathBuilder::new(&w, at).build(start, end, Modifier::Point);
+        let hiding = PathBuilder::new(&w, steps(&at)).build(start, end, Modifier::Hiding);
+        let none = PathBuilder::new(&w, steps(&at)).build(start, end, Modifier::Point);
 
         // Then
         assert_eq!(hiding, none);
@@ -742,7 +777,8 @@ mod test {
         let start: WorldVec3 = [3., 3., 0.].into();
         let straight: WorldVec3 = [48., 3., 0.].into();
         let diagonal: WorldVec3 = [48., 48., 0.].into();
-        let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(near_start(2.));
+        let builder =
+            PathBuilder::new(&w, steps(opaque_at(&opaque))).with_exclusion(near_start(2.));
         let opacity = |end| {
             let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
@@ -753,7 +789,7 @@ mod test {
         assert_eq!(opacity(diagonal), 0.);
 
         // And without exclusion both are blocked
-        let builder = PathBuilder::new(&w, opaque_at(&opaque));
+        let builder = PathBuilder::new(&w, steps(opaque_at(&opaque)));
         let opacity = |end| {
             let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
@@ -769,7 +805,7 @@ mod test {
         let opaque = [Xy(8, 0)];
         let (start, end) = ([2., 2., 0.].into(), [47., 2., 0.].into());
         let opacity = |exclusion| {
-            let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(exclusion);
+            let builder = PathBuilder::new(&w, steps(opaque_at(&opaque))).with_exclusion(exclusion);
             let path = builder.build(start, end, Modifier::Point);
             path.sections.last().unwrap().opacity.0
         };
@@ -785,11 +821,50 @@ mod test {
         let opaque = [Xy(0, 0)];
         let p: WorldVec3 = [2., 2., 0.].into();
 
-        let path = PathBuilder::new(&w, opaque_at(&opaque))
+        let path = PathBuilder::new(&w, steps(opaque_at(&opaque)))
             .with_exclusion(near_end(2.))
             .build(p, p, Modifier::Point);
 
         assert!(path.sections.is_empty());
+    }
+
+    #[test]
+    fn test_tile_steps_nature_and_smoke() {
+        // Given: 1 meter high nature with 0.3 opacity, and 50% smoke
+        let w = WorldConfig::new(10, 10);
+        let nature = oc_mod::nature::Nature {
+            name: "test".to_string(),
+            opacity: 0.3,
+            z: Meters(1.),
+            traversability: oc_mod::nature::Traversability::all(),
+            crawling_opacity_bonus: 0.0,
+            hiding_opacity_bonus: 0.0,
+            movement: Default::default(),
+            intercept: Default::default(),
+            impact: Default::default(),
+            destruction_alter: None,
+            destruction_resistance: 0.0,
+            hiding_save: 0.0,
+            explosion_protection: false,
+            penetration_resistance: 0.0,
+            alters: vec![],
+            crater: None,
+        };
+        let mut steps = vec![];
+
+        // When: at 1 pixel above a tile at z 10 pixels
+        tile_steps(&w, &nature, 10., 11., Percent(50), &mut steps);
+
+        // Then
+        let opacities: Vec<_> = steps.iter().map(|s| s.opacity.0).collect();
+        assert_eq!(opacities, vec![0.3, 0.5]);
+        assert!(steps[0].collision_ignorable);
+        assert!(!steps[1].collision_ignorable);
+
+        // And no smoke step without smoke
+        steps.clear();
+        tile_steps(&w, &nature, 10., 11., Percent(0), &mut steps);
+        assert_eq!(steps.len(), 1);
     }
 
     #[test]
@@ -816,7 +891,7 @@ mod test {
         };
 
         // When: tiles entered at 5, 10 and 15 pixels are in the ignorable range
-        let path = PathBuilder::new(&w, at)
+        let path = PathBuilder::new(&w, steps(&at))
             .with_exclusion(Exclusion {
                 near_start_ignorable: Meters::from_pixels(16., &w),
                 ..Default::default()
@@ -857,8 +932,11 @@ mod diagonal_wall_test {
             for ex in 50..70 {
                 let start = [sx as f32 * 2., 10., 0.];
                 let end = [ex as f32 + 20., 80., 0.];
-                let path =
-                    PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Point);
+                let path = PathBuilder::new(&w, steps(&at)).build(
+                    start.into(),
+                    end.into(),
+                    Modifier::Point,
+                );
                 let opacity = path.sections.last().unwrap().opacity;
                 if opacity.0 < 1.0 {
                     leaks.push((start, end));
