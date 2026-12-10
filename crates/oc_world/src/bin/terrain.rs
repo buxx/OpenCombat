@@ -1,4 +1,5 @@
 // WARNING: AI generated
+// FIXME BS NOW: unused ? delete this module
 //! Fill the `terrain` layer of a map `world.tmx` from its `background.png` and `interiors.png`.
 //!
 //! Land cover (forest, wheat, crop fields, meadow) is classified from sample rectangles given in a
@@ -28,6 +29,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use clap::Parser;
+use oc_utils::grid::NEIGHBORS_8;
 use serde::Deserialize;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
@@ -186,11 +188,7 @@ fn main() -> Result<(), anyhow::Error> {
         .config
         .clone()
         .unwrap_or_else(|| args.path.join("terrain.toml"));
-    let config: Config = toml::from_str(
-        &std::fs::read_to_string(&config_path)
-            .context(format!("Read {}", config_path.display()))?,
-    )
-    .context(format!("Parse {}", config_path.display()))?;
+    let config: Config = oc_root::format::read_toml(&config_path)?;
 
     let world_path = args.path.join("world.tmx");
     let tmx =
@@ -445,19 +443,11 @@ fn components(mask: &[bool], d: Dim, conn8: bool) -> (Vec<usize>, Vec<usize>) {
     let mut labels = vec![0usize; d.len()];
     let mut sizes = vec![0usize];
     let mut queue = VecDeque::new();
-    let neighbours: &[(isize, isize)] = if conn8 {
-        &[
-            (-1, 0),
-            (1, 0),
-            (0, -1),
-            (0, 1),
-            (-1, -1),
-            (-1, 1),
-            (1, -1),
-            (1, 1),
-        ]
+    // Orthogonal neighbours come first in NEIGHBORS_8
+    let neighbours = if conn8 {
+        &NEIGHBORS_8[..]
     } else {
-        &[(-1, 0), (1, 0), (0, -1), (0, 1)]
+        &NEIGHBORS_8[..4]
     };
 
     for start in 0..d.len() {
@@ -472,7 +462,7 @@ fn components(mask: &[bool], d: Dim, conn8: bool) -> (Vec<usize>, Vec<usize>) {
             size += 1;
             let (x, y) = ((i % d.w) as isize, (i / d.w) as isize);
             for (dx, dy) in neighbours {
-                let (nx, ny) = (x + dx, y + dy);
+                let (nx, ny) = (x + *dx as isize, y + *dy as isize);
                 if nx < 0 || ny < 0 || nx >= d.w as isize || ny >= d.h as isize {
                     continue;
                 }
