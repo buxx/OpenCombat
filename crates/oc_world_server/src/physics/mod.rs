@@ -576,10 +576,6 @@ where
             subject.remove_force(force);
             None
         }
-        Update::SetVolumes(volume, _) => {
-            subject.set_volumes(volume.clone());
-            None
-        }
     };
 
     (region, effect)

@@ -43,10 +43,6 @@ pub fn on_update_individual_physics(
                 individual.set_tile(*tile);
                 Some(position)
             }
-            oc_physics::update::Update::SetVolumes(volumes, _) => {
-                individual.set_volumes(volumes.clone());
-                None
-            }
             oc_physics::update::Update::SetPosition(position, _) => {
                 individual.set_position(*position);
                 None
