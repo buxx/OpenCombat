@@ -144,11 +144,7 @@ fn on_spawn(
             })),
             Transform {
                 translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
-                scale: Vec3::new(
-                    width,
-                    height,
-                    g.w.z_to_pixels(z_max),
-                ),
+                scale: Vec3::new(width, height, g.w.z_to_pixels(z_max)),
                 // .extend(z_max as f32 * w.geo_meters_per_z.0 * w.geo_pixels_per_meters),
                 ..default()
             },
@@ -352,11 +348,7 @@ fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
     world
         .tiles
         .get(&region)
-        .and_then(|tiles| {
-            tiles
-                .get(&tile)
-                .map(|tile| w.z_to_pixels(tile.z))
-        })
+        .and_then(|tiles| tiles.get(&tile).map(|tile| w.z_to_pixels(tile.z)))
         .unwrap_or_default()
 }
 

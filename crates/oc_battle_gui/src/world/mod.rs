@@ -538,8 +538,7 @@ impl World {
     pub fn d2_to_d3(&self, w: &WorldConfig, p: WorldVec2, plus_z: Meters) -> Option<WorldVec3> {
         let tile = TileXy::try_from_pixels(p, w)?;
         let tile = self.tile(w, tile)?;
-        let z =
-            w.z_to_pixels(tile.z) + plus_z.pixels(w);
+        let z = w.z_to_pixels(tile.z) + plus_z.pixels(w);
         let p = [p.x, p.y, z];
         Some(p.into())
     }

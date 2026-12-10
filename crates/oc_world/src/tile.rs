@@ -70,11 +70,7 @@ impl Physic for Tile {
         let xy: TileXy = self.i.into_(w);
         let point = xy.point(w);
         tracing::trace!(name="DEBUG", i=?self.i, xy=?xy, point=?point);
-        WorldVec3::new(
-            point[0],
-            point[1],
-            w.z_to_pixels(self.z),
-        )
+        WorldVec3::new(point[0], point[1], w.z_to_pixels(self.z))
     }
 
     fn forces(&self, _: &WorldConfig) -> &Vec<Force> {
