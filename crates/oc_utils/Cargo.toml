@@ -30,10 +30,13 @@ anyhow.workspace = true
 backtrace = { workspace = true, optional = true }
 uuid.workspace = true
 fastrand.workspace = true
+tar.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
 gungraun = "0.19"
+tempfile.workspace = true
 
 [[bench]]
 name = "shape_cover_tiles"

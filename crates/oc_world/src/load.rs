@@ -160,13 +160,8 @@ impl WorldLoader {
         if !std::fs::exists(&archive)? {
             tracing::info!("Caching {} to {}", &self.world.display(), archive.display());
 
-            let file = std::fs::File::create(&archive)?;
-            let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
-            let mut builder = tar::Builder::new(encoder);
-
             // Archive content at its root: clients extract it under their own world directory
-            builder.append_dir_all(".", &self.world)?;
-            builder.finish()?;
+            oc_utils::archive::tar_gz_dir(&self.world, &archive)?;
             tracing::info!("Finished cache for world ({})", archive.display());
         }
 

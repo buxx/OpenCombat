@@ -1,13 +1,12 @@
 use crate::states::GuiFiles;
 use bevy::prelude::*;
 use oc_root::files::{self, File, Files};
-use oc_utils::let_some;
+use oc_utils::{archive::untar, let_some};
 
 use crate::{
     http_to_file, ingame,
     sprites::decor::DecorSprites,
     states::{AppState, GameConfig, PointerIn},
-    utils::untar,
     world::World,
 };
 
