@@ -2,7 +2,10 @@ use crate::ratio::{BattleProgress, Cover, Morale};
 use glam::Vec2;
 use oc_individual::{IndividualIndex, Status, order::Order, squad::SquadIndex};
 use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters, side::Side};
-use oc_utils::{d2::Angle, polygon::Polygon};
+use oc_utils::{
+    d2::{self, Angle},
+    polygon::Polygon,
+};
 use oc_world::{
     World,
     flag::{Flag, Ownership},
@@ -454,12 +457,5 @@ fn enemy_spawns(world: &World, side: Side) -> Vec<WorldVec2> {
 
 /// Mean of given points
 pub fn centroid(points: &[WorldVec2]) -> Option<WorldVec2> {
-    if points.is_empty() {
-        return None;
-    }
-    let sum = points
-        .iter()
-        .fold(Vec2::ZERO, |sum, p| sum + Vec2::from(*p));
-    let mean = sum / points.len() as f32;
-    Some(WorldVec2::new(mean.x, mean.y))
+    d2::centroid(points.iter().map(|p| Vec2::from(*p))).map(|c| WorldVec2::new(c.x, c.y))
 }

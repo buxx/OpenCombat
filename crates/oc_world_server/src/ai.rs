@@ -19,6 +19,7 @@ use oc_root::{
     physics::Meters,
     side::Side,
 };
+use oc_utils::d2::bounding_box;
 use oc_utils::{d2::Angle, polygon::Polygon};
 use oc_world::World;
 use std::{collections::HashMap, f32::consts::FRAC_PI_2};
@@ -604,7 +605,7 @@ fn open_positions(world: &World, side: Side) -> Vec<(WorldVec2, CandidateKind)> 
     let mut positions = vec![];
 
     for zone in world.spawn_zones(side) {
-        let (min, max) = bounds(zone.points());
+        let (min, max) = bounding_box(zone.points().iter().map(|p| Vec2::from(*p)));
         let mut y = min.y + step / 2.0;
         while y < max.y {
             let mut x = min.x + step / 2.0;
@@ -668,22 +669,6 @@ fn cover(world: &World, position: WorldVec2) -> Cover {
         return Cover::ZERO;
     }
     Cover(opacities.iter().sum::<f32>() / opacities.len() as f32)
-}
-
-/// Min and max corners of the rectangle containing all points
-fn bounds(points: &[WorldVec2]) -> (WorldVec2, WorldVec2) {
-    points.iter().fold(
-        (
-            WorldVec2::new(f32::MAX, f32::MAX),
-            WorldVec2::new(f32::MIN, f32::MIN),
-        ),
-        |(min, max), p| {
-            (
-                WorldVec2::new(min.x.min(p.x), min.y.min(p.y)),
-                WorldVec2::new(max.x.max(p.x), max.y.max(p.y)),
-            )
-        },
-    )
 }
 
 #[cfg(test)]

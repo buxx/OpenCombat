@@ -9,7 +9,7 @@ use oc_root::{WcfgFrom, WorldConfig, material::MaterialKind};
 use oc_root::{geo::WorldVec2, side::BySide};
 use oc_utils::index::AtIndex;
 use oc_utils::{
-    d2::{Direction, Xy},
+    d2::{Direction, Xy, bounding_box},
     polygon::Polygon,
 };
 use oc_world::{
@@ -240,11 +240,10 @@ impl Polygon for Chassis {
 
 /// Center of tiles inside the bounding box of `zone`
 fn tiles_centers(w: &WorldConfig, zone: &SpawnZone) -> Vec<WorldVec2> {
-    let mut points = zone.points.iter().map(|p| Vec2::from(*p).max(Vec2::ZERO));
-    let Some(first) = points.next() else {
+    if zone.points.is_empty() {
         return vec![];
-    };
-    let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+    }
+    let (min, max) = bounding_box(zone.points.iter().map(|p| Vec2::from(*p).max(Vec2::ZERO)));
     let TileXy(Xy(min_x, min_y)) = TileXy::from_(WorldVec2::new(min.x, min.y), w);
     let TileXy(Xy(max_x, max_y)) = TileXy::from_(WorldVec2::new(max.x, max.y), w);
     let max_x = max_x.min(w.world_width().saturating_sub(1));
