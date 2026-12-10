@@ -9,7 +9,7 @@ pub mod bevy;
 #[oc_derive::archivable]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
-    SetPosition(WorldVec3, WorldVec3),             // new, before
+    SetPosition(WorldVec3, WorldVec3), // new, before
     SetTile(WorldTileIndex),
     SetRegion(WorldRegionIndex),
     PushForce(Force),
