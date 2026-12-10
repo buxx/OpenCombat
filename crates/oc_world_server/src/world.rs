@@ -62,11 +62,9 @@ impl Processor<'_> {
             }
         }
 
-        match (side_a, side_b) {
-            (true, true) => Some(Ownership::Both),
-            (true, false) => Some(Ownership::A),
-            (false, true) => Some(Ownership::B),
-            (false, false) => None,
+        match Ownership::from_presence(side_a, side_b) {
+            Ownership::Nobody => None,
+            ownership => Some(ownership),
         }
     }
 

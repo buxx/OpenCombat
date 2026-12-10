@@ -116,10 +116,7 @@ pub struct FlagView {
 impl FlagView {
     /// True if `side` owns (or shares) this flag
     pub fn owned_by(&self, side: Side) -> bool {
-        matches!(
-            (&self.ownership, side),
-            (Ownership::Both, _) | (Ownership::A, Side::A) | (Ownership::B, Side::B)
-        )
+        self.ownership.owned_by(side)
     }
 
     /// True if both sides own this flag
@@ -129,10 +126,7 @@ impl FlagView {
 
     /// True if only `side` owns this flag (not contested)
     pub fn controlled_by(&self, side: Side) -> bool {
-        matches!(
-            (&self.ownership, side),
-            (Ownership::A, Side::A) | (Ownership::B, Side::B)
-        )
+        self.ownership.owner() == Some(side)
     }
 }
 
