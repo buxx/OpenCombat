@@ -82,6 +82,19 @@ impl IndividualTraces {
         self.purge(now);
     }
 
+    /// Like [`Self::update`], then drop traces of individuals which can't be targeted anymore
+    /// (like dead ones). `is_target` returns `None` when the individual is unknown: its trace is
+    /// kept.
+    pub fn refresh(
+        &mut self,
+        seen: impl IntoIterator<Item = (IndividualIndex, WorldVec2)>,
+        is_target: impl Fn(IndividualIndex) -> Option<bool>,
+        now: Instant,
+    ) {
+        self.update(seen, now);
+        self.traces.retain(|i, _| is_target(*i) != Some(false));
+    }
+
     /// Drop expired traces
     pub fn purge(&mut self, now: Instant) {
         self.traces.retain(|_, trace| !trace.expired(now));
@@ -211,5 +224,27 @@ mod tests {
         );
         assert_eq!(traces.nearest(p(8., 0.), 5., |i| i != B).map(|t| t.0), None);
         assert_eq!(traces.nearest(p(50., 0.), 5., |_| true).map(|t| t.0), None);
+    }
+
+    #[test]
+    fn test_refresh() {
+        const C: IndividualIndex = IndividualIndex(2);
+        let mut traces = IndividualTraces::default();
+        let now = Instant::now();
+        traces.update([(A, p(0., 0.)), (B, p(1., 0.)), (C, p(2., 0.))], now);
+
+        let is_target = |i| match i {
+            A => Some(false),
+            B => None,
+            _ => Some(true),
+        };
+        traces.refresh([(C, p(3., 0.))], is_target, now);
+
+        // Seen individual is updated
+        assert_eq!(traces.seen_position(C), Some(p(3., 0.)));
+        // Not targetable anymore: forgotten
+        assert!(!traces.traces.contains_key(&A));
+        // Unknown: kept
+        assert!(traces.traces.contains_key(&B));
     }
 }

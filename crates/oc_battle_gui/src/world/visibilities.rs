@@ -88,23 +88,14 @@ fn update_traces(world: &mut crate::world::World) {
         })
         .collect();
 
-    world.traces.update(seen, Instant::now());
-
     // Traces of individuals known as not targetable anymore (like dead ones) are useless
-    let untargetable: Vec<oc_individual::IndividualIndex> = world
-        .traces
-        .iter()
-        .map(|(i, _)| i)
-        .filter(|i| {
-            world
-                .individual(*i)
-                .is_some_and(|individual| !individual.status.is_target())
-        })
-        .collect();
-
-    for i in untargetable {
-        world.traces.forget(i);
-    }
+    let mut traces = std::mem::take(&mut world.traces);
+    traces.refresh(
+        seen,
+        |i| world.individual(i).map(|individual| individual.status.is_target()),
+        Instant::now(),
+    );
+    world.traces = traces;
 }
 
 pub fn on_visibilities_updated(
