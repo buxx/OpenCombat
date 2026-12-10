@@ -281,8 +281,6 @@ mod test {
             (MyObjectId(0), &object),
             objects,
             |_| vec![],
-            0,
-            "test",
         );
 
         // Then

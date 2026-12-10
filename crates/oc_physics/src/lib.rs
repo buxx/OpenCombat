@@ -145,8 +145,6 @@ pub fn step<'a, I, O, C, P, Z>(
     object: (I, &'a O),
     collision_at: C,
     proximity_at: P,
-    collision_ignore_pixels: usize,
-    origin: &str,
 ) -> (WorldVec3, Vec<Force>, Vec<Event<Z>>)
 where
     I: Clone + Into<Z> + Debug,
@@ -160,7 +158,6 @@ where
         w,
         delta,
         mod_,
-        origin,
         id: i.clone().into(),
         i,
         object,
@@ -171,7 +168,7 @@ where
         want_stop: object.want_stop(),
         collision_at,
         proximity_at,
-        collision_ignore_pixels,
+        collision_ignore_pixels: w.ignore_firsts_physics_pixels() as f32,
         collision_ignore_origin: object.collision_ignore_origin(),
         apply_z: None,
         events: vec![],
@@ -209,13 +206,13 @@ struct Stepper<'a, 's, I, O, C, P, Z: serde::Serialize> {
     w: &'s WorldConfig,
     delta: f32,
     mod_: &'s Mod,
-    origin: &'s str,
     i: I,
     id: Z,
     object: &'a O,
     collision_at: C,
     proximity_at: P,
-    collision_ignore_pixels: usize,
+    /// Radius (pixels) around `collision_ignore_origin` where ignorable collisions are ignored
+    collision_ignore_pixels: f32,
     collision_ignore_origin: Option<WorldVec3>,
 
     // Object properties
@@ -257,7 +254,7 @@ where
         let w = self.w;
         let mut position = self.object.position(w);
         let mut forces = vec![];
-        tracing::trace!(name="physics-step-start", origin=self.origin, i=?self.i, p=?position, forces=?self.object.forces(w));
+        tracing::trace!(name="physics-step-start", i=?self.i, p=?position, forces=?self.object.forces(w));
 
         for force in self.object.forces(w) {
             match force {
@@ -284,7 +281,7 @@ where
         direction: &WorldVec3,
         speed: &MetersSeconds,
     ) -> Translation {
-        let (origin, i) = (self.origin, self.i.clone());
+        let i = self.i.clone();
         let mut pixels = speed.pixels(self.delta, self.w);
         let [x, y, z] = position.into();
 
@@ -304,7 +301,7 @@ where
         };
 
         tracing::trace!(
-            name = "physics-step-translation-start", origin=origin, i=?i,
+            name = "physics-step-translation-start", i=?i,
             x = x, y = y, z = z, x_ = x_, y_ = y_, z_ = z_,
             pixels = pixels,
             ignore_underground = self.ignore_underground,
@@ -321,7 +318,7 @@ where
         for (pixel_x, pixel_y, pixel_z) in Bresenham3d::new(start, end) {
             let pixel_xy = WorldVec2::new(pixel_x as f32, pixel_y as f32);
             if oc_geo::tile::TileXy::try_from_pixels(pixel_xy, self.w).is_none() {
-                tracing::trace!(name="physics-step-translation-outside", origin=origin, i=?i, pixel=?(pixel_x, pixel_y, pixel_z));
+                tracing::trace!(name="physics-step-translation-outside", i=?i, pixel=?(pixel_x, pixel_y, pixel_z));
                 self.events.push(Event::NoTile(self.id));
                 return Translation::Dropped(position);
             }
@@ -330,7 +327,7 @@ where
             let xy = Xy::from_((pixel_x, pixel_y), self.w);
             position = pixel;
 
-            tracing::trace!(name="physics-step-translation-line-pixel", origin=origin, i=?i, pixel=?pixel, xy=?xy);
+            tracing::trace!(name="physics-step-translation-line-pixel", i=?i, pixel=?pixel, xy=?xy);
 
             if let Some((previous, previous_xy)) = previous.replace((pixel, xy))
                 // Diagonal pixel step must consider jumped tile. And if its blocked, drop
@@ -351,12 +348,12 @@ where
         }
 
         if stop.is_some() {
-            tracing::trace!(name="physics-step-translation-want-stop-reached", origin=origin, i=?i, p=?position);
+            tracing::trace!(name="physics-step-translation-want-stop-reached", i=?i, p=?position);
             self.events.push(Event::WantStop(self.id, position));
             return Translation::Dropped(position);
         }
 
-        tracing::trace!(name="physics-step-translation-updated", origin=origin, i=?i, p=?position);
+        tracing::trace!(name="physics-step-translation-updated", i=?i, p=?position);
         Translation::Kept(position)
     }
 
@@ -370,7 +367,7 @@ where
         xy: Xy,
     ) -> Option<WorldVec3> {
         let (corner, corner_xy) = self.corner_pixel(previous, previous_xy, pixel, xy)?;
-        tracing::trace!(name="physics-step-translation-line-corner-pixel", origin=self.origin, i=?self.i, corner=?corner, corner_xy=?corner_xy);
+        tracing::trace!(name="physics-step-translation-line-corner-pixel", i=?self.i, corner=?corner, corner_xy=?corner_xy);
         matches!(self.step_pixel(corner, corner_xy), PixelOutcome::Stop).then_some(corner)
     }
 
@@ -441,7 +438,7 @@ where
     /// Test object at `pixel` (on tile `xy`): want stop, proximities and collisions.
     fn step_pixel(&mut self, pixel: WorldVec3, xy: Xy) -> PixelOutcome {
         if self.reached_want_stop(pixel) {
-            tracing::trace!(name="physics-step-translation-line-pixel-want-stop-stop", origin=self.origin, i=?self.i, pixel=?pixel, xy=?xy);
+            tracing::trace!(name="physics-step-translation-line-pixel-want-stop-stop", i=?self.i, pixel=?pixel, xy=?xy);
             self.events.push(Event::WantStop(self.id, pixel));
             return PixelOutcome::Stop;
         }
@@ -459,7 +456,11 @@ where
                     volumes: collisions.iter().map(|_| None).collect(),
                     intercept: collisions.iter().map(|_| false).collect(),
                     collisions,
-                    proximities: (self.proximity_at)(xy),
+                    // Proximity objects are useless if object doesn't emit proximity
+                    proximities: match self.emit_proximity {
+                        true => (self.proximity_at)(xy),
+                        false => vec![],
+                    },
                 }
             }
         };
@@ -505,8 +506,8 @@ where
         other_volumes: &mut Option<PhysicVolumes>,
         intercept_rolled: &mut bool,
     ) -> bool {
-        let (origin, i) = (self.origin, &self.i);
-        tracing::trace!(name="physics-step-translation-collision-other", origin=origin, i=?i, o=?o);
+        let i = &self.i;
+        tracing::trace!(name="physics-step-translation-collision-other", i=?i, o=?o);
 
         // Do not test collision or else with itself (it is possible than `collision_at` return it)
         // NOTE: Maybe not the most optimized thing ?
@@ -521,7 +522,7 @@ where
         }
 
         if self.ignores_side_of(other) {
-            tracing::trace!(name="physics-step-translation-collision-ignore-side", origin=origin, i=?i, o=?o);
+            tracing::trace!(name="physics-step-translation-collision-ignore-side", i=?i, o=?o);
             return false;
         }
 
@@ -546,7 +547,7 @@ where
     /// Is `pixel` close enough to the object origin to ignore collisions
     fn in_collision_ignore_range(&self, pixel: WorldVec3) -> bool {
         self.collision_ignore_origin
-            .is_some_and(|origin| pixel.near_origin(origin, self.collision_ignore_pixels as f32))
+            .is_some_and(|origin| pixel.near_origin(origin, self.collision_ignore_pixels))
     }
 
     /// Random interception, computed only if pixel z is within one of other volumes,
@@ -575,7 +576,7 @@ where
         *rolled = true;
 
         if fastrand::f32() < intercept {
-            tracing::trace!(name="physics-step-translation-intercept", origin=self.origin, i=?self.i, p=?pixel);
+            tracing::trace!(name="physics-step-translation-intercept", i=?self.i, p=?pixel);
             return true;
         }
 
@@ -583,24 +584,24 @@ where
     }
 
     fn volumes_collide(&self, volumes: &PhysicVolumes, volumes2: &PhysicVolumes, o: Z) -> bool {
-        let (origin, i) = (self.origin, &self.i);
+        let i = &self.i;
 
         volumes.iter().any(|(volume1, _, direction1)| {
             volumes2.iter().any(|(volume2, traversability2, direction2)| {
                 // Test volumes collision only if object own a kind and other own too, and prohibe it on its tile
                 if self.kind.is_none_or(|kind| traversability2.allow(kind)) {
-                    tracing::trace!(name="physics-step-translation-collision-prohibe-allow", origin=origin, i=?i);
+                    tracing::trace!(name="physics-step-translation-collision-prohibe-allow", i=?i);
                     return false;
                 }
 
-                tracing::trace!(name="physics-step-translation-collision-test-collide-with", origin=origin, i=?i, o=?o, volume1=?volume1, volume2=?volume2);
+                tracing::trace!(name="physics-step-translation-collision-test-collide-with", i=?i, o=?o, volume1=?volume1, volume2=?volume2);
                 let collide = volume1.collide(
                     direction1.quat(V::Server),
                     volume2,
                     direction2.quat(V::Server),
                 );
                 if collide {
-                    tracing::trace!(name="physics-step-translation-collision-collide", origin=origin, i=?i, o=?o);
+                    tracing::trace!(name="physics-step-translation-collision-collide", i=?i, o=?o);
                 }
                 collide
             })
@@ -622,7 +623,7 @@ where
         pixel: WorldVec3,
     ) {
         for (o, other) in others {
-            tracing::trace!(name="physics-step-translation-proximity-other", origin=self.origin, i=?self.i, o=?o);
+            tracing::trace!(name="physics-step-translation-proximity-other", i=?self.i, o=?o);
 
             // Do not test proximity or else with itself (it is possible than `proximity_at` return it)
             // NOTE: Maybe not the most optimized thing ?
@@ -631,7 +632,7 @@ where
             }
 
             if self.ignores_side_of(*other) {
-                tracing::trace!(name="physics-step-translation-ignore-side", origin=self.origin, i=?self.i, o=?o);
+                tracing::trace!(name="physics-step-translation-ignore-side", i=?self.i, o=?o);
                 continue;
             }
 
@@ -931,8 +932,11 @@ mod tests {
         w: &WorldConfig,
         object: &'a MyObject,
         collision_at: impl Fn(Xy) -> Vec<(MyObjectId, &'a dyn Physic)>,
-        collision_ignore_pixels: usize,
+        collision_ignore_pixels: u8,
     ) -> StepResult {
+        let w = &w
+            .clone()
+            .with_ignore_firsts_physics_pixels(collision_ignore_pixels);
         step(
             w,
             w.physics_tick().period().0,
@@ -940,8 +944,6 @@ mod tests {
             (MyObjectId(0), object),
             collision_at,
             |_| vec![],
-            collision_ignore_pixels,
-            "test",
         )
     }
 
@@ -1176,6 +1178,33 @@ mod tests {
         );
     }
 
+    /// An object which doesn't emit proximity (walking individual) never looks for proximity objects
+    #[test]
+    fn test_individual_step_no_proximity_lookup() {
+        // Given
+        let w = world(1000, 1.0);
+        let object = moving_object([0.0, 0.0, 0.0], translation([1.0, 0.0, 0.0], 10.0));
+        assert!(!object.emit_proximity());
+        let lookups = std::cell::Cell::new(0);
+
+        // When
+        let (_, _, events): StepResult = step(
+            &w,
+            w.physics_tick().period().0,
+            &load_mod(),
+            (MyObjectId(0), &object),
+            |_| vec![],
+            |_| {
+                lookups.set(lookups.get() + 1);
+                vec![]
+            },
+        );
+
+        // Then
+        assert_eq!(lookups.get(), 0);
+        assert!(events.is_empty());
+    }
+
     fn run_intercept(intercept: f32) -> StepResult {
         run_intercept_at(intercept, 0.0, f32::MAX)
     }
@@ -1290,7 +1319,7 @@ mod tests {
         // Then: object reaches its destination without any collision
         let expected_new_position: WorldVec3 = [500.0, 0.0, 0.0].into();
         assert_eq!(new_position, expected_new_position);
-        assert_eq!(events, vec![]);
+        assert!(events.is_empty());
     }
 
     #[test]
@@ -1301,7 +1330,7 @@ mod tests {
         // Then: object passes without any collision
         let expected_new_position: WorldVec3 = [500.0, 0.0, 20.0].into();
         assert_eq!(new_position, expected_new_position);
-        assert_eq!(events, vec![]);
+        assert!(events.is_empty());
     }
 
     #[test]
