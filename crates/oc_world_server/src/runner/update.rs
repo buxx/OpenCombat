@@ -26,7 +26,7 @@ use oc_root::battle::BattlePhase;
 use oc_root::explosion::Explosion;
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
-use oc_root::side::{BySide, Side};
+use oc_root::side::BySide;
 use oc_root::{Client, WcfgFrom, WcfgInto, WorldConfig};
 use oc_world::crater::Crater;
 use oc_world::flag::Flags;
@@ -573,21 +573,11 @@ fn update_traces(
         seen[side].insert(*i2, target.position.into());
     }
 
-    for (side, seen) in seen.into_iter() {
-        let traces = world.traces.get_mut(side);
-        traces.update(seen, now);
-    }
-
     // Traces of individuals which can't be targeted anymore (like dead ones) are useless
-    for side in [Side::A, Side::B] {
-        let untargetable: Vec<IndividualIndex> = world.traces[side]
-            .iter()
-            .map(|(i, _)| i)
-            .filter(|i| !world.individual(*i).status.is_target())
-            .collect();
-        for i in untargetable {
-            world.traces.get_mut(side).forget(i);
-        }
+    let individuals = &world.individuals;
+    let is_target = |i| Some(individuals.at(i).status.is_target());
+    for (side, seen) in seen.into_iter() {
+        world.traces.get_mut(side).refresh(seen, is_target, now);
     }
 }
 
@@ -597,6 +587,7 @@ mod tests {
     use glam::Vec3;
     use oc_root::geo::Direction3;
     use oc_root::ids::Ids;
+    use oc_root::side::Side;
 
     use super::*;
     use crate::state::State;
