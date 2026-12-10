@@ -88,16 +88,11 @@ pub fn step(
         let orientation = vehicle.chassis_direction;
         let collision_objects =
             |xy: Xy| chassis_tiles_objects(world, indexes, w, xy, size, orientation);
-        let (position, forces, _) = oc_physics::step(
-            w,
-            delta,
-            mod_,
-            (i, vehicle),
-            collision_objects,
-            |_| vec![],
-            0,
-            "server-vehicle",
-        );
+        let span = tracing::trace_span!("physics", origin = "server-vehicle").entered();
+        // Vehicle has no collision ignore origin: ignore radius doesn't apply
+        let (position, forces, _) =
+            oc_physics::step(w, delta, mod_, (i, vehicle), collision_objects, |_| vec![]);
+        drop(span);
         tracing::trace!(name="physics-vehicle", i=?i, position=?position, forces=?forces);
 
         if position != vehicle.position {

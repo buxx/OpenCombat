@@ -149,8 +149,6 @@ mod test {
             (ObjectsId::Object(object_i), &object),
             objects,
             |_| vec![],
-            0,
-            "tests",
         );
 
         assert_eq!(result, expected);
@@ -240,8 +238,6 @@ mod test {
             (ObjectsId::Object(ObjectId(0)), &object),
             |_| vec![],
             |_| vec![],
-            0,
-            "tests",
         );
 
         // Then

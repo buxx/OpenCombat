@@ -176,8 +176,6 @@ fn bench_physics_step(input: StepInput) -> StepInput {
         (ObjectsId::Object, bullet),
         collision_at,
         |_| vec![],
-        0,
-        "bench",
     );
     black_box(result);
     input

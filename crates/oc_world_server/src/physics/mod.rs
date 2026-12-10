@@ -204,6 +204,7 @@ impl<'x, E: Client> Processor<'x, E> {
         let updates = chunk
             .iter()
             .map(|(i, subject)| {
+                let _span = tracing::trace_span!("physics", origin = "server").entered();
                 let (position, forces, events_) = oc_physics::step(
                     &self.ctx.state.w,
                     (self.ctx.state.w.physics_tick().period() * self.ctx.state.w.speed()).0,
@@ -211,8 +212,6 @@ impl<'x, E: Client> Processor<'x, E> {
                     (*i, *subject),
                     collision_objects,
                     proximity_objects,
-                    self.ctx.state.w.ignore_firsts_physics_pixels() as usize,
-                    "server"
                 );
                 tracing::trace!(name="physics-subject", i=?i, position=?position, forces=?forces);
                 let updates = changes(&self.ctx.state.w, i, *subject, position, &forces);

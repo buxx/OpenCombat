@@ -91,6 +91,7 @@ pub fn physics_step<I, C>(
             IgnoreSide::All, // Gui prevent all "side" collision (let server manage it)
             ignore_origin.map(|o| o.0),
         );
+        let span = tracing::trace_span!("physics", origin = "gui").entered();
         let (position_, forces_, events) = oc_physics::step(
             &g.w,
             time.delta_secs() * g.w.speed(),
@@ -98,9 +99,8 @@ pub fn physics_step<I, C>(
             (*i, &corps),
             objects,
             |_| vec![],
-            g.w.ignore_firsts_physics_pixels() as usize,
-            "gui",
         );
+        drop(span);
 
         position.0 = position_;
         forces.0 = forces_;
