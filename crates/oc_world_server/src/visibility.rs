@@ -232,8 +232,7 @@ pub fn visibility_with_bonus<I: IntoIterator<Item = oc_lov::Step>>(
     modifier: Modifier,
     bonus: CumulatedOpacity,
 ) -> Visibility {
-    let ignore = w.ignore_firsts_lov_tiles() as usize;
-    let lov = oc_lov::PathBuilder::new(w, at).build(p1, p2, ignore, modifier);
+    let lov = oc_lov::PathBuilder::sight(w, at).build(p1, p2, modifier);
 
     let opacity = lov
         .sections
@@ -283,18 +282,24 @@ pub fn target_modifier(target: &Individual) -> Modifier {
 
 /// Opacity between a fire origin (`from`) and its `target` (see [`FireOpacity`]). Like
 /// [`visibility`], but tiles nature in the first [`oc_root::WorldConfig::ignore_firsts_physics_pixels`]
-/// are ignored, as projectile physics are.
+/// are ignored, as projectile physics are. When `target_embarked`, obstacles in the last
+/// [`oc_root::WorldConfig::ignore_lasts_fire_opacity`] before the target are ignored too: the
+/// target is in (or near) a chassis, which is what the shooter really aims.
 pub fn fire_opacity<I: IntoIterator<Item = oc_lov::Step>>(
     w: &WorldConfig,
     at: impl Fn(Xy, f32) -> I,
     from: oc_root::geo::WorldVec3,
     target: oc_root::geo::WorldVec3,
     modifier: Modifier,
+    target_embarked: bool,
 ) -> FireOpacity {
-    let ignore = w.ignore_firsts_lov_tiles() as usize;
+    let mut exclusion = oc_lov::Exclusion::fire(w);
+    if target_embarked {
+        exclusion = exclusion.with_near_end(w.ignore_lasts_fire_opacity());
+    }
     let lov = oc_lov::PathBuilder::new(w, at)
-        .with_ignorable_pixels(w.ignore_firsts_physics_pixels() as f32)
-        .build(from, target, ignore, modifier);
+        .with_exclusion(exclusion)
+        .build(from, target, modifier);
     let opacity = lov.fire_opacity(w);
     tracing::trace!(name="visibility-fire-opacity", from=?from, target=?target, opacity=?opacity);
     opacity
@@ -364,10 +369,10 @@ mod tests {
     const TARGET: IndividualIndex = IndividualIndex(1);
     const SHOOT_TEST_SMOKE: u8 = 15;
 
-    /// World config with a fixed `ignore_firsts_lov_tiles`, so obstacles near the watcher in these
+    /// World config with a fixed `ignore_firsts_lov`, so obstacles near the watcher in these
     /// tests are not ignored whatever the default value is
     fn world_config() -> WorldConfig {
-        WorldConfig::new(100, 100).with_ignore_firsts_lov_tiles(2)
+        WorldConfig::new(100, 100).with_ignore_firsts_lov(oc_root::physics::Meters(2.))
     }
 
     fn interior_around(center: WorldVec2) -> Interior {

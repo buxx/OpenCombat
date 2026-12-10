@@ -10,6 +10,45 @@ use oc_root::{
 use oc_utils::d2::Xy;
 use oc_utils::percent::Percent;
 
+/// Obstacles ignored near the ends of a path. Distances are horizontal, measured from the pixel
+/// where a tile is entered.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Exclusion {
+    /// Every step is ignored on tiles entered within this distance (inclusive) from the start
+    pub near_start: Meters,
+    /// [`Step::collision_ignorable`] steps are ignored on tiles entered within this distance
+    /// (exclusive) from the start, like physics does with projectiles (see
+    /// [`oc_root::WorldConfig::ignore_firsts_physics_pixels`])
+    pub near_start_ignorable: Meters,
+    /// Every step is ignored on tiles entered within this distance (exclusive) before the end
+    pub near_end: Meters,
+}
+
+impl Exclusion {
+    /// Line of view rules: obstacles the watcher stands against are ignored
+    pub fn sight(w: &WorldConfig) -> Self {
+        Self {
+            near_start: w.ignore_firsts_lov(),
+            ..Default::default()
+        }
+    }
+
+    /// Line of fire rules: like [`Self::sight`], plus what projectiles physics ignore near their
+    /// origin
+    pub fn fire(w: &WorldConfig) -> Self {
+        Self {
+            near_start: w.ignore_firsts_lov(),
+            near_start_ignorable: Meters::from_pixels(w.ignore_firsts_physics_pixels() as f32, w),
+            near_end: Meters(0.),
+        }
+    }
+
+    pub fn with_near_end(mut self, near_end: Meters) -> Self {
+        self.near_end = near_end;
+        self
+    }
+}
+
 #[derive(Debug)]
 pub struct PathBuilder<'a, F, I>
 where
@@ -18,9 +57,7 @@ where
 {
     w: &'a WorldConfig,
     at: F,
-    /// Steps marked [`Step::collision_ignorable`] are ignored on tiles entered within this
-    /// (horizontal) pixels distance from the path start
-    ignorable_pixels: f32,
+    exclusion: Exclusion,
 }
 
 impl<'a, F, I> PathBuilder<'a, F, I>
@@ -28,30 +65,32 @@ where
     F: Fn(Xy, f32) -> I,
     I: IntoIterator<Item = Step>,
 {
+    /// Path builder ignoring nothing (see [`Self::sight`] and [`Self::fire`])
     pub fn new(w: &'a WorldConfig, at: F) -> Self {
         Self {
             w,
             at,
-            ignorable_pixels: 0.,
+            exclusion: Exclusion::default(),
         }
     }
 
-    /// Ignore [`Step::collision_ignorable`] steps on tiles entered within `pixels` (horizontal
-    /// distance) from the path start, like physics does with projectiles (see
-    /// [`oc_root::WorldConfig::ignore_firsts_physics_pixels`]).
-    pub fn with_ignorable_pixels(mut self, pixels: f32) -> Self {
-        self.ignorable_pixels = pixels;
+    /// Path builder for line of view (see [`Exclusion::sight`])
+    pub fn sight(w: &'a WorldConfig, at: F) -> Self {
+        Self::new(w, at).with_exclusion(Exclusion::sight(w))
+    }
+
+    /// Path builder for line of fire (see [`Exclusion::fire`])
+    pub fn fire(w: &'a WorldConfig, at: F) -> Self {
+        Self::new(w, at).with_exclusion(Exclusion::fire(w))
+    }
+
+    pub fn with_exclusion(mut self, exclusion: Exclusion) -> Self {
+        self.exclusion = exclusion;
         self
     }
 
-    pub fn build(
-        &self,
-        start: WorldVec3,
-        end: WorldVec3,
-        ignore: usize,
-        modifier: Modifier,
-    ) -> Path {
-        tracing::trace!(name="lov-path-build", start=?start, end=?end, ignore=ignore, modifier=?modifier);
+    pub fn build(&self, start: WorldVec3, end: WorldVec3, modifier: Modifier) -> Path {
+        tracing::trace!(name="lov-path-build", start=?start, end=?end, exclusion=?self.exclusion, modifier=?modifier);
         let mut opacity = CumulatedOpacity(0.);
         // Pixels outside of the world end the path (see loop), so the placeholder is never read
         // when start is out of the world
@@ -61,7 +100,9 @@ where
         let mut tile = TileXy::try_from_pixels(start.to_vec2(), self.w).unwrap_or(TileXy(Xy(0, 0)));
         let mut sections = vec![];
         let mut last = start;
-        let mut ignored = 0usize;
+        let near_start = self.exclusion.near_start.pixels(self.w);
+        let near_start_ignorable = self.exclusion.near_start_ignorable.pixels(self.w);
+        let near_end = self.exclusion.near_end.pixels(self.w);
         let ignore_end_opacity = matches!(modifier, Modifier::None(true));
 
         // Ceil to prevent > 0 been cast to 0
@@ -98,14 +139,14 @@ where
                 let previous = tile.0;
                 tile.0 = xy;
 
-                if ignored < ignore {
+                let from_start = pixel.to_vec2().distance(start.to_vec2());
+                let to_end = pixel.to_vec2().distance(end.to_vec2());
+                if (near_start > 0. && from_start <= near_start) || to_end < near_end {
                     tracing::trace!(name="lov-path-build-bresenham3d-ignore", pixel=?pixel, xy=?xy);
-                    ignored += 1;
                     continue;
                 }
 
-                let in_ignorable_range =
-                    pixel.to_vec2().distance(start.to_vec2()) < self.ignorable_pixels;
+                let in_ignorable_range = from_start < near_start_ignorable;
                 let tile_opacity = |xy: Xy| -> f32 {
                     (self.at)(xy, pixel.z)
                         .into_iter()
@@ -259,7 +300,7 @@ pub struct Step {
     pub crawling_opacity_bonus: f32,
     /// Tile nature's hiding opacity bonus
     pub hiding_opacity_bonus: f32,
-    /// Ignored near path start when [`PathBuilder::with_ignorable_pixels`] (like tiles nature,
+    /// Ignored near path start when [`Exclusion::near_start_ignorable`] (like tiles nature,
     /// which projectiles physics ignore near their origin)
     pub collision_ignorable: bool,
 }
@@ -324,8 +365,7 @@ mod test {
         };
 
         // When
-        let path =
-            PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
 
         // Then
         assert_eq!(
@@ -376,8 +416,7 @@ mod test {
         };
 
         // When
-        let path =
-            PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
 
         // Then
         assert_eq!(
@@ -421,8 +460,7 @@ mod test {
         };
 
         // When
-        let path =
-            PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::None(false));
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
 
         // Then
         assert_eq!(
@@ -466,8 +504,12 @@ mod test {
         };
 
         // When
-        let path =
-            PathBuilder::new(&w, at).build(start.into(), end.into(), 999, Modifier::None(false));
+        let path = PathBuilder::new(&w, at)
+            .with_exclusion(Exclusion {
+                near_start: Meters(999.),
+                ..Default::default()
+            })
+            .build(start.into(), end.into(), Modifier::None(false));
 
         // Then
         assert_eq!(
@@ -506,7 +548,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::Hiding);
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Hiding);
 
         // Then
         // 0.2 + (20 * 0.2 * 0.005) = 0.22
@@ -538,7 +580,7 @@ mod test {
         };
 
         // When (target is hiding)
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::Hiding);
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Hiding);
 
         // Then
         // Too close, no bonus applied
@@ -578,7 +620,7 @@ mod test {
         };
 
         // When
-        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), 0, Modifier::Crawling);
+        let path = PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::Crawling);
 
         // Then
         // 0.3 + (20 * 0.3 * 0.005) = 0.33
@@ -614,7 +656,6 @@ mod test {
         let path = PathBuilder::new(&w, at).build(
             [1., 11., 0.].into(),
             [36., 11., 0.].into(),
-            0,
             Modifier::None(false),
         );
 
@@ -655,11 +696,96 @@ mod test {
         let (start, end) = ([2., 0., 0.].into(), [7., 0., 0.].into());
 
         // When
-        let hiding = PathBuilder::new(&w, at).build(start, end, 0, Modifier::Hiding);
-        let none = PathBuilder::new(&w, at).build(start, end, 0, Modifier::None(false));
+        let hiding = PathBuilder::new(&w, at).build(start, end, Modifier::Hiding);
+        let none = PathBuilder::new(&w, at).build(start, end, Modifier::None(false));
 
         // Then
         assert_eq!(hiding, none);
+    }
+
+    fn opaque_at(opaque: &[Xy]) -> impl Fn(Xy, f32) -> Vec<Step> + '_ {
+        move |xy, _| {
+            let opacity = if opaque.contains(&xy) { 1.0 } else { 0.0 };
+            vec![Step {
+                opacity: Opacity(opacity),
+                crawling_opacity_bonus: 0.0,
+                hiding_opacity_bonus: 0.0,
+                collision_ignorable: false,
+            }]
+        }
+    }
+
+    fn near_start(meters: f32) -> Exclusion {
+        Exclusion {
+            near_start: Meters(meters),
+            ..Default::default()
+        }
+    }
+
+    fn near_end(meters: f32) -> Exclusion {
+        Exclusion {
+            near_end: Meters(meters),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_exclusion_near_start_diagonal_equals_straight() {
+        // Given: 1 meter tiles, an opaque tile entered ~1.4 meters (straight) and ~1.98 meters
+        // (diagonal) from start
+        let w = WorldConfig::new(10, 10).with_geo_pixels_per_tile(5);
+        let opaque = [Xy(2, 0), Xy(2, 2)];
+        let start: WorldVec3 = [3., 3., 0.].into();
+        let straight: WorldVec3 = [48., 3., 0.].into();
+        let diagonal: WorldVec3 = [48., 48., 0.].into();
+        let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(near_start(2.));
+        let opacity = |end| {
+            let path = builder.build(start, end, Modifier::None(false));
+            path.sections.last().unwrap().opacity.0
+        };
+
+        // When / Then
+        assert_eq!(opacity(straight), 0.);
+        assert_eq!(opacity(diagonal), 0.);
+
+        // And without exclusion both are blocked
+        let builder = PathBuilder::new(&w, opaque_at(&opaque));
+        let opacity = |end| {
+            let path = builder.build(start, end, Modifier::None(false));
+            path.sections.last().unwrap().opacity.0
+        };
+        assert_eq!(opacity(straight), 1.);
+        assert_eq!(opacity(diagonal), 1.);
+    }
+
+    #[test]
+    fn test_exclusion_near_end() {
+        // Given: opaque tile entered 1.4 meters before the end
+        let w = WorldConfig::new(10, 1).with_geo_pixels_per_tile(5);
+        let opaque = [Xy(8, 0)];
+        let (start, end) = ([2., 2., 0.].into(), [47., 2., 0.].into());
+        let opacity = |exclusion| {
+            let builder = PathBuilder::new(&w, opaque_at(&opaque)).with_exclusion(exclusion);
+            let path = builder.build(start, end, Modifier::None(false));
+            path.sections.last().unwrap().opacity.0
+        };
+
+        // When / Then
+        assert_eq!(opacity(near_end(2.)), 0.);
+        assert_eq!(opacity(near_end(0.)), 1.);
+    }
+
+    #[test]
+    fn test_start_equals_end() {
+        let w = WorldConfig::new(10, 1).with_geo_pixels_per_tile(5);
+        let opaque = [Xy(0, 0)];
+        let p: WorldVec3 = [2., 2., 0.].into();
+
+        let path = PathBuilder::new(&w, opaque_at(&opaque))
+            .with_exclusion(near_end(2.))
+            .build(p, p, Modifier::None(false));
+
+        assert!(path.sections.is_empty());
     }
 
     #[test]
@@ -686,12 +812,12 @@ mod test {
         };
 
         // When: tiles entered at 5, 10 and 15 pixels are in the ignorable range
-        let path = PathBuilder::new(&w, at).with_ignorable_pixels(16.).build(
-            start.into(),
-            end.into(),
-            0,
-            Modifier::None(false),
-        );
+        let path = PathBuilder::new(&w, at)
+            .with_exclusion(Exclusion {
+                near_start_ignorable: Meters::from_pixels(16., &w),
+                ..Default::default()
+            })
+            .build(start.into(), end.into(), Modifier::None(false));
 
         // Then: 3 tiles with only obstacle, 2 tiles with both
         let opacity = path.sections.last().unwrap().opacity.0;
@@ -727,12 +853,8 @@ mod diagonal_wall_test {
             for ex in 50..70 {
                 let start = [sx as f32 * 2., 10., 0.];
                 let end = [ex as f32 + 20., 80., 0.];
-                let path = PathBuilder::new(&w, at).build(
-                    start.into(),
-                    end.into(),
-                    0,
-                    Modifier::None(false),
-                );
+                let path =
+                    PathBuilder::new(&w, at).build(start.into(), end.into(), Modifier::None(false));
                 let opacity = path.sections.last().unwrap().opacity;
                 if opacity.0 < 1.0 {
                     leaks.push((start, end));

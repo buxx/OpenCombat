@@ -249,8 +249,7 @@ fn on_update_lov_for(
     let at = |xy, z| path_objects_at(&g.w, &g.mod_, &world, xy, z);
     let modifier = oc_lov::Modifier::None(false);
     // Like server visibilities, ignore firsts tiles (like the wall the individual stands against)
-    let ignore = g.w.ignore_firsts_lov_tiles() as usize;
-    let path = oc_lov::PathBuilder::new(&g.w, at).build(start, stop, ignore, modifier);
+    let path = oc_lov::PathBuilder::sight(&g.w, at).build(start, stop, modifier);
 
     let max_distance = lov.max.map(|m| m.pixels(&g.w));
     let origin = Vec2::from(WorldVec2::from(start));

@@ -170,7 +170,8 @@ impl Processor<'_> {
             .map(|(vehicle, _)| vehicle)
             .collect();
         let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
-        fire_opacity(w, at, from, target, target_modifier(target_))
+        let target_embarked = target_.embarked.is_some();
+        fire_opacity(w, at, from, target, target_modifier(target_), target_embarked)
     }
 
     pub fn suppress_gesture(
@@ -196,7 +197,7 @@ impl Processor<'_> {
         let target_ = target.extend(tile_z);
         let modifier = oc_lov::Modifier::None(false);
         let from = self.weapon_position(individual);
-        let opacity = fire_opacity(w, at, from, target_, modifier);
+        let opacity = fire_opacity(w, at, from, target_, modifier, false);
         tracing::trace!(name="individual-processor-suppress-gesture-opacity", i=?self.i, target=?target, tile_z=tile_z, opacity=?opacity);
 
         let (hands, updates) = match self.primary_weapon(individual, target) {
