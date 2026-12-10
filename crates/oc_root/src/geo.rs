@@ -197,6 +197,13 @@ impl WorldVec3 {
         }
     }
 
+    /// Is `self` (horizontally) closer than `radius` pixels from `origin` (like projectiles
+    /// ignoring obstacles near their origin)
+    #[inline]
+    pub fn near_origin(&self, origin: WorldVec3, radius: f32) -> bool {
+        self.to_vec2().distance(origin.to_vec2()) < radius
+    }
+
     pub fn with_z(&self, z: f32) -> WorldVec3 {
         WorldVec3 {
             x: self.x,

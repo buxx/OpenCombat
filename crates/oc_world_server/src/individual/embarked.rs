@@ -605,7 +605,7 @@ impl Processor<'_> {
             .into_iter()
             .chain(target_vehicle)
             .collect();
-        let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z);
+        let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out);
         let modifier = oc_lov::Modifier::Point;
         fire_opacity(w, at, from, target, modifier, target_vehicle.is_some())
     }

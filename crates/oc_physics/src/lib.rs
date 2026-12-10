@@ -550,9 +550,8 @@ where
 
     /// Is `pixel` close enough to the object origin to ignore collisions
     fn in_collision_ignore_range(&self, pixel: WorldVec3) -> bool {
-        self.collision_ignore_origin.is_some_and(|origin| {
-            pixel.to_vec2().distance(origin.to_vec2()) < self.collision_ignore_pixels as f32
-        })
+        self.collision_ignore_origin
+            .is_some_and(|origin| pixel.near_origin(origin, self.collision_ignore_pixels as f32))
     }
 
     /// Random interception, computed only if pixel z is within one of other volumes,
