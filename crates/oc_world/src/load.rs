@@ -22,8 +22,7 @@ use crate::{
     utils::image::crop::crop_polygon,
 };
 
-pub const MINIMAP_FILE: &str = "minimap.png";
-pub const HUD_MINIMAP_FILE: &str = "hud_minimap.png";
+pub use oc_root::files::{HUD_MINIMAP_FILE, MINIMAP_FILE};
 
 #[derive(Debug, Constructor)]
 pub struct WorldLoader {

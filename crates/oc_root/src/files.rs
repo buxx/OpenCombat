@@ -27,6 +27,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// File name of [`File::Minimap`] in a world folder
+pub const MINIMAP_FILE: &str = "minimap.png";
+/// File name of [`File::HudMinimap`] in a world folder
+pub const HUD_MINIMAP_FILE: &str = "hud_minimap.png";
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum File {
     ModArchive,
@@ -254,8 +259,8 @@ impl Files {
         match file {
             File::ModArchive => format!("mods/{}.tar.gz", self.mod_id),
             File::WorldArchive => format!("worlds/{}.tar.gz", self.world_id),
-            File::Minimap => format!("{}/minimap.png", self.world_dir),
-            File::HudMinimap => format!("{}/hud_minimap.png", self.world_dir),
+            File::Minimap => format!("{}/{MINIMAP_FILE}", self.world_dir),
+            File::HudMinimap => format!("{}/{HUD_MINIMAP_FILE}", self.world_dir),
             File::IndividualOutline => format!("mods/{}/soldiers_outline.png", self.mod_id),
             File::Region {
                 index,
