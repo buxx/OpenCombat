@@ -3,7 +3,7 @@ use std::path::Path;
 
 use oc_root::{
     WorldConfig,
-    physics::{Meters, MetersSeconds, Seconds},
+    physics::{Grams, Meters, MetersSeconds, Seconds},
 };
 
 use strum_macros::EnumIter;
@@ -157,6 +157,11 @@ impl Weapon {
     pub fn inaccuracy(&self, _w: &oc_root::WorldConfig) -> f32 {
         self.gun().inaccuracy
     }
+
+    /// Weight of the (unloaded) weapon
+    pub fn weight(&self) -> Grams {
+        self.gun().weight
+    }
 }
 
 // TODO: derive (idem amunitions)
@@ -206,6 +211,8 @@ pub struct Gun<
     /// Maximum distance the projectile flies (see [`WeaponKind::range`])
     #[serde(default)]
     range: Option<Meters>,
+    /// Weight of the (unloaded) weapon
+    weight: Grams,
 }
 
 pub type GunRaw = Gun<Vec<String>, Vec<String>, Vec<ShotModeRaw>, Option<String>>;
@@ -231,6 +238,7 @@ impl<A: ArchivedDebug, M: ArchivedDebug, S: ArchivedDebug, R: ArchivedDebug> Gun
             aim: self.aim,
             inaccuracy: self.inaccuracy,
             range: self.range,
+            weight: self.weight,
         }
     }
 }

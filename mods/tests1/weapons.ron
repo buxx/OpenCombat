@@ -9,6 +9,7 @@
         reload: Seconds(1.0),
         aim: Seconds(1.0),
         inaccuracy: 0.1,
+        weight: Grams(4000),
     )),
     Rifle((
         name: "Weapon2",
@@ -20,6 +21,7 @@
         reload: Seconds(1.0),
         aim: Seconds(1.0),
         inaccuracy: 0.1,
+        weight: Grams(4000),
     )),
     Rifle((
         name: "Weapon3",
@@ -31,6 +33,7 @@
         reload: Seconds(1.0),
         aim: Seconds(1.0),
         inaccuracy: 0.1,
+        weight: Grams(4000),
     )),
     MachineGun((
         name: "Weapon4",
@@ -42,6 +45,7 @@
         reload: Seconds(0.1),
         aim: Seconds(0.1),
         inaccuracy: 0.1,
+        weight: Grams(4000),
     )),
     MachineGun((
         name: "FullFast",
@@ -53,5 +57,6 @@
         reload: Seconds(0.1),
         aim: Seconds(0.1),
         inaccuracy: 0.1,
+        weight: Grams(4000),
     )),
 ]

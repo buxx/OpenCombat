@@ -9,7 +9,7 @@ use crate::{
     WorldConfig,
     behavior::{Stun, Suppress},
     opacity::CumulatedOpacity,
-    physics::{Meters, MetersSeconds},
+    physics::{Grams, Meters, MetersSeconds},
     utils::Frequency,
 };
 
@@ -36,7 +36,7 @@ macro_rules! tweak_number {
         }
     )*};
 }
-tweak_number!(f32: false, u64: true, u8: true);
+tweak_number!(f32: false, u64: true, u32: true, u8: true);
 
 macro_rules! tweak_newtype {
     ($($type_:ty),*) => {$(
@@ -47,7 +47,14 @@ macro_rules! tweak_newtype {
         }
     )*};
 }
-tweak_newtype!(Meters, MetersSeconds, CumulatedOpacity, Suppress, Stun);
+tweak_newtype!(
+    Grams,
+    Meters,
+    MetersSeconds,
+    CumulatedOpacity,
+    Suppress,
+    Stun
+);
 
 impl<A: Tweak, B: Tweak> Tweak for (A, B) {
     fn tweak(&mut self, f: &mut dyn FnMut(&mut f64, bool)) {
@@ -136,13 +143,22 @@ live! {
         walking_reload_factor: f32,
         running_reload_factor: f32,
         crawling_reload_factor: f32,
+        walking_fatigue: f32,
+        running_fatigue: f32,
+        crawling_fatigue: f32,
+        individual_kit_weight: Grams,
+        fatigue_weight_factor: f32,
+        individual_tick_decrease_fatigue: f32,
+        fatigue_speed_factor: f32,
+        fatigue_reload_factor: f32,
+        fatigue_aim_factor: f32,
         walk_nominal_speed: MetersSeconds,
         run_nominal_speed: MetersSeconds,
         crawl_nominal_speed: MetersSeconds,
         fight_duration: Duration,
         morale_end_threshold: f32,
     }
-    custom { individual_tick, visibilities_tick, squad_tick, physics_tick, scheduler_tick }
+    custom { individual_tick, visibilities_tick, squad_tick, physics_tick, scheduler_tick, encumbrance_tick }
 }
 
 impl WorldConfig {

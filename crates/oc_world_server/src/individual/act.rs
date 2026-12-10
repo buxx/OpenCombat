@@ -210,7 +210,8 @@ impl Processor<'_> {
             | Behavior::Run(direction, _)
             | Behavior::Crawl(direction, _) => {
                 let nominal_speed = behavior.nominal_speed(&self.world.w);
-                // TODO: here use fatigue, injures, etc
+                // TODO: here use injures, etc
+                let fatigue_factor = individual.fatigue_speed_factor(&self.world.w);
                 // Tile factor applies in the same condition than the tile behavior modification
                 let tile_movement = self.tile_movement(individual);
                 let move_disability_factor =
@@ -222,7 +223,7 @@ impl Processor<'_> {
                 let direction = WorldVec3::new(direction.x, direction.y, 0.);
                 vec![Force::Translation(
                     direction,
-                    nominal_speed * move_disability_factor,
+                    nominal_speed * move_disability_factor * fatigue_factor,
                 )]
             }
             Behavior::Idle(_)

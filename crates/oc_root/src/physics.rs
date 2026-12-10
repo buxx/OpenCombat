@@ -38,6 +38,33 @@ impl std::ops::Mul<f32> for Seconds {
     }
 }
 
+/// Weight (mass), in grams
+#[oc_derive::archivable(serde)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Default, Add, Sub)]
+pub struct Grams(pub u32);
+
+impl Grams {
+    pub const ZERO: Grams = Grams(0);
+
+    pub fn kilograms(&self) -> f32 {
+        self.0 as f32 / 1000.
+    }
+}
+
+impl std::ops::Mul<f32> for Grams {
+    type Output = Grams;
+
+    fn mul(self, rhs: f32) -> Self::Output {
+        Self((self.0 as f32 * rhs).round().max(0.) as u32)
+    }
+}
+
+impl std::iter::Sum for Grams {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        Self(iter.map(|g| g.0).sum())
+    }
+}
+
 #[oc_derive::archivable(serde)]
 #[derive(Debug, PartialEq, PartialOrd, Clone, Copy, Default, Add, Sub)]
 pub struct Meters(pub f32);

@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use oc_root::physics::Grams;
+
 use crate::indexed::{Indexed, index_all, read_ron};
 use strum_macros::EnumIter;
 use thiserror::Error;
@@ -40,6 +42,13 @@ impl Magazine {
         }
     }
 
+    /// Weight of the full (loaded) magazine
+    pub fn weight(&self) -> Grams {
+        match self {
+            Magazine::Cartridge(cartridge) | Magazine::Round(cartridge) => cartridge.weight,
+        }
+    }
+
     pub fn accept(&self) -> &Vec<String> {
         match self {
             Magazine::Cartridge(cartridge) | Magazine::Round(cartridge) => &cartridge.accept,
@@ -69,6 +78,8 @@ pub struct Cartridge {
     name: String,
     capacity: u16,
     accept: Vec<String>,
+    /// Weight of the full (loaded) magazine
+    weight: Grams,
 }
 
 pub fn load(path: &Path) -> Result<Vec<IndexedMagazine>, Error> {

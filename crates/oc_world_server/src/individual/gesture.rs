@@ -357,7 +357,10 @@ impl Processor<'_> {
             // If already aiming, continue
             (Some((_, ammunition)), HandsGesture::Aiming(progress)) => {
                 let weapon = self.world.mod_.weapon(weapon.i);
-                let total = weapon.aim(w) * individual.aim_factor() * body.aim_factor(w);
+                let total = weapon.aim(w)
+                    * individual.aim_factor()
+                    * individual.fatigue_aim_factor(w)
+                    * body.aim_factor(w);
                 let (progress, lag) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-aiming", i=?self.i, progress=progress.0);
 
@@ -381,7 +384,10 @@ impl Processor<'_> {
             // If already reloading, continue
             (None, HandsGesture::Reloading(progress)) => {
                 let weapon = self.world.mod_.weapon(weapon.i);
-                let total = weapon.reload(w) * individual.reload_factor() * body.reload_factor(w);
+                let total = weapon.reload(w)
+                    * individual.reload_factor()
+                    * individual.fatigue_reload_factor(w)
+                    * body.reload_factor(w);
                 let (progress, _) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-reloading", i=?self.i, progress=progress.0);
 
