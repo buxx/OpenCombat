@@ -92,7 +92,11 @@ fn update_traces(world: &mut crate::world::World) {
     let mut traces = std::mem::take(&mut world.traces);
     traces.refresh(
         seen,
-        |i| world.individual(i).map(|individual| individual.status.is_target()),
+        |i| {
+            world
+                .individual(i)
+                .map(|individual| individual.status.is_target())
+        },
         Instant::now(),
     );
     world.traces = traces;
