@@ -26,7 +26,7 @@ fn bench_build_transparent(start: [f32; 3], end: [f32; 3]) -> Path {
     black_box(PathBuilder::new(&w, at).build(
         black_box(start.into()),
         black_box(end.into()),
-        Modifier::None(false),
+        Modifier::Point,
     ))
 }
 
@@ -39,7 +39,7 @@ fn bench_build_partly_opaque(start: [f32; 3], end: [f32; 3]) -> Path {
     black_box(PathBuilder::new(&w, at).build(
         black_box(start.into()),
         black_box(end.into()),
-        Modifier::None(true),
+        Modifier::StandingTarget,
     ))
 }
 

@@ -350,7 +350,7 @@ impl Processor<'_> {
             let end = position + fire;
             let from = WorldVec3::new(position.x, position.y, height);
             let to = WorldVec3::new(end.x, end.y, height);
-            let modifier = oc_lov::Modifier::None(true);
+            let modifier = oc_lov::Modifier::StandingTarget;
             visibility(w, at, from, to, modifier).visible
         };
 

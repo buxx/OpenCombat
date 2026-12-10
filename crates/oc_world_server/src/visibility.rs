@@ -199,7 +199,7 @@ impl<'a> Processor<'a> {
         let at = |xy, z| path_objects_at(w, mod_, self.world, self.index, ignore, xy, z);
         points
             .iter()
-            .map(|to| visibility(w, at, from, *to, Modifier::None(true)))
+            .map(|to| visibility(w, at, from, *to, Modifier::StandingTarget))
             .min_by(|a, b| a.opacity.0.total_cmp(&b.opacity.0))
             .unwrap_or_default()
     }
@@ -276,7 +276,7 @@ pub fn target_modifier(target: &Individual) -> Modifier {
     match (is_hiding, is_crawling) {
         (true, _) => Modifier::Hiding,
         (_, true) => Modifier::Crawling,
-        _ => Modifier::None(true),
+        _ => Modifier::StandingTarget,
     }
 }
 

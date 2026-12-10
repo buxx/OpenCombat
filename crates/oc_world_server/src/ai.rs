@@ -420,7 +420,7 @@ fn can_fire(
         enemy.position.y,
         enemy.position.z + target_z,
     );
-    visibility(w, at, from, to, oc_lov::Modifier::None(true)).visible
+    visibility(w, at, from, to, oc_lov::Modifier::StandingTarget).visible
 }
 
 /// True if individuals can stand on tile at `position`
