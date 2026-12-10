@@ -409,7 +409,9 @@ fn can_fire(
         .map(|(vehicle, _)| vehicle)
         .into_iter()
         .collect();
-    let at = |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(w, &world.mod_, world, indexes, &ignore, xy, z, out);
+    let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
+        path_objects_at(w, &world.mod_, world, indexes, &ignore, xy, z, out)
+    };
     let weapon_z = BodyGesture::Crawling(Default::default())
         .weapon_z()
         .pixels(w);
