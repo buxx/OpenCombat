@@ -88,10 +88,6 @@ impl Angle {
         Self(f32::atan2(to_point.y - from_point.y, to_point.x - from_point.x) + FRAC_PI_2)
     }
 
-    pub fn from_degrees(degrees: f32) -> Self {
-        Self(degrees * (std::f32::consts::PI / 180.0))
-    }
-
     pub fn zero() -> Self {
         Self(0.)
     }
@@ -134,15 +130,6 @@ impl Rect {
     pub fn to_array(&self) -> [f32; 4] {
         [self.x, self.y, self.w, self.h]
     }
-
-    pub fn from_array(values: [f32; 4]) -> Self {
-        Self {
-            x: values[0],
-            y: values[1],
-            w: values[2],
-            h: values[3],
-        }
-    }
 }
 
 pub struct Shape {
@@ -162,48 +149,38 @@ impl Shape {
         }
     }
 
-    pub fn rotate(&self, angle: &Angle) -> Self {
-        let width = self.top_right.x - self.top_left.x;
-        let height = self.bottom_left.y - self.top_left.y;
-        let center_offset = Vec2::new(width / 2., height / 2.);
-        let reference_point = self.top_left + center_offset;
+    /// Width and height (of the not rotated shape)
+    pub fn size(&self) -> Vec2 {
+        Vec2::new(
+            self.top_right.x - self.top_left.x,
+            self.bottom_left.y - self.top_left.y,
+        )
+    }
 
-        let (sin, cos) = f32::sin_cos(angle.0);
-        let after_top_left = rotate_point(&self.top_left, &reference_point, sin, cos);
-        let after_top_right = rotate_point(&self.top_right, &reference_point, sin, cos);
-        let after_bottom_right = rotate_point(&self.bottom_right, &reference_point, sin, cos);
-        let after_bottom_left = rotate_point(&self.bottom_left, &reference_point, sin, cos);
-
+    /// Apply `f` on each corner
+    pub fn map(&self, f: impl Fn(Vec2) -> Vec2) -> Self {
         Self {
-            top_left: after_top_left,
-            top_right: after_top_right,
-            bottom_right: after_bottom_right,
-            bottom_left: after_bottom_left,
+            top_left: f(self.top_left),
+            top_right: f(self.top_right),
+            bottom_right: f(self.bottom_right),
+            bottom_left: f(self.bottom_left),
         }
+    }
+
+    pub fn rotate(&self, angle: &Angle) -> Self {
+        let reference_point = self.top_left + self.size() / 2.;
+        let (sin, cos) = f32::sin_cos(angle.0);
+        self.map(|p| rotate_point(&p, &reference_point, sin, cos))
     }
 
     pub fn from_point(&self, point: Vec2) -> Self {
-        let width = self.top_right.x - self.top_left.x;
-        let height = self.bottom_left.y - self.top_left.y;
-
-        Self {
-            top_left: point,
-            top_right: point + Vec2::new(width, 0.),
-            bottom_right: point + Vec2::new(width, height),
-            bottom_left: point + Vec2::new(0., height),
-        }
+        let size = self.size();
+        Self::from_rect(&Rect::new(point.x, point.y, size.x, size.y))
     }
 
     pub fn centered(&self) -> Self {
-        let width = self.top_right.x - self.top_left.x;
-        let height = self.bottom_left.y - self.top_left.y;
-
-        Self {
-            top_left: self.top_left - Vec2::new(width / 2., height / 2.),
-            top_right: self.top_right - Vec2::new(width / 2., height / 2.),
-            bottom_right: self.bottom_right - Vec2::new(width / 2., height / 2.),
-            bottom_left: self.bottom_left - Vec2::new(width / 2., height / 2.),
-        }
+        let half = self.size() / 2.;
+        self.map(|p| p - half)
     }
 
     // WARNING: AI optimized code
@@ -227,11 +204,6 @@ impl Shape {
         }
         true
     }
-}
-
-pub fn apply_angle_on_point(point_to_rotate: &Vec2, reference_point: &Vec2, angle: &Angle) -> Vec2 {
-    let (sin, cos) = f32::sin_cos(angle.0);
-    rotate_point(point_to_rotate, reference_point, sin, cos)
 }
 
 #[inline]
@@ -640,5 +612,42 @@ mod segment_tests {
             vec![Vec2::new(0., 0.), Vec2::new(1., 0.), Vec2::new(2., 0.)]
         );
         assert_eq!(segment_points(Vec2::ONE, Vec2::ONE, 1.0).count(), 2);
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+
+    fn corners(shape: &Shape) -> [Vec2; 4] {
+        [
+            shape.top_left,
+            shape.top_right,
+            shape.bottom_right,
+            shape.bottom_left,
+        ]
+    }
+
+    fn assert_corners_eq(a: [Vec2; 4], b: [Vec2; 4]) {
+        for (a, b) in a.iter().zip(b.iter()) {
+            assert!(a.abs_diff_eq(*b, 1e-4), "{a:?} != {b:?}");
+        }
+    }
+
+    #[test]
+    fn test_shape_rotate_zero() {
+        let shape = Shape::from_rect(&Rect::new(10., 20., 40., 20.)).centered();
+        assert_eq!(shape.size(), Vec2::new(40., 20.));
+
+        let rotated = shape.rotate(&Angle::zero());
+        assert_corners_eq(corners(&rotated), corners(&shape));
+
+        // Rotated by PI: each corner mirrored through the center
+        let center = (shape.top_left + shape.bottom_right) / 2.;
+        let rotated = shape.rotate(&Angle(std::f32::consts::PI));
+        assert_corners_eq(
+            corners(&rotated),
+            corners(&shape.map(|p| 2. * center - p)),
+        );
     }
 }
