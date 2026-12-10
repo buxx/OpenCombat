@@ -315,7 +315,7 @@ pub fn path_objects_at(
     out: &mut Vec<oc_lov::Step>,
 ) {
     if let Some(t) = world.tile(w, TileXy(at)) {
-        let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
+        let tile_z = w.z_to_pixels(t.z);
         let smoke = world.smoke_at(TileXy(at), w);
         oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, smoke, out);
     }

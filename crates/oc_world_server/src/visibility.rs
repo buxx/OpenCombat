@@ -319,7 +319,7 @@ pub fn path_objects_at(
     let Some(t) = world.tile(i) else {
         return;
     };
-    let tile_z = t.z as f32 * w.geo_meters_per_z().0 * w.geo_pixels_per_meters();
+    let tile_z = w.z_to_pixels(t.z);
     oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, world.smoke_at(i), out);
 
     // Wreck chassis blocks the view
