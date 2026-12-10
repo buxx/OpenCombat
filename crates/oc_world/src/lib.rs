@@ -464,7 +464,9 @@ mod tests {
         assert!(world.navmesh.point_in_mesh(center(other)));
 
         // When
-        let walls = world.alter_tiles(vec![AlteredTile::new(wall, rock)]).unwrap();
+        let walls = world
+            .alter_tiles(vec![AlteredTile::new(wall, rock)])
+            .unwrap();
         assert!(world.set_navmesh(walls.generation, walls.navmesh(&world.w)));
 
         // Then
@@ -479,8 +481,12 @@ mod tests {
         assert_eq!(*world.altered_tiles.at(other), None);
 
         // A navmesh rebuilt from walls older than the last alteration is ignored
-        let first = world.alter_tiles(vec![AlteredTile::new(other, rock)]).unwrap();
-        let second = world.alter_tiles(vec![AlteredTile::new(other, grass)]).unwrap();
+        let first = world
+            .alter_tiles(vec![AlteredTile::new(other, rock)])
+            .unwrap();
+        let second = world
+            .alter_tiles(vec![AlteredTile::new(other, grass)])
+            .unwrap();
         assert!(!world.set_navmesh(first.generation, first.navmesh(&world.w)));
         assert!(world.navmesh.point_in_mesh(center(other)));
         assert!(world.set_navmesh(second.generation, second.navmesh(&world.w)));
