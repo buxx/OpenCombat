@@ -93,7 +93,7 @@ enum TestCase {
     AlteredWall,
     EnnemyVisibleAfterShot,
     /// Watcher stands inside the BrickWall square, against its east wall: firsts lov tiles are
-    /// ignored (`ignore_firsts_lov_tiles`), so enemies behind the east wall (first ignored tile)
+    /// ignored (`ignore_firsts_lov`), so enemies behind the east wall (first ignored tile)
     /// and behind the west wall (last ignored tile) are visible.
     VisibilityNearWall,
     /// Like [`TestCase::VisibilityNearWall`] (same enemies), but watcher stands against the west
