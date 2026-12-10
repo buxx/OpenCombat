@@ -34,18 +34,18 @@ impl Exclusion {
     }
 
     /// Line of fire rules: like [`Self::sight`], plus what projectiles physics ignore near their
-    /// origin
-    pub fn fire(w: &WorldConfig) -> Self {
+    /// origin. When `target_embarked`, obstacles in the last
+    /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity`] before the target are ignored too: the
+    /// target is in (or near) a chassis, which is what the shooter really aims.
+    pub fn fire(w: &WorldConfig, target_embarked: bool) -> Self {
         Self {
             near_start: w.ignore_firsts_lov(),
             near_start_ignorable: Meters::from_pixels(w.ignore_firsts_physics_pixels() as f32, w),
-            near_end: Meters(0.),
+            near_end: match target_embarked {
+                true => w.ignore_lasts_fire_opacity(),
+                false => Meters(0.),
+            },
         }
-    }
-
-    pub fn with_near_end(mut self, near_end: Meters) -> Self {
-        self.near_end = near_end;
-        self
     }
 }
 
@@ -80,8 +80,8 @@ where
     }
 
     /// Path builder for line of fire (see [`Exclusion::fire`])
-    pub fn fire(w: &'a WorldConfig, at: F) -> Self {
-        Self::new(w, at).with_exclusion(Exclusion::fire(w))
+    pub fn fire(w: &'a WorldConfig, at: F, target_embarked: bool) -> Self {
+        Self::new(w, at).with_exclusion(Exclusion::fire(w, target_embarked))
     }
 
     pub fn with_exclusion(mut self, exclusion: Exclusion) -> Self {
@@ -796,6 +796,14 @@ mod test {
         };
         assert_eq!(opacity(straight), 1.);
         assert_eq!(opacity(diagonal), 1.);
+    }
+
+    #[test]
+    fn test_fire_exclusion_near_end_only_when_target_embarked() {
+        let w = WorldConfig::new(10, 10).with_ignore_lasts_fire_opacity(Meters(4.));
+
+        assert_eq!(Exclusion::fire(&w, true).near_end, Meters(4.));
+        assert_eq!(Exclusion::fire(&w, false).near_end, Meters(0.));
     }
 
     #[test]
