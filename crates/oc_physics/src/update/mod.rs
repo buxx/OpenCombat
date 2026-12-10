@@ -1,8 +1,7 @@
 use oc_geo::{region::WorldRegionIndex, tile::WorldTileIndex};
-use oc_mod::nature::Traversability;
 use oc_root::geo::WorldVec3;
 
-use crate::{Force, volume::Volume};
+use crate::Force;
 
 #[cfg(feature = "bevy")]
 pub mod bevy;
@@ -15,5 +14,4 @@ pub enum Update {
     SetRegion(WorldRegionIndex, WorldRegionIndex), // new, before
     PushForce(Force),
     RemoveForce(Force),
-    SetVolumes(Vec<(Volume, Traversability)>, Vec<(Volume, Traversability)>), // new, before
 }
