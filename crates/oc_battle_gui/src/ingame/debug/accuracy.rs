@@ -360,7 +360,7 @@ fn accuracy(
 
     let distance = Meters::from_pixels(from.distance(target), w);
     let at = |xy, z| crate::ingame::lov::path_objects_at(w, mod_, world, xy, z);
-    let modifier = oc_lov::Modifier::None(false);
+    let modifier = oc_lov::Modifier::Point;
     // Like server fire opacity, tiles nature ignored by projectile physics near `from` are ignored
     let path = oc_lov::PathBuilder::fire(w, at).build(from, target, modifier);
     let fire_opacity = path.fire_opacity(w);
