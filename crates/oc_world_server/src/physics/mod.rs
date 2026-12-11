@@ -476,8 +476,7 @@ impl<'x, E: Client> Processor<'x, E> {
 
         let proximity = maximum_distance - event_distance;
         let factor = proximity / maximum_distance;
-        let value = (increment.0 as f32 * factor).round() as u8;
-        oc_root::behavior::Suppress(suppress.0.saturating_add(value))
+        suppress.increase(oc_root::behavior::Suppress(increment.0 * factor))
     }
 }
 

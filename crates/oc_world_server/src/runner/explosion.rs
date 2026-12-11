@@ -39,12 +39,12 @@ const DEFAULT_INTERIOR_DESTRUCTION_ALTERS: [Alter; 4] = [
 /// Rayon of the smoke cloud made by a smoke grenade
 const SMOKE_RAYON: Meters = Meters(6.0);
 /// Smoke opacity at the center of the cloud
-const SMOKE_CENTER_OPACITY: Percent = Percent(100);
+const SMOKE_CENTER_OPACITY: Percent = Percent(100.0);
 /// Smoke opacity at the edge of the cloud
-const SMOKE_EDGE_OPACITY: Percent = Percent(43);
+const SMOKE_EDGE_OPACITY: Percent = Percent(43.0);
 
 /// Suppress value added to survivors in the explosion suppress rayon
-const EXPLOSION_SUPPRESS_INCREASE: u8 = 75;
+const EXPLOSION_SUPPRESS_INCREASE: oc_root::behavior::Suppress = oc_root::behavior::Suppress(75.0);
 
 /// Tolerance to consider hit point in chassis. Required because projectile collision by oc_physics stop
 /// and consider hit point just before the object (here chassis).
@@ -183,9 +183,9 @@ impl<E: Client> super::State<E> {
                     let suppress = world.individual(*i).suppress;
                     updates.push(Update::UpdateIndividual(
                         *i,
-                        IndividualUpdate::SetSuppress(oc_root::behavior::Suppress(
-                            suppress.0.saturating_add(EXPLOSION_SUPPRESS_INCREASE),
-                        )),
+                        IndividualUpdate::SetSuppress(
+                            suppress.increase(EXPLOSION_SUPPRESS_INCREASE),
+                        ),
                     ));
                 }
             }

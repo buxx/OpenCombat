@@ -4,39 +4,51 @@ pub const FATIGUE_FATIGUED_STAMINA: f32 = 0.50;
 pub const FATIGUE_EXHAUSTED_STAMINA: f32 = 0.25;
 
 #[oc_derive::archivable(serde)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Suppress(pub u8);
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+pub struct Suppress(pub f32);
 
 impl Suppress {
+    pub const MAX: Suppress = Suppress(255.0);
+
     pub fn zero() -> Self {
-        Self(0)
+        Self(0.0)
     }
 
     pub fn normalize(&self) -> f32 {
-        self.0 as f32 / 255.0
+        self.0 / Self::MAX.0
     }
 
+    /// Increased by `value`, bounded to [`Suppress::MAX`]
+    pub fn increase(mut self, value: Suppress) -> Suppress {
+        self.0 = (self.0 + value.0).min(Self::MAX.0);
+        self
+    }
+
+    /// Decreased by `value`, bounded to zero
     pub fn decrease(mut self, value: Suppress) -> Suppress {
-        self.0 = self.0.saturating_sub(value.0);
+        self.0 = (self.0 - value.0).max(0.0);
         self
     }
 }
 
 #[oc_derive::archivable(serde)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Stun(pub u8);
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+pub struct Stun(pub f32);
 
 impl Stun {
+    pub const MAX: Stun = Stun(255.0);
+
     pub fn zero() -> Self {
-        Self(0)
+        Self(0.0)
     }
 
     pub fn is_zero(&self) -> bool {
-        self.0 == 0
+        self.0 <= 0.0
     }
 
+    /// Decreased by `value`, bounded to zero
     pub fn decrease(mut self, value: Stun) -> Stun {
-        self.0 = self.0.saturating_sub(value.0);
+        self.0 = (self.0 - value.0).max(0.0);
         self
     }
 }

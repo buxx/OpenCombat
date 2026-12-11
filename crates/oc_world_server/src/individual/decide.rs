@@ -237,7 +237,7 @@ impl Processor<'_> {
         profile: RouteProfile,
     ) -> RouteProfile {
         let mut factor = 1.0;
-        if individual.suppress.0 > 0 {
+        if individual.suppress.0 > 0.0 {
             factor *= ROUTE_SUPPRESSED_COVER_FACTOR;
         }
         if !situation.visibles.is_empty() {

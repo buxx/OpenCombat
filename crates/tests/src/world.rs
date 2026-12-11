@@ -138,9 +138,9 @@ mod tests {
 
     #[test]
     fn test_smoke_applied_at_build() {
-        let world = TestWorld::builder().smoke(vec![(WorldTileIndex(1), Percent(80))]);
+        let world = TestWorld::builder().smoke(vec![(WorldTileIndex(1), Percent(80.0))]);
         let world = world.build().make(&WorldConfig::new(2, 2));
-        assert_eq!(world.smoke_at(WorldTileIndex(1)), Percent(80));
+        assert_eq!(world.smoke_at(WorldTileIndex(1)), Percent(80.0));
         assert_eq!(world.smoke_at(WorldTileIndex(0)), Percent::ZERO);
     }
 

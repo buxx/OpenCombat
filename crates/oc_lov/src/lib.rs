@@ -861,7 +861,7 @@ mod test {
         let mut steps = vec![];
 
         // When: at 1 pixel above a tile at z 10 pixels
-        tile_steps(&w, &nature, 10., 11., Percent(50), &mut steps);
+        tile_steps(&w, &nature, 10., 11., Percent(50.0), &mut steps);
 
         // Then
         let opacities: Vec<_> = steps.iter().map(|s| s.opacity.0).collect();
@@ -871,7 +871,7 @@ mod test {
 
         // And no smoke step without smoke
         steps.clear();
-        tile_steps(&w, &nature, 10., 11., Percent(0), &mut steps);
+        tile_steps(&w, &nature, 10., 11., Percent(0.0), &mut steps);
         assert_eq!(steps.len(), 1);
     }
 

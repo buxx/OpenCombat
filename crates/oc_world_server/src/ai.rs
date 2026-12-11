@@ -267,7 +267,7 @@ fn wall_positions(world: &World) -> Vec<WorldVec2> {
 fn suppressed(world: &World, squad: SquadIndex) -> bool {
     world.squad(squad).members.iter().any(|member| {
         let individual = world.individual(*member);
-        individual.status.is_target() && individual.suppress.0 > 0
+        individual.status.is_target() && individual.suppress.0 > 0.0
     })
 }
 

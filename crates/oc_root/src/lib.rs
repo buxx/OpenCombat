@@ -382,15 +382,15 @@ impl WorldConfig {
         let ignore_lasts_fire_opacity = Meters(4. * meters_per_tile);
 
         let proximity_individual_rayon = 4;
-        let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50));
-        let proximity_projectile_impact_tick_increase_value = (Meters(30.), Suppress(100));
+        let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50.0));
+        let proximity_projectile_impact_tick_increase_value = (Meters(30.), Suppress(100.0));
         let impact_sound_chance = 0.35;
         let audio_scale = 1. / 350.0;
-        let individual_tick_decrease_suppress = Suppress(20);
-        let individual_tick_decrease_stunned = Stun(5);
-        let explosion_stunned_value = Stun(255);
-        let vehicle_crew_stunned_value = Stun(150);
-        let individual_suppress_limit_hide = Suppress(200);
+        let individual_tick_decrease_suppress = Suppress(20.0);
+        let individual_tick_decrease_stunned = Stun(5.0);
+        let explosion_stunned_value = Stun(255.0);
+        let vehicle_crew_stunned_value = Stun(150.0);
+        let individual_suppress_limit_hide = Suppress(200.0);
         let individual_hide_engage_distance = Meters(40.0);
         let individual_grenade_enemy_distance = Meters(15.0);
         let hide_opacity_bonus_ends = Meters(10.);

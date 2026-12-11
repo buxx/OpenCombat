@@ -483,7 +483,7 @@ impl<'a> Router<'a> {
             true => nature.crawling_opacity_bonus,
             false => 0.0,
         };
-        nature.opacity + bonus + self.world.smoke_at(i).0 as f32 / 100.0
+        nature.opacity + bonus + self.world.smoke_at(i).0 / 100.0
     }
 }
 

@@ -493,7 +493,7 @@ mod tests {
         world
             .smoke
             .iter_mut()
-            .for_each(|s| *s = oc_utils::percent::Percent::new(smoke));
+            .for_each(|s| *s = oc_utils::percent::Percent::new(smoke as f32));
         let indexes = Indexes::new(&world, &w);
 
         let visibilities =

@@ -810,13 +810,14 @@ pub enum WeaponKind {
 
 #[oc_derive::archivable]
 #[derive(Debug, PartialEq, Clone)]
-pub struct Xp(pub u8);
+pub struct Xp(pub f32);
 
 impl Xp {
-    pub const AVERAGE: Xp = Xp(128);
+    pub const MAX: Xp = Xp(255.0);
+    pub const AVERAGE: Xp = Xp(128.0);
 
     pub fn f32(&self) -> f32 {
-        self.0 as f32 / 255.
+        self.0 / Self::MAX.0
     }
 }
 
@@ -824,7 +825,7 @@ impl Xp {
 mod test {
     use super::*;
 
-    fn individual_with_xp(xp: u8) -> Individual {
+    fn individual_with_xp(xp: f32) -> Individual {
         let w = WorldConfig::new(1000, 1000);
         Individual::fresh(&w, Side::A, WorldVec3::new(10., 10., 0.)).with_xp(Xp(xp))
     }
@@ -904,12 +905,12 @@ mod test {
 
     #[test]
     fn aim_factor_is_two_without_xp() {
-        assert_eq!(individual_with_xp(0).aim_factor(), 2.0);
+        assert_eq!(individual_with_xp(0.0).aim_factor(), 2.0);
     }
 
     #[test]
     fn aim_factor_is_one_with_max_xp() {
-        assert_eq!(individual_with_xp(255).aim_factor(), 1.0);
+        assert_eq!(individual_with_xp(255.0).aim_factor(), 1.0);
     }
 
     #[test]
@@ -920,27 +921,27 @@ mod test {
 
     #[test]
     fn aim_factor_decreases_as_xp_increases() {
-        assert!(individual_with_xp(200).aim_factor() < individual_with_xp(50).aim_factor());
+        assert!(individual_with_xp(200.0).aim_factor() < individual_with_xp(50.0).aim_factor());
     }
 
     #[test]
     fn anticipation_error_is_max_without_xp() {
         assert_eq!(
-            individual_with_xp(0).anticipation_error(),
+            individual_with_xp(0.0).anticipation_error(),
             ANTICIPATION_ERROR
         );
     }
 
     #[test]
     fn anticipation_is_perfect_with_max_xp() {
-        assert_eq!(individual_with_xp(255).anticipation_error(), 0.0);
+        assert_eq!(individual_with_xp(255.0).anticipation_error(), 0.0);
     }
 
     #[test]
     fn anticipation_error_decreases_as_xp_increases() {
         assert!(
-            individual_with_xp(200).anticipation_error()
-                < individual_with_xp(50).anticipation_error()
+            individual_with_xp(200.0).anticipation_error()
+                < individual_with_xp(50.0).anticipation_error()
         );
     }
 }

@@ -354,7 +354,7 @@ impl Deployments {
                 ))?
                 .index(),
             )
-            .with_xp(Xp(individual_.xp));
+            .with_xp(Xp(individual_.xp as f32));
 
         // Magazines inserted in the weapons are no longer carried
         let mut inserted = vec![];

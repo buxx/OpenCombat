@@ -44,7 +44,7 @@ mod tests {
             start,
             Duration::from_secs(10),
             Duration::from_secs(10),
-            vec![(WorldTileIndex(0), Percent(80))],
+            vec![(WorldTileIndex(0), Percent(80.0))],
         )
     }
 
@@ -53,7 +53,7 @@ mod tests {
         let start = Instant::now();
         let at = start + Duration::from_secs(10);
         let opacities: Vec<_> = cloud(start).opacities(at).collect();
-        assert_eq!(opacities, vec![(WorldTileIndex(0), Percent(80))]);
+        assert_eq!(opacities, vec![(WorldTileIndex(0), Percent(80.0))]);
     }
 
     #[test]
@@ -61,7 +61,7 @@ mod tests {
         let start = Instant::now();
         let at = start + Duration::from_secs(15);
         let opacities: Vec<_> = cloud(start).opacities(at).collect();
-        assert_eq!(opacities, vec![(WorldTileIndex(0), Percent(40))]);
+        assert_eq!(opacities, vec![(WorldTileIndex(0), Percent(40.0))]);
     }
 
     #[test]

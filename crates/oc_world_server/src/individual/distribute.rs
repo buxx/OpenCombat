@@ -252,7 +252,7 @@ impl Processor<'_> {
     /// stand up to move to its formation place
     fn threatened(&self, member: IndividualIndex) -> bool {
         let individual = self.world.individual(member);
-        individual.suppress.0 > 0
+        individual.suppress.0 > 0.0
             || self
                 .world
                 .visibilities

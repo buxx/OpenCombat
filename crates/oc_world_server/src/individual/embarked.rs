@@ -1509,7 +1509,7 @@ mod tests {
     fn shell_inaccuracy_not_increased_by_gunner_suppress() {
         let w = inaccurate_w();
         let mut world = firing_world(&w, |vehicle| vehicle);
-        world.individual_mut(IndividualIndex(1)).suppress = oc_root::behavior::Suppress(255);
+        world.individual_mut(IndividualIndex(1)).suppress = oc_root::behavior::Suppress(255.0);
 
         let inaccuracy = shell_inaccuracy(&world);
 

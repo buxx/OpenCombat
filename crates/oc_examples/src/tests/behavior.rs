@@ -50,7 +50,7 @@ pub fn run(
     let w = loaded
         .w
         .clone()
-        .with_individual_tick_decrease_stunned(Stun(51));
+        .with_individual_tick_decrease_stunned(Stun(51.0));
     let tiles = loaded.tiles(&w)?;
 
     let frag = mod__.grenade_from_name(FRAG_GRENADE)?.index();
