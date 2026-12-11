@@ -22,6 +22,10 @@ const MAX_CONCURRENT_EMITTERS: usize = 64;
 #[derive(Debug, Event)]
 pub struct FxEvent(pub Fx);
 
+/// Vehicle fired: light flash at given screen position (barrel end)
+#[derive(Debug, Event)]
+pub struct VehicleFireLightEvent(pub Vec2);
+
 /// Spatial sound
 #[derive(Component)]
 struct Emitter;
@@ -130,6 +134,7 @@ impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<BusVolumes>()
             .add_observer(on_fx)
+            .add_observer(on_vehicle_fire_light)
             .add_observer(on_set_bus_volume)
             .add_observer(on_set_master_volume)
             .add_systems(Startup, (setup, particles::setup))
@@ -283,6 +288,18 @@ fn on_fx(
             Visual::ExplosionDebug(debug) => explosion::spawn_debug(&mut commands, g, debug),
         },
     }
+}
+
+fn on_vehicle_fire_light(
+    light: On<VehicleFireLightEvent>,
+    mut commands: Commands,
+    g: Res<GameConfig>,
+    mut effects: ResMut<Assets<EffectAsset>>,
+    glow: Option<Res<particles::GlowTexture>>,
+) {
+    let_some!(g = &g.0, return);
+    let_some!(glow = glow.as_deref(), return);
+    flash::spawn_vehicle_fire(&mut commands, &mut effects, glow, g, light.0);
 }
 
 fn update_listener(

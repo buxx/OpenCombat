@@ -7,6 +7,7 @@ use oc_utils::{let_ok, let_some, true_};
 
 use crate::{
     entity::individual::IndividualIndex,
+    fx::VehicleFireLightEvent,
     ingame::{individual::Weapons, input::projectile::InsertProjectileEvent},
     states::GameConfig,
     world::World,
@@ -172,18 +173,25 @@ pub fn on_fire(
 pub fn on_vehicle_fire(
     projectile: On<InsertProjectileEvent>,
     world: Res<World>,
-    mut flashes: Query<(&VehicleMuzzleFlash, &mut MuzzleFlash, &mut Visibility)>,
+    mut commands: Commands,
+    mut flashes: Query<(
+        &VehicleMuzzleFlash,
+        &mut MuzzleFlash,
+        &mut Visibility,
+        &GlobalTransform,
+    )>,
 ) {
     true_!(matches!(projectile.1, Projectile::Shell(_)), return);
     let_some!(shooter = projectile.1.shooter(), return);
     let_some!(individual = world.individual(shooter), return);
     let_some!((vehicle, _) = individual.embarked, return);
 
-    for (of, mut flash, mut visibility) in &mut flashes {
+    for (of, mut flash, mut visibility, transform) in &mut flashes {
         if of.0 == vehicle {
             flash.0.reset();
             // Visible (not Inherited): flash is seen even if the (enemy) vehicle is not visible
             *visibility = Visibility::Visible;
+            commands.trigger(VehicleFireLightEvent(transform.translation().truncate()));
         }
     }
 }

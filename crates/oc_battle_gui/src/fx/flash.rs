@@ -21,6 +21,11 @@ const RAYON_FACTOR: f32 = 0.5;
 /// Factor applied to animation duration for flash
 const DURACTION_FACTOR: f32 = 0.33;
 
+/// Vehicle fire light diameter
+const VEHICLE_FIRE_DIAMETER: Meters = Meters(8.);
+/// Vehicle fire light duration (seconds)
+const VEHICLE_FIRE_DURATION: f32 = 0.25;
+
 /// Light flash at explosion center: an additive soft glow, as large as the largest explosion
 /// rayon, lasting as long as the explosion animation.
 pub fn spawn(
@@ -34,7 +39,38 @@ pub fn spawn(
     let duration = explosion::ANIMATION_DURATION * DURACTION_FACTOR;
     let diameter = rayon.pixels(&g.w) * 2. * RAYON_FACTOR;
     let position = ScreenVec2::from_(position, &g.w);
+    let position = Vec2::new(position.x, position.y);
+    spawn_glow(commands, effects, glow, position, diameter, duration);
+}
 
+/// Light flash at vehicle barrel end when it fires
+pub fn spawn_vehicle_fire(
+    commands: &mut Commands,
+    effects: &mut Assets<EffectAsset>,
+    glow: &GlowTexture,
+    g: &GameConfig,
+    position: Vec2,
+) {
+    let diameter = VEHICLE_FIRE_DIAMETER.pixels(&g.w);
+    spawn_glow(
+        commands,
+        effects,
+        glow,
+        position,
+        diameter,
+        VEHICLE_FIRE_DURATION,
+    );
+}
+
+/// Additive soft glow at screen `position`
+fn spawn_glow(
+    commands: &mut Commands,
+    effects: &mut Assets<EffectAsset>,
+    glow: &GlowTexture,
+    position: Vec2,
+    diameter: f32,
+    duration: f32,
+) {
     let mut color = Gradient::new();
     color.add_key(0.0, Vec4::new(1.0, 0.9, 0.6, 1.0));
     color.add_key(0.15, Vec4::new(1.0, 0.75, 0.4, 0.6));
