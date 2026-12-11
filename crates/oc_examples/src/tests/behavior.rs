@@ -7,7 +7,7 @@ use oc_individual::{
     squad::{Squad, SquadFormation},
 };
 use oc_mod::{grenade::GrenadeIndex, illustration::IllustrationIndex};
-use oc_root::{WorldConfig, behavior::Stun, side::Side, y::V};
+use oc_root::{WorldConfig, behavior::Stun, physics::PerSeconds, side::Side, y::V};
 use oc_utils::d2::Direction;
 use oc_world::tile::Tile;
 #[cfg(feature = "test")]
@@ -47,10 +47,7 @@ pub fn run(
     let loaded = Loaded::new(&mod_, &map)?;
     let (mod__, map_) = (&loaded.mod_, loaded.map.clone());
     // Shorter stun than default, to keep examples fast
-    let w = loaded
-        .w
-        .clone()
-        .with_individual_tick_decrease_stunned(Stun(51.0));
+    let w = loaded.w.clone().with_stun_recovery(PerSeconds(Stun(51.0)));
     let tiles = loaded.tiles(&w)?;
 
     let frag = mod__.grenade_from_name(FRAG_GRENADE)?.index();

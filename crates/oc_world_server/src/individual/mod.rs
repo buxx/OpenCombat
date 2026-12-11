@@ -171,7 +171,9 @@ impl<'a> Processor<'a> {
         let Status::Stunned(stun) = individual.status else {
             return;
         };
-        let stun = stun.decrease(self.world.w.individual_tick_decrease_stunned());
+        let w = &self.world.w;
+        let decrease = w.stun_recovery().over(w.individual_tick_elapsed());
+        let stun = stun.decrease(decrease);
         let status = if stun.is_zero() {
             Status::Operational
         } else {
@@ -210,7 +212,8 @@ impl<'a> Processor<'a> {
     }
 
     fn suppress(&self, updates: &mut Vec<runner::update::Update>, individual: &Individual) {
-        let decrease = self.world.w.individual_tick_decrease_suppress();
+        let w = &self.world.w;
+        let decrease = w.suppress_recovery().over(w.individual_tick_elapsed());
         let suppress_ = individual.suppress;
         let suppress = individual.suppress.decrease(decrease);
         if suppress_ != suppress {

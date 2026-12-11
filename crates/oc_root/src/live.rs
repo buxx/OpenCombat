@@ -9,7 +9,7 @@ use crate::{
     WorldConfig,
     behavior::{Stun, Suppress},
     opacity::CumulatedOpacity,
-    physics::{Grams, Meters, MetersSeconds},
+    physics::{Grams, Meters, MetersSeconds, PerSeconds},
     utils::Frequency,
 };
 
@@ -55,6 +55,12 @@ tweak_newtype!(
     Suppress,
     Stun
 );
+
+impl<T: Tweak> Tweak for PerSeconds<T> {
+    fn tweak(&mut self, f: &mut dyn FnMut(&mut f64, bool)) {
+        self.0.tweak(f)
+    }
+}
 
 impl<A: Tweak, B: Tweak> Tweak for (A, B) {
     fn tweak(&mut self, f: &mut dyn FnMut(&mut f64, bool)) {
@@ -124,8 +130,8 @@ live! {
         proximity_projectile_impact_tick_increase_value: (Meters, Suppress),
         impact_sound_chance: f32,
         audio_scale: f32,
-        individual_tick_decrease_suppress: Suppress,
-        individual_tick_decrease_stunned: Stun,
+        suppress_recovery: PerSeconds<Suppress>,
+        stun_recovery: PerSeconds<Stun>,
         explosion_stunned_value: Stun,
         vehicle_crew_stunned_value: Stun,
         individual_suppress_limit_hide: Suppress,
@@ -143,12 +149,12 @@ live! {
         walking_reload_factor: f32,
         running_reload_factor: f32,
         crawling_reload_factor: f32,
-        walking_fatigue: f32,
-        running_fatigue: f32,
-        crawling_fatigue: f32,
+        walking_fatigue: PerSeconds<f32>,
+        running_fatigue: PerSeconds<f32>,
+        crawling_fatigue: PerSeconds<f32>,
         individual_kit_weight: Grams,
         fatigue_weight_factor: f32,
-        individual_tick_decrease_fatigue: f32,
+        fatigue_recovery: PerSeconds<f32>,
         fatigue_speed_factor: f32,
         fatigue_reload_factor: f32,
         fatigue_aim_factor: f32,

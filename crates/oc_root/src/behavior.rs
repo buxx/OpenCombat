@@ -31,6 +31,14 @@ impl Suppress {
     }
 }
 
+impl std::ops::Mul<f32> for Suppress {
+    type Output = Suppress;
+
+    fn mul(self, rhs: f32) -> Suppress {
+        Suppress(self.0 * rhs)
+    }
+}
+
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct Stun(pub f32);
@@ -50,6 +58,14 @@ impl Stun {
     pub fn decrease(mut self, value: Stun) -> Stun {
         self.0 = (self.0 - value.0).max(0.0);
         self
+    }
+}
+
+impl std::ops::Mul<f32> for Stun {
+    type Output = Stun;
+
+    fn mul(self, rhs: f32) -> Stun {
+        Stun(self.0 * rhs)
     }
 }
 
@@ -103,6 +119,25 @@ impl FatigueState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_does_not_depend_on_tick_rate() {
+        use crate::physics::{PerSeconds, Seconds};
+
+        let rate = PerSeconds(Stun(5.0));
+        let once = Stun(150.0).decrease(rate.over(Seconds(1.0)));
+        let four_times = (0..4).fold(Stun(150.0), |stun, _| {
+            stun.decrease(rate.over(Seconds(0.25)))
+        });
+        assert_eq!(once, four_times);
+
+        let rate = PerSeconds(Suppress(20.0));
+        let once = Suppress(100.0).decrease(rate.over(Seconds(1.0)));
+        let four_times = (0..4).fold(Suppress(100.0), |suppress, _| {
+            suppress.decrease(rate.over(Seconds(0.25)))
+        });
+        assert_eq!(once, four_times);
+    }
 
     #[test]
     fn fatigue_tick_clamps() {

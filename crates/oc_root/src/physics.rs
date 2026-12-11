@@ -174,6 +174,24 @@ impl std::ops::Mul<Seconds> for MetersSeconds {
     }
 }
 
+/// Amount of `T` per second of game time. Use it for values applied periodically so they don't
+/// depend on the tick rate.
+#[oc_derive::archivable(serde, bare)]
+#[rkyv(
+    compare(PartialEq),
+    derive(Debug),
+    archive_bounds(<T as rkyv::Archive>::Archived: std::fmt::Debug)
+)]
+#[derive(Debug, PartialEq, PartialOrd, Clone, Copy, Default)]
+pub struct PerSeconds<T>(pub T);
+
+impl<T: std::ops::Mul<f32, Output = T>> PerSeconds<T> {
+    /// Amount accumulated during `elapsed`
+    pub fn over(self, elapsed: Seconds) -> T {
+        self.0 * elapsed.0
+    }
+}
+
 /// Rotation speed
 #[oc_derive::archivable(serde)]
 #[derive(Debug, PartialEq, Clone, Copy, PartialOrd)]

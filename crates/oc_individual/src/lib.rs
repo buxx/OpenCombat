@@ -33,7 +33,7 @@ use oc_root::behavior::{Fatigue, FatigueState, Stun, Suppress};
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
 use oc_root::material::MaterialKind;
-use oc_root::physics::{Grams, Meters};
+use oc_root::physics::{Grams, Meters, PerSeconds};
 use oc_root::side::Side;
 use oc_root::utils::Progress;
 #[cfg(feature = "bevy")]
@@ -377,12 +377,14 @@ impl Individual {
     }
 
     /// Fatigue after an individual tick, according to current body gesture (movement) and
-    /// carried weight
+    /// carried weight. Rates are per second and scaled by the tick period, so the result doesn't
+    /// depend on the tick rate.
     pub fn next_fatigue(&self, w: &WorldConfig) -> Fatigue {
-        let increase = self.gesture.body.fatigue(w)
+        let elapsed = w.individual_tick_elapsed();
+        let increase = self.gesture.body.fatigue(w).over(elapsed)
             * (1.0 + self.carried.kilograms() * w.fatigue_weight_factor());
         self.fatigue
-            .tick(increase, w.individual_tick_decrease_fatigue())
+            .tick(increase, w.fatigue_recovery().over(elapsed))
     }
 
     pub fn fatigue_state(&self) -> FatigueState {
@@ -689,10 +691,10 @@ impl BodyGesture {
         }
     }
 
-    /// Fatigue increase (before weight factor) at individual tick implied by body gesture
-    pub fn fatigue(&self, w: &WorldConfig) -> f32 {
+    /// Fatigue increase (before weight factor) implied by body gesture
+    pub fn fatigue(&self, w: &WorldConfig) -> PerSeconds<f32> {
         match self {
-            BodyGesture::StandUp(_) | BodyGesture::Prone(_) => 0.0,
+            BodyGesture::StandUp(_) | BodyGesture::Prone(_) => PerSeconds(0.0),
             BodyGesture::Walking(_) => w.walking_fatigue(),
             BodyGesture::Running(_) => w.running_fatigue(),
             BodyGesture::Crawling(_) => w.crawling_fatigue(),
@@ -823,6 +825,10 @@ impl Xp {
 
 #[cfg(test)]
 mod test {
+    use std::time::Duration;
+
+    use oc_root::utils::Frequency;
+
     use super::*;
 
     fn individual_with_xp(xp: f32) -> Individual {
@@ -860,6 +866,33 @@ mod test {
         let fatigue =
             individual_with_body(BodyGesture::StandUp(Direction::default())).next_fatigue(&w);
         assert!(fatigue < Fatigue(0.5));
+    }
+
+    #[test]
+    fn fatigue_does_not_depend_on_tick_rate() {
+        let one_hz = WorldConfig::new(1000, 1000)
+            .with_individual_tick(Frequency::each(Duration::from_secs(1)));
+        let four_hz = one_hz
+            .clone()
+            .with_individual_tick(Frequency::each(Duration::from_millis(250)));
+
+        for body in [
+            BodyGesture::Running(Direction::default()),
+            BodyGesture::StandUp(Direction::default()),
+        ] {
+            let once = individual_with_body(body.clone()).next_fatigue(&one_hz);
+            let mut four_times = individual_with_body(body);
+            for _ in 0..4 {
+                four_times = four_times
+                    .clone()
+                    .with_fatigue(four_times.next_fatigue(&four_hz));
+            }
+            assert!(
+                (once.0 - four_times.fatigue.0).abs() < 1e-5,
+                "{once:?} {:?}",
+                four_times.fatigue
+            );
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ use getset::{CopyGetters, Getters, WithSetters};
 use crate::{
     behavior::{Stun, Suppress},
     opacity::CumulatedOpacity,
-    physics::{Grams, Meters, MetersSeconds},
+    physics::{Grams, Meters, MetersSeconds, PerSeconds, Seconds},
     utils::Frequency,
 };
 
@@ -63,17 +63,17 @@ pub const SPAWN_ZONE_ENEMY_OPACITY: f32 = 0.95;
 pub const WEAPON_Z_STANDUP: Meters = Meters(1.5);
 pub const WEAPON_Z_PRONE: Meters = Meters(0.70);
 
-// Fatigue defaults (per individual tick, one second). See `WorldConfig` fields documentation.
+// Fatigue defaults (per second of game time). See `WorldConfig` fields documentation.
 // Running tires quickly (more under heavy load), walking with a normal load is about neutral,
 // resting recovers. With kit + rifle (~24kg), weight factor is ~1.5: a rifleman becomes
 // fatigued after ~35s of running (~100m) and exhausted after ~55s. Exhausted individual is
 // rested in ~4 minutes.
-pub const WALKING_FATIGUE: f32 = 0.0025;
-pub const RUNNING_FATIGUE: f32 = 0.012;
-pub const CRAWLING_FATIGUE: f32 = 0.006;
+pub const WALKING_FATIGUE: PerSeconds<f32> = PerSeconds(0.0025);
+pub const RUNNING_FATIGUE: PerSeconds<f32> = PerSeconds(0.012);
+pub const CRAWLING_FATIGUE: PerSeconds<f32> = PerSeconds(0.006);
 pub const INDIVIDUAL_KIT_WEIGHT: Grams = Grams(18_000);
 pub const FATIGUE_WEIGHT_FACTOR: f32 = 0.02;
-pub const INDIVIDUAL_TICK_DECREASE_FATIGUE: f32 = 0.004;
+pub const FATIGUE_RECOVERY: PerSeconds<f32> = PerSeconds(0.004);
 pub const FATIGUE_SPEED_FACTOR: f32 = 0.4;
 pub const FATIGUE_RELOAD_FACTOR: f32 = 0.5;
 pub const FATIGUE_AIM_FACTOR: f32 = 0.75;
@@ -210,17 +210,17 @@ pub struct WorldConfig {
     /// Spatial audio scale (pixels to audio space units)
     #[getset(set_with = "pub")]
     audio_scale: f32,
-    /// Decrease each individual suppress value at tick by this value
+    /// Individual suppress decrease
     #[getset(set_with = "pub")]
-    individual_tick_decrease_suppress: Suppress,
-    /// Decrease each stunned individual stun value at tick by this value
+    suppress_recovery: PerSeconds<Suppress>,
+    /// Stunned individual stun decrease
     #[getset(set_with = "pub")]
-    individual_tick_decrease_stunned: Stun,
+    stun_recovery: PerSeconds<Stun>,
     /// Stun value given to individuals caught by explosion stunned rayon
     #[getset(set_with = "pub")]
     explosion_stunned_value: Stun,
     /// Stun value given to vehicle crew when a shell explodes on the vehicle chassis without
-    /// penetrating it (30 seconds: decreased by `individual_tick_decrease_stunned` each second)
+    /// penetrating it (30 seconds with default `stun_recovery`)
     #[getset(set_with = "pub")]
     vehicle_crew_stunned_value: Stun,
     /// Individual with this or more suppress will hide (instead of make other things)
@@ -270,15 +270,15 @@ pub struct WorldConfig {
     /// Reloading duration factor when crawling
     #[getset(set_with = "pub")]
     crawling_reload_factor: f32,
-    /// Fatigue increase at individual tick when walking (before weight factor)
+    /// Fatigue increase when walking (before weight factor)
     #[getset(set_with = "pub")]
-    walking_fatigue: f32,
-    /// Fatigue increase at individual tick when running (before weight factor)
+    walking_fatigue: PerSeconds<f32>,
+    /// Fatigue increase when running (before weight factor)
     #[getset(set_with = "pub")]
-    running_fatigue: f32,
-    /// Fatigue increase at individual tick when crawling (before weight factor)
+    running_fatigue: PerSeconds<f32>,
+    /// Fatigue increase when crawling (before weight factor)
     #[getset(set_with = "pub")]
-    crawling_fatigue: f32,
+    crawling_fatigue: PerSeconds<f32>,
     /// Weight of the base kit (uniform, pack, helmet, tools, etc) carried by each individual,
     /// added to its weapons and magazines weight (Close Combat uses 40 lb for each soldier)
     #[getset(set_with = "pub")]
@@ -286,9 +286,9 @@ pub struct WorldConfig {
     /// Fatigue increase is multiplied by `1.0 + carried kilograms * fatigue_weight_factor`
     #[getset(set_with = "pub")]
     fatigue_weight_factor: f32,
-    /// Decrease each individual fatigue value at tick by this value
+    /// Fatigue decrease (always applied, so moving fatigue is `increase - recovery`)
     #[getset(set_with = "pub")]
-    individual_tick_decrease_fatigue: f32,
+    fatigue_recovery: PerSeconds<f32>,
     /// Movement speed is multiplied by `1.0 - fatigue * fatigue_speed_factor`
     #[getset(set_with = "pub")]
     fatigue_speed_factor: f32,
@@ -386,8 +386,8 @@ impl WorldConfig {
         let proximity_projectile_impact_tick_increase_value = (Meters(30.), Suppress(100.0));
         let impact_sound_chance = 0.35;
         let audio_scale = 1. / 350.0;
-        let individual_tick_decrease_suppress = Suppress(20.0);
-        let individual_tick_decrease_stunned = Stun(5.0);
+        let suppress_recovery = PerSeconds(Suppress(20.0));
+        let stun_recovery = PerSeconds(Stun(5.0));
         let explosion_stunned_value = Stun(255.0);
         let vehicle_crew_stunned_value = Stun(150.0);
         let individual_suppress_limit_hide = Suppress(200.0);
@@ -412,7 +412,7 @@ impl WorldConfig {
         let crawling_fatigue = CRAWLING_FATIGUE;
         let individual_kit_weight = INDIVIDUAL_KIT_WEIGHT;
         let fatigue_weight_factor = FATIGUE_WEIGHT_FACTOR;
-        let individual_tick_decrease_fatigue = INDIVIDUAL_TICK_DECREASE_FATIGUE;
+        let fatigue_recovery = FATIGUE_RECOVERY;
         let fatigue_speed_factor = FATIGUE_SPEED_FACTOR;
         let fatigue_reload_factor = FATIGUE_RELOAD_FACTOR;
         let fatigue_aim_factor = FATIGUE_AIM_FACTOR;
@@ -473,8 +473,8 @@ impl WorldConfig {
             proximity_projectile_impact_tick_increase_value,
             impact_sound_chance,
             audio_scale,
-            individual_tick_decrease_suppress,
-            individual_tick_decrease_stunned,
+            suppress_recovery,
+            stun_recovery,
             explosion_stunned_value,
             vehicle_crew_stunned_value,
             individual_suppress_limit_hide,
@@ -497,7 +497,7 @@ impl WorldConfig {
             crawling_fatigue,
             individual_kit_weight,
             fatigue_weight_factor,
-            individual_tick_decrease_fatigue,
+            fatigue_recovery,
             fatigue_speed_factor,
             fatigue_reload_factor,
             fatigue_aim_factor,
@@ -549,6 +549,11 @@ impl WorldConfig {
 
     pub fn individual_tick(&self) -> Frequency {
         self.get(|w| w.individual_tick) * self.speed()
+    }
+
+    /// Game time elapsed between two individual ticks (not affected by game speed)
+    pub fn individual_tick_elapsed(&self) -> Seconds {
+        self.get(|w| w.individual_tick).period()
     }
 
     pub fn visibilities_tick(&self) -> Frequency {
