@@ -19,7 +19,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
     opacity::CumulatedOpacity,
     physics::Seconds,
-    utils::{Frequency, U8Progress},
+    utils::{Frequency, Progress},
 };
 use oc_utils::d2::Direction;
 use oc_world::{World, visibility::Visibility};
@@ -45,14 +45,14 @@ const SMOKE_GRENADE: GrenadeIndex = GrenadeIndex(1);
 fn test_progress_from_zero_not_finished_1hz() {
     // Given
     let tick = Frequency::new(1.0);
-    let progress = U8Progress(0);
+    let progress = Progress::ZERO;
     let total = Seconds(2.0);
 
     // When
     let (progress, lag) = progress_(tick, progress, total);
 
     // Then
-    assert_eq!(progress, U8Progress(128));
+    assert_eq!(progress, Progress(0.5));
     assert_eq!(lag, tick.interval());
 }
 
@@ -60,30 +60,30 @@ fn test_progress_from_zero_not_finished_1hz() {
 fn test_progress_from_half_finished_1hz() {
     // Given
     let tick = Frequency::new(1.0);
-    let progress = U8Progress(128);
+    let progress = Progress(0.5);
     let total = Seconds(2.0);
 
     // When
     let (progress, lag) = progress_(tick, progress, total);
 
     // Then
-    assert_eq!(progress, U8Progress(255));
-    assert_eq!(lag.as_micros(), 992187); // TODO: would like 1_000_000, but 255 ceil ... use something else than u8 ?
+    assert_eq!(progress, Progress::DONE);
+    assert_eq!(lag, tick.interval());
 }
 
 #[test]
 fn test_progress_finished_with_exceedance_1hz() {
     // Given
     let tick = Frequency::new(1.0);
-    let progress = U8Progress(254);
+    let progress = Progress(0.99);
     let total = Seconds(2.0);
 
     // When
     let (progress, lag) = progress_(tick, progress, total);
 
     // Then
-    assert_eq!(progress, U8Progress(255));
-    assert_eq!(lag.as_micros(), 7812);
+    assert_eq!(progress, Progress::DONE);
+    assert!((lag.as_secs_f32() - 0.02).abs() < 1e-4, "{lag:?}");
 }
 
 // Test orders distribution when squad own move to order
@@ -293,7 +293,7 @@ fn test_engage_begin() {
     });
 
     // Then
-    assert_eq!(gesture.0.hands, HandsGesture::Aiming(U8Progress::zero()));
+    assert_eq!(gesture.0.hands, HandsGesture::Aiming(Progress::ZERO));
     assert_eq!(gesture.1, vec![]);
 }
 
@@ -304,13 +304,12 @@ fn test_engage_aiming_progress() {
     let w = WorldConfig::new(100, 100)
         // 10 tick per seconds
         // (must be configured as it) 1.0 seconds to aim "Weapon1"
-        // So, one tick -> 255 / 10 = 25 u8
         .with_individual_tick(Frequency::new(10.0));
     let gesture = engage_test_gesture(w, |individual1| {
         individual1.gesture = individual1
             .gesture
             .clone()
-            .with_hands(HandsGesture::Aiming(U8Progress(0)));
+            .with_hands(HandsGesture::Aiming(Progress::ZERO));
         *individual1 = individual1.clone().with_weapons(
             TestWeapons::builder()
                 .primary(TestWeapon::filled(&mod_, "Weapon1").make())
@@ -320,7 +319,11 @@ fn test_engage_aiming_progress() {
     });
 
     // Then
-    assert_eq!(gesture.0.hands, HandsGesture::Aiming(U8Progress(18)));
+    // One tick (0.1s) of a ~1.5s aim (1.0s for "Weapon1" with individual and body factors)
+    let HandsGesture::Aiming(progress) = gesture.0.hands else {
+        panic!("must be aiming: {:?}", gesture.0.hands);
+    };
+    assert!((progress.0 - 0.0668).abs() < 0.001, "{progress:?}");
     assert_eq!(gesture.1, vec![]);
 }
 
@@ -333,7 +336,7 @@ fn test_engage_aiming_finished() {
         individual1.gesture = individual1
             .gesture
             .clone()
-            .with_hands(HandsGesture::Aiming(U8Progress(254)));
+            .with_hands(HandsGesture::Aiming(Progress(0.99)));
         *individual1 = individual1.clone().with_weapons(
             TestWeapons::builder()
                 .primary(TestWeapon::filled(&mod_, "Weapon1").make())
@@ -376,7 +379,7 @@ fn test_engage_reload_finished() {
         individual1.gesture = individual1
             .gesture
             .clone()
-            .with_hands(HandsGesture::Reloading(U8Progress(254)));
+            .with_hands(HandsGesture::Reloading(Progress(0.99)));
         *individual1 = individual1.clone().with_weapons(
             TestWeapons::builder()
                 .primary(TestWeapon::not_filled(&mod_, "Weapon1").make())
@@ -387,7 +390,7 @@ fn test_engage_reload_finished() {
     });
 
     // Then
-    assert_eq!(gesture.0.hands, HandsGesture::Aiming(U8Progress(0)));
+    assert_eq!(gesture.0.hands, HandsGesture::Aiming(Progress::ZERO));
     assert_eq!(
         gesture.1,
         vec![
@@ -429,7 +432,7 @@ fn test_engage_reload_start_with_compatible_magazine() {
     });
 
     // Then
-    assert_eq!(gesture.0.hands, HandsGesture::Reloading(U8Progress(0)));
+    assert_eq!(gesture.0.hands, HandsGesture::Reloading(Progress::ZERO));
 }
 
 #[test]
@@ -465,7 +468,7 @@ fn test_engage_reload_finished_uses_compatible_magazine_only() {
         individual1.gesture = individual1
             .gesture
             .clone()
-            .with_hands(HandsGesture::Reloading(U8Progress(254)));
+            .with_hands(HandsGesture::Reloading(Progress(0.99)));
         *individual1 = individual1.clone().with_weapons(
             TestWeapons::builder()
                 .primary(TestWeapon::not_filled(&mod_, "Weapon1").make())
@@ -476,7 +479,7 @@ fn test_engage_reload_finished_uses_compatible_magazine_only() {
     });
 
     // Then
-    assert_eq!(gesture.0.hands, HandsGesture::Aiming(U8Progress(0)));
+    assert_eq!(gesture.0.hands, HandsGesture::Aiming(Progress::ZERO));
     assert_eq!(
         gesture.1,
         vec![
@@ -511,7 +514,7 @@ fn test_engage_reload_finished_without_compatible_magazine_changes_nothing() {
         individual1.gesture = individual1
             .gesture
             .clone()
-            .with_hands(HandsGesture::Reloading(U8Progress(254)));
+            .with_hands(HandsGesture::Reloading(Progress(0.99)));
         *individual1 = individual1.clone().with_weapons(
             TestWeapons::builder()
                 .primary(TestWeapon::not_filled(&mod_, "Weapon1").make())
@@ -793,7 +796,7 @@ fn test_grenade_begin_reloads() {
     let (gesture, updates) = processor.throw_gesture(individual, target, GrenadeNature::Frag);
 
     // Then
-    assert_eq!(gesture.hands, HandsGesture::Reloading(U8Progress::zero()));
+    assert_eq!(gesture.hands, HandsGesture::Reloading(Progress::ZERO));
     assert_eq!(updates, vec![]);
 }
 
@@ -805,7 +808,7 @@ fn test_grenade_reload_finished_aims() {
     let mut world = throw_test_world(&w, Order::Grenade(target), vec![FRAG_GRENADE]);
     world.individual_mut(IndividualIndex(0)).gesture =
         Gesture::body(BodyGesture::Prone(Direction::EST))
-            .with_hands(HandsGesture::Reloading(U8Progress(254)));
+            .with_hands(HandsGesture::Reloading(Progress(0.99)));
     let index = Indexes::new(&world, &w);
     let processor = Processor::new(&world, &index, 0.into());
     let individual = world.individual(IndividualIndex(0));
@@ -814,7 +817,7 @@ fn test_grenade_reload_finished_aims() {
     let (gesture, updates) = processor.throw_gesture(individual, target, GrenadeNature::Frag);
 
     // Then
-    assert_eq!(gesture.hands, HandsGesture::Aiming(U8Progress::zero()));
+    assert_eq!(gesture.hands, HandsGesture::Aiming(Progress::ZERO));
     assert_eq!(updates, vec![]);
 }
 
@@ -830,7 +833,7 @@ fn test_grenade_aiming_finished_throws() {
     );
     world.individual_mut(IndividualIndex(0)).gesture =
         Gesture::body(BodyGesture::Prone(Direction::EST))
-            .with_hands(HandsGesture::Aiming(U8Progress(254)));
+            .with_hands(HandsGesture::Aiming(Progress(0.99)));
     let index = Indexes::new(&world, &w);
     let processor = Processor::new(&world, &index, 0.into());
     let individual = world.individual(IndividualIndex(0));
@@ -1126,7 +1129,7 @@ fn move_fire_aiming(behavior: impl FnOnce(Direction) -> Behavior) -> (Gesture, V
         individual.gesture = individual
             .gesture
             .clone()
-            .with_hands(HandsGesture::Aiming(U8Progress(0)));
+            .with_hands(HandsGesture::Aiming(Progress::ZERO));
     });
     let index = Indexes::new(&world, &w);
     let processor = Processor::new(&world, &index, 0.into());

@@ -15,7 +15,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
     physics::Seconds,
-    utils::U8Progress,
+    utils::Progress,
 };
 use oc_utils::{d2::Direction, let_some};
 
@@ -270,17 +270,17 @@ impl Processor<'_> {
         let (position, grenade) = grenade;
 
         match individual.gesture.hands.clone() {
-            HandsGesture::Idle => prone(HandsGesture::Reloading(U8Progress::zero())),
+            HandsGesture::Idle => prone(HandsGesture::Reloading(Progress::ZERO)),
             HandsGesture::Reloading(progress) => {
                 let (progress, _) = progress_(tick, progress, total);
-                match progress.finished() {
-                    true => prone(HandsGesture::Aiming(U8Progress::zero())),
+                match progress.is_done() {
+                    true => prone(HandsGesture::Aiming(Progress::ZERO)),
                     false => prone(HandsGesture::Reloading(progress)),
                 }
             }
             HandsGesture::Aiming(progress) => {
                 let (progress, lag) = progress_(tick, progress, total);
-                if !progress.finished() {
+                if !progress.is_done() {
                     return prone(HandsGesture::Aiming(progress));
                 }
 
@@ -352,7 +352,7 @@ impl Processor<'_> {
         match (weapon.filled, individual.gesture.hands.clone()) {
             // The weapon is filled and ready to fire: all other than aiming imply to aim
             (Some(_), HandsGesture::Idle | HandsGesture::Reloading(_)) => {
-                (HandsGesture::Aiming(U8Progress::zero()), vec![])
+                (HandsGesture::Aiming(Progress::ZERO), vec![])
             }
             // If already aiming, continue
             (Some((_, ammunition)), HandsGesture::Aiming(progress)) => {
@@ -364,7 +364,7 @@ impl Processor<'_> {
                 let (progress, lag) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-aiming", i=?self.i, progress=progress.0);
 
-                match progress.finished() {
+                match progress.is_done() {
                     // If aiming is finished, fire
                     true => (HandsGesture::Idle, fire(weapon, ammunition, lag)),
                     false => (HandsGesture::Aiming(progress), vec![]),
@@ -374,7 +374,7 @@ impl Processor<'_> {
             (None, HandsGesture::Idle | HandsGesture::Aiming(_)) => {
                 match self.can_reload(individual, weapon) {
                     true => (
-                        HandsGesture::Reloading(U8Progress::zero()),
+                        HandsGesture::Reloading(Progress::ZERO),
                         self.reload_sound(individual, weapon),
                     ),
                     // This weapon can't be reloaded, next individual tick will choose another weapon if any
@@ -391,11 +391,11 @@ impl Processor<'_> {
                 let (progress, _) = progress_(tick, progress, total);
                 tracing::trace!(name="individual-processor-hands-reloading", i=?self.i, progress=progress.0);
 
-                match progress.finished() {
+                match progress.is_done() {
                     // If reloading is finished, update weapons and start to aim
                     // FIXME BS NOW: we must use reload exceedance to set the already progressed aiming
                     true => (
-                        HandsGesture::Aiming(U8Progress::zero()),
+                        HandsGesture::Aiming(Progress::ZERO),
                         self.reloaded(individual, kind),
                     ),
                     false => (HandsGesture::Reloading(progress), vec![]),
@@ -405,19 +405,13 @@ impl Processor<'_> {
     }
 }
 
+/// Progress after one tick on an action lasting `total`, and the time spent in this tick to
+/// reach it (the whole tick interval unless the action is done during this tick)
 pub fn progress_(
     tick: oc_root::utils::Frequency,
-    progress: U8Progress,
+    progress: Progress,
     total: Seconds, // FIXME BS NOW: Duration ? (replace Seconds by Duration ?)
-) -> (U8Progress, Duration) {
-    let total_ticks = total.0 / tick.period().0;
-    let u8_tick = (255. / total_ticks).ceil() as u8;
-    let (progress, exceedance) = progress.tick(u8_tick);
-
-    // Ratio of lag to remove
-    let exceedance = exceedance.0 as f32 / u8_tick as f32;
-    let default_lag = tick.interval();
-    let lag = default_lag - (default_lag.mul_f32(exceedance));
-
-    (progress, lag)
+) -> (Progress, Duration) {
+    let lag = tick.interval().min(progress.remaining(total).duration());
+    (progress.advance(tick.period(), total), lag)
 }

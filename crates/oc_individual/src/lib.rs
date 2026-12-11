@@ -35,7 +35,7 @@ use oc_root::geo::WorldVec3;
 use oc_root::material::MaterialKind;
 use oc_root::physics::{Grams, Meters};
 use oc_root::side::Side;
-use oc_root::utils::U8Progress;
+use oc_root::utils::Progress;
 #[cfg(feature = "bevy")]
 use oc_root::y::V;
 use oc_utils::collections::WithIds;
@@ -734,8 +734,8 @@ impl BodyGesture {
 #[derive(Debug, Clone, PartialEq)]
 pub enum HandsGesture {
     Idle,
-    Reloading(U8Progress),
-    Aiming(U8Progress),
+    Reloading(Progress),
+    Aiming(Progress),
 }
 
 impl Gesture {

@@ -13,30 +13,6 @@ pub fn remove_numeric_suffix(s: &str) -> &str {
     s
 }
 
-#[oc_derive::archivable(serde)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct U8Progress(pub u8);
-
-impl U8Progress {
-    pub fn zero() -> Self {
-        Self(0)
-    }
-
-    pub fn tick(&self, increment: u8) -> (Self, Self) {
-        let add = increment.min(255 - self.0);
-        let new = self.0 + add;
-        let exceedance = increment - add;
-        (Self(new), Self(exceedance))
-    }
-
-    pub fn finished(&self) -> bool {
-        self.0 == 255
-    }
-    pub fn f32(&self) -> f32 {
-        self.0 as f32 / 255.
-    }
-}
-
 /// Progress of an action, from 0.0 (not started) to 1.0 (done)
 #[oc_derive::archivable(serde)]
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
@@ -115,43 +91,9 @@ impl std::ops::Mul<f32> for Frequency {
     }
 }
 
-// WARN: U8Progress tests AI generated
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // AI generated test
-    #[test]
-    fn test_from_zero() {
-        let progress = U8Progress::zero();
-        assert_eq!(progress.0, 0);
-        assert!(!progress.finished());
-
-        let (new, exceedance) = progress.tick(50);
-        assert_eq!(new.0, 50);
-        assert_eq!(exceedance.0, 0);
-        assert!(!new.finished());
-    }
-
-    // AI generated test
-    #[test]
-    fn test_reach_255_exactly() {
-        let progress = U8Progress(200);
-        let (new, exceedance) = progress.tick(55);
-        assert_eq!(new.0, 255);
-        assert_eq!(exceedance.0, 0);
-        assert!(new.finished());
-    }
-
-    // AI generated test
-    #[test]
-    fn test_tick_with_exceedance() {
-        let progress = U8Progress(200);
-        let (new, exceedance) = progress.tick(100);
-        assert_eq!(new.0, 255);
-        assert_eq!(exceedance.0, 45);
-        assert!(new.finished());
-    }
 
     #[test]
     fn test_remove_numeric_suffix() {
