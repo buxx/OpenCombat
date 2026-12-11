@@ -44,8 +44,8 @@ impl Processor<'_> {
     pub fn decide_for(&self, individual: &Individual, situation: &Situation) -> Intent {
         let order = individual.orders.first();
 
+        // TODO: panic or too much suppress prohibe follow order (must visible in hud)
         let intent = match individual.can_follow_orders() {
-            // FIXME BS NOW: suppress ?
             true => match order {
                 None | Some(Order::Idle) => self.resolve_idle_order(individual, situation),
                 Some(Order::Defend(direction)) => {
@@ -55,8 +55,6 @@ impl Processor<'_> {
                     self.resolve_hide_order(individual, situation, *direction)
                 }
                 Some(Order::MoveTo(position)) => {
-                    // Move fast as enemy can fire on them
-                    // FIXME BS NOW: must move fast only if direction do not is direction of enemy !
                     let (make, profile) = match situation.visibles.is_empty() {
                         true => (Intent::MoveTo as MoveIntent, RouteProfile::WALK),
                         false => (Intent::MoveFastTo as MoveIntent, RouteProfile::RUN),
@@ -248,8 +246,6 @@ impl Processor<'_> {
 
     /// Move (or sneak) order: `make` builds the intent from the position and the path to follow,
     /// computed according to `profile`.
-    // FIXME BS NOW: sneak if tired (and can't run)
-    // FIXME BS NOW: impact of suppress ?
     fn resolve_move_order(
         &self,
         individual: &Individual,
@@ -275,8 +271,6 @@ impl Processor<'_> {
         }
     }
 
-    // FIXME BS NOW: impact of suppress ?
-    // FIXME BS NOW: impact of no ammo / weapon for target ?
     fn resolve_engage_order(
         &self,
         individual: &Individual,
@@ -373,7 +367,6 @@ impl Processor<'_> {
             .map(|(target, _)| target)
     }
 
-    // FIXME BS NOW: impact of suppress ?
     fn resolve_suppress_order(&self, individual: &Individual, target: WorldVec2) -> Intent {
         tracing::trace!(name="individual-processor-resolve-suppress-order", i=?self.i);
 

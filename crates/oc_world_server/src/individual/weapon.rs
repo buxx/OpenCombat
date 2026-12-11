@@ -207,7 +207,6 @@ impl Processor<'_> {
         opacity: FireOpacity,
         lag: Duration,
     ) -> Vec<runner::update::Update> {
-        // FIXME BS NOW: how choose mode ?
         let_some!(shot = weapon.shots().first(), return vec![]);
         let repeat = 1;
 

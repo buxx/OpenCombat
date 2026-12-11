@@ -44,6 +44,7 @@ On your computer:
 - [ ] Evolved soldier behavior (flank, retreat, etc)
 - [ ] Soldiers seek cover by themselves when under fire / moving
 - [ ] Rout & surrender (soldiers fleeing the battlefield or giving up)
+- [ ] Shoot mode (single shot, burst, etc) according to context
 - [x] Ambush order (hold fire until enemy is close)
 - [x] Basic status (operational or dead)
 - [x] Stunned status (from explosions)

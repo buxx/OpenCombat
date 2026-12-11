@@ -83,11 +83,6 @@ enum TestCase {
     NotVisible,
     Discover,
     MoveThenEnemyVisible,
-    // FIXME BS NOW: implement hiding bonuses:
-    //   - visibility when immobile
-    //   - visibility when crawling ?
-    // FIXME BS NOW 2: when fire on
-    // FIXME BS NOW 3: tile nature should sometime (brick wall 90%, trunk 70%, etc) "block" projectile
     Hidden,
     /// Individual hidden behind walls becomes visible once an explosion destroyed them
     AlteredWall,
@@ -128,23 +123,11 @@ const DESTRUCTION_SHELL: ShellIndex = ShellIndex(3); // "Destruction Only (10 me
 #[allow(unused)]
 const ALTERED_WALL_EXPLOSION_POSITION: [f32; 2] = [60., 78.];
 
-// VisibilityNearWall(2): meadow1 BrickWall square (5 pixels tiles) has walls on tiles x=3 (pixels
-// 15..20) and x=9 (pixels 45..50), from tile y=12 to y=18, with Concrete inside. The whole square
-// is an interior (targets inside it are hidden), so watchers stand inside it and enemies stand
-// outside, east and west of it. With 5 ignored firsts lov tiles:
-//   - VisibilityNearWall: watcher against the east wall (tile x=8). Toward east, east wall (x=9)
-//     is the first ignored tile. Toward west, west wall (x=3) is the last ignored one (x=7..3).
-//   - VisibilityNearWall2: watcher against the west wall (tile x=4). Toward west, west wall (x=3)
-//     is the first ignored tile. Toward east, east wall (x=9) is the last ignored one (x=5..9).
-// Both enemies must be visible in both cases (one ignored tile less and the last one is hidden).
 const VNW_WATCHER: [f32; 3] = [42.5, 77.5, 0.];
 const VNW2_WATCHER: [f32; 3] = [22.5, 77.5, 0.];
 const VNW_EAST_ENEMY: [f32; 3] = [82.5, 77.5, 0.];
 const VNW_WEST_ENEMY: [f32; 3] = [7.5, 77.5, 0.];
 
-// FIXME BS NOW: Pour que les soldats qui se cachent soient vraiment mieux protégés que ceux qui tirent:
-//   - Ajouter aux tuiles une probabilité d'intercepter projectile quand hide
-//   - Cette probabilité disparait lorsque le projectile approche et que le individual est Aiming (car plus hide)
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;
 
@@ -549,7 +532,6 @@ fn tracking(
         TestCase::Hidden => {
             i1_visible
                 && !i2_visible
-                // FIXME BS NOW: add never been seen (must modify source code to begin in correct gesture)
                 && I2_INVISIBLE_SINCE
                     .lock()
                     .unwrap()

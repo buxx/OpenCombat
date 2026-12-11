@@ -192,14 +192,6 @@ impl TankSetup {
     }
 }
 
-// FIXME BS NOW : tests and code to implement:
-// - projectile collision with vehicle (all chassis surface, when oriented too)
-// - Tank destruction (penetration) and weak parts
-//    ---> FIXME: add random with more or less around penetration score to permit luck)
-// - Tank fire/reload/ammunitions (with chassis/turret direction)
-// - Tank chassis visible (when crew hidden position)
-// - Tank move during "natural" target (chassis must move, gunner mst adjust turrent direction):
-//   see `TestCase::TankMoveDuringTarget`
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;
 

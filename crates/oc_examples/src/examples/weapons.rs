@@ -29,7 +29,6 @@ enum TestCase {
     InaccuracyFastAndFar,
 }
 
-// FIXME BS NOW: ca rame plus le temps passe. Inspecter.
 #[allow(unreachable_code)]
 pub fn main() -> Result<(), anyhow::Error> {
     logging::setup_logging()?;

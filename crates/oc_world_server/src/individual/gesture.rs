@@ -393,7 +393,6 @@ impl Processor<'_> {
 
                 match progress.is_done() {
                     // If reloading is finished, update weapons and start to aim
-                    // FIXME BS NOW: we must use reload exceedance to set the already progressed aiming
                     true => (
                         HandsGesture::Aiming(Progress::ZERO),
                         self.reloaded(individual, kind),
@@ -410,7 +409,7 @@ impl Processor<'_> {
 pub fn progress_(
     tick: oc_root::utils::Frequency,
     progress: Progress,
-    total: Seconds, // FIXME BS NOW: Duration ? (replace Seconds by Duration ?)
+    total: Seconds,
 ) -> (Progress, Duration) {
     let lag = tick.interval().min(progress.remaining(total).duration());
     (progress.advance(tick.period(), total), lag)

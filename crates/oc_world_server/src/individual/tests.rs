@@ -352,7 +352,6 @@ fn test_engage_aiming_finished() {
     let Update::SpawnProjectiles(_spawn) = &gesture.1[0] else {
         panic!("Spawn nature must be tested line before");
     };
-    // assert_eq!(spawn.lag.as_micros(), 0); // FIXME BS NOW
     assert_eq!(
         gesture.1[1],
         Update::UpdateIndividual(
