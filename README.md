@@ -51,7 +51,7 @@ On your computer:
 - [x] Postures (standing, prone, crawling) and gestures (aiming, reloading)
 - [x] Experience (affects aiming time, accuracy, grenade scatter)
 - [ ] Experience gain over battles, veterans vs. green troops behaviors (obedience, panic threshold)
-- [ ] Fatigue (run, weight of equipment, etc): rested / winded / fatigued
+- [x] Fatigue (run, weight of equipment, etc): rested / winded / fatigued
 - [ ] Evolved status (panic, injured, etc.)
 - [ ] Individual morale/stress (casualties nearby, leader killed, flanked, success reduces stress)
 - [ ] Wounded / incapacitated soldiers (slower, reduced fire, can't act)
