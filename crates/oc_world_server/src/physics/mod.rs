@@ -270,10 +270,10 @@ impl<'x, E: Client> Processor<'x, E> {
             self.ctx.broadcast(filter, messages);
 
             if let Some(effect) = effect {
-                index_effects.push(i.to_index_effect(effect.clone()));
                 if let Effect::Region { before, after } = effect {
                     region_changes.push((i, before, after));
                 }
+                index_effects.push(i.to_index_effect(effect));
             }
         }
 
@@ -541,7 +541,6 @@ pub fn write<T>(update: &Update, subject: &mut T) -> (WorldRegionIndex, Option<E
 where
     T: Clone + Physic + UpdatePhysic + Geo + UpdateGeo + Region,
 {
-    let tile = subject.tile();
     let region = subject.region();
 
     let effect = match update {
@@ -554,10 +553,7 @@ where
         }
         Update::SetTile(tile_) => {
             subject.set_tile(*tile_);
-            Some(Effect::Tile {
-                _before: tile,
-                _after: *tile_,
-            })
+            None
         }
         Update::SetRegion(region_) => {
             subject.set_region(*region_);
@@ -581,14 +577,12 @@ where
 
 impl IntoIndexEffect<Effect> for IndividualIndex {
     fn to_index_effect(&self, effect: Effect) -> index::Effect {
-        let effect = index::IndividualEffect::Physic(effect.clone());
         index::Effect::Individual(*self, effect)
     }
 }
 
 impl IntoIndexEffect<Effect> for ProjectileId {
     fn to_index_effect(&self, effect: Effect) -> index::Effect {
-        let effect = index::ProjectileEffect::Physic(effect.clone());
         index::Effect::Projectile(*self, effect)
     }
 }

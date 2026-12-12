@@ -1,4 +1,4 @@
-use oc_utils::index::AtIndex;
+use oc_utils::index::{AtIndex, IndexType};
 use std::ops::{Deref, DerefMut};
 
 use oc_geo::region::Region;
@@ -93,18 +93,7 @@ impl Indexes {
             let region: WorldRegionIndex = tile.into_(&world.w);
 
             // List tiles covered by individual shape
-            for tile_ in shape_cover_tiles(
-                [position.x, position.y],
-                INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-                INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-                w.geo_pixels_per_tile() as f32,
-                w.geo_pixels_per_tile() as f32,
-            ) {
-                let tile_ = TileXy(Xy(tile_[0] as u64, tile_[1] as u64));
-                if !tile_.in_world(w) {
-                    continue;
-                }
-                let tile_ = WorldTileIndex::from_(tile_, w);
+            for tile_ in individual_covered_tiles([position.x, position.y], w) {
                 tiles_individuals.at_mut(tile_).push(i.into());
             }
 
@@ -173,7 +162,9 @@ impl Indexes {
     }
 
     pub fn insert_projectile(&mut self, id: ProjectileId, projectile: &Projectile) {
-        self.update_projectile_region(id, projectile.region(), projectile.region());
+        self.regions_projectiles
+            .at_mut(projectile.region())
+            .push(id);
     }
 
     pub fn remove_projectile(&mut self, id: &ProjectileId, projectile: &Projectile) {
@@ -189,53 +180,24 @@ impl Indexes {
         before: [f32; 2],
         w: &WorldConfig,
     ) {
-        // List tiles covered by individual shape before move
-        for before in shape_cover_tiles(
-            before,
-            INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-            INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-            w.geo_pixels_per_tile() as f32,
-            w.geo_pixels_per_tile() as f32,
-        ) {
-            let before = TileXy(Xy(before[0] as u64, before[1] as u64));
-            if !before.in_world(w) {
-                continue;
-            }
-            let before = WorldTileIndex::from_(before, w);
-            self.tiles_individuals.at_mut(before).retain(|i_| *i_ != i);
-        }
+        move_in(
+            &mut self.tiles_individuals,
+            individual_covered_tiles(before, w),
+            individual_covered_tiles(now, w),
+            i,
+        );
 
-        // List tiles covered by "proximity" rule after move
-        for now in shape_cover_tiles(
-            now,
-            INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-            INDIVIDUAL_INDEXATION_SHAPE.pixels(w),
-            w.geo_pixels_per_tile() as f32,
-            w.geo_pixels_per_tile() as f32,
-        ) {
-            let now = TileXy(Xy(now[0] as u64, now[1] as u64));
-            if !now.in_world(w) {
-                continue;
-            }
-            let now = WorldTileIndex::from_(now, w);
-            self.tiles_individuals.at_mut(now).push(i);
-        }
-
-        let before = TileXy::from_(before, w);
-        let before = WorldTileIndex::from_(before, w);
-        let now = TileXy::from_(now, w);
-        let now = WorldTileIndex::from_(now, w);
-
-        // List tiles covered by "proximity" rule before move
-        for before in shape_from_tile(before, w.proximity_individual_rayon(), w) {
-            self.proximity_individuals
-                .at_mut(before)
-                .retain(|i_| *i_ != i);
-        }
-
-        // List tiles covered by individual shape after move
-        for now in shape_from_tile(now, w.proximity_individual_rayon(), w) {
-            self.proximity_individuals.at_mut(now).push(i);
+        // Proximity tiles only depend on individual tile
+        let before = WorldTileIndex::from_(TileXy::from_(before, w), w);
+        let now = WorldTileIndex::from_(TileXy::from_(now, w), w);
+        if before != now {
+            let rayon = w.proximity_individual_rayon();
+            move_in(
+                &mut self.proximity_individuals,
+                shape_from_tile(before, rayon, w),
+                shape_from_tile(now, rayon, w),
+                i,
+            );
         }
     }
 
@@ -248,18 +210,18 @@ impl Indexes {
         before: (WorldVec2, Direction),
         w: &WorldConfig,
     ) {
-        for tile in chassis_tiles(size, before.0, before.1, w) {
-            self.tiles_vehicles.at_mut(tile).retain(|i_| *i_ != i);
-        }
-        for tile in chassis_tiles(size, now.0, now.1, w) {
-            self.tiles_vehicles.at_mut(tile).push(i);
-        }
-
-        let (before, now) = (vehicle_region(before.0, w), vehicle_region(now.0, w));
-        if before != now {
-            self.regions_vehicles.at_mut(before).retain(|i_| *i_ != i);
-            self.regions_vehicles.at_mut(now).push(i);
-        }
+        move_in(
+            &mut self.tiles_vehicles,
+            chassis_tiles(size, before.0, before.1, w),
+            chassis_tiles(size, now.0, now.1, w),
+            i,
+        );
+        move_in(
+            &mut self.regions_vehicles,
+            [vehicle_region(before.0, w)],
+            [vehicle_region(now.0, w)],
+            i,
+        );
     }
 
     fn update_individual_region(
@@ -268,10 +230,7 @@ impl Indexes {
         now: WorldRegionIndex,
         before: WorldRegionIndex,
     ) {
-        self.regions_individuals
-            .at_mut(before)
-            .retain(|i_| *i_ != i);
-        self.regions_individuals.at_mut(now).push(i);
+        move_in(&mut self.regions_individuals, [before], [now], i);
     }
 
     fn update_projectile_region(
@@ -280,10 +239,7 @@ impl Indexes {
         now: WorldRegionIndex,
         before: WorldRegionIndex,
     ) {
-        self.regions_projectiles
-            .at_mut(before)
-            .retain(|id_| *id_ != id);
-        self.regions_projectiles.at_mut(now).push(id);
+        move_in(&mut self.regions_projectiles, [before], [now], id);
     }
 
     pub fn tile_individuals(&self, tile: WorldTileIndex) -> &Vec<IndividualIndex> {
@@ -327,35 +283,20 @@ impl Indexes {
     pub fn react(&mut self, effect: Effect, w: &WorldConfig) {
         match effect {
             Effect::Individual(i, effect) => match effect {
-                IndividualEffect::Physic(effect) => match effect {
-                    physics::Effect::Position { before, after } => {
-                        let now = [after.x, after.y];
-                        let before = [before.x, before.y];
-                        self.update_individual_position(i, now, before, w)
-                    }
-                    physics::Effect::Tile {
-                        _before: _,
-                        _after: _,
-                    } => {}
-                    physics::Effect::Region { before, after } => {
-                        self.update_individual_region(i, after, before)
-                    }
-                },
+                physics::Effect::Position { before, after } => {
+                    let now = [after.x, after.y];
+                    let before = [before.x, before.y];
+                    self.update_individual_position(i, now, before, w)
+                }
+                physics::Effect::Region { before, after } => {
+                    self.update_individual_region(i, after, before)
+                }
             },
             Effect::Projectile(i, effect) => match effect {
-                ProjectileEffect::Physic(effect) => match effect {
-                    physics::Effect::Position {
-                        before: _,
-                        after: _,
-                    }
-                    | physics::Effect::Tile {
-                        _before: _,
-                        _after: _,
-                    } => {}
-                    physics::Effect::Region { before, after } => {
-                        self.update_projectile_region(i, after, before)
-                    }
-                },
+                physics::Effect::Position { .. } => {}
+                physics::Effect::Region { before, after } => {
+                    self.update_projectile_region(i, after, before)
+                }
             },
             Effect::Vehicle(i, effect) => match effect {
                 VehicleEffect::Placement { size, now, before } => {
@@ -367,6 +308,39 @@ impl Indexes {
 
     pub fn side_individuals(&self, side: Side) -> &[IndividualIndex] {
         &self.side_individuals[side]
+    }
+}
+
+/// In-world tiles covered by individual indexation shape at given `position`
+fn individual_covered_tiles(
+    position: [f32; 2],
+    w: &WorldConfig,
+) -> impl Iterator<Item = WorldTileIndex> {
+    let size = INDIVIDUAL_INDEXATION_SHAPE.pixels(w);
+    let tile_size = w.geo_pixels_per_tile() as f32;
+    shape_cover_tiles(position, size, size, tile_size, tile_size)
+        .into_iter()
+        // Negative coordinates wrap to huge ones, out of world
+        .map(|[x, y]| TileXy(Xy(x as u64, y as u64)))
+        .filter(|tile| tile.in_world(w))
+        .map(|tile| WorldTileIndex::from_(tile, w))
+}
+
+/// Move `v` from `before` keys to `now` keys of `index`, touching only keys present in one of
+/// them (keys in both keep `v` at its place)
+fn move_in<K: IndexType + PartialEq, T: PartialEq + Copy>(
+    index: &mut SizedIndex<T>,
+    before: impl IntoIterator<Item = K>,
+    now: impl IntoIterator<Item = K>,
+    v: T,
+) {
+    let before: Vec<K> = before.into_iter().collect();
+    let now: Vec<K> = now.into_iter().collect();
+    for k in before.iter().filter(|k| !now.contains(k)) {
+        index.at_mut(*k).retain(|v_| *v_ != v);
+    }
+    for k in now.iter().filter(|k| !before.contains(k)) {
+        index.at_mut(*k).push(v);
     }
 }
 
@@ -393,8 +367,8 @@ pub fn vehicle_region(position: WorldVec2, w: &WorldConfig) -> WorldRegionIndex 
 }
 
 pub enum Effect {
-    Individual(IndividualIndex, IndividualEffect),
-    Projectile(ProjectileId, ProjectileEffect),
+    Individual(IndividualIndex, physics::Effect),
+    Projectile(ProjectileId, physics::Effect),
     Vehicle(VehicleIndex, VehicleEffect),
 }
 
@@ -405,14 +379,6 @@ pub enum VehicleEffect {
         now: (WorldVec2, Direction),
         before: (WorldVec2, Direction),
     },
-}
-
-pub enum IndividualEffect {
-    Physic(physics::Effect),
-}
-
-pub enum ProjectileEffect {
-    Physic(physics::Effect),
 }
 
 pub trait IntoIndexEffect<T> {
@@ -616,6 +582,38 @@ mod tests {
         assert_eq!(x1y0, &Vec::<IndividualIndex>::new());
         assert_eq!(x0y1, &Vec::<IndividualIndex>::new());
         assert_eq!(x1y1, &vec![IndividualIndex(0)]);
+    }
+
+    /// Two individuals on the same tile, first one moves 1 pixel inside it: indexes are not
+    /// written (a retain then push would reorder same tile individuals)
+    #[test]
+    fn test_move_within_tile_no_index_change() {
+        // Given
+        let w = WorldConfig::new(5, 5)
+            .with_geo_pixels_per_tile(10)
+            .with_proximity_individual_rayon(1);
+        let individuals = (0..2)
+            .map(|_| {
+                TestIndividual::builder()
+                    .position(WorldVec3::new(25., 25., 0.))
+                    .build()
+                    .make(&w)
+            })
+            .collect();
+        let world = TestWorld::builder()
+            .individuals(individuals)
+            .build()
+            .make(&w);
+        let mut indexes = Indexes::new(&world, &w);
+        let proximity = indexes.proximity_individuals.clone();
+        let tiles = indexes.tiles_individuals.clone();
+
+        // When
+        indexes.update_individual_position(IndividualIndex(0), [26., 25.], [25., 25.], &w);
+
+        // Then
+        assert_eq!(indexes.proximity_individuals.0, proximity);
+        assert_eq!(indexes.tiles_individuals.0, tiles);
     }
 
     #[test]
