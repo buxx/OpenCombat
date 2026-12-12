@@ -281,6 +281,10 @@ impl Individual {
         self.region
     }
 
+    pub fn is_embarked(&self) -> bool {
+        self.embarked.is_some()
+    }
+
     pub fn can_act(&self) -> bool {
         match self.status {
             Status::Operational => true,
@@ -461,7 +465,7 @@ impl Individual {
     /// True if individual can fire on `target`: individuals embarked in a vehicle are protected
     /// by it, they can only be targeted with an anti-vehicle weapon
     pub fn can_target(&self, target: &Individual) -> bool {
-        target.embarked.is_none() || self.anti_vehicle()
+        !target.is_embarked() || self.anti_vehicle()
     }
 
     // FIXME: add other factors like suppress

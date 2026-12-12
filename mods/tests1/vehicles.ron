@@ -9,11 +9,18 @@
     speed: MetersSeconds(5.0),
     chassis_rotation_speed: DegreesPerSeconds(30.0),
     turret_rotation_speed: DegreesPerSeconds(45.0),
-    reload_duration: Seconds(6.0),
-    aim_duration: Seconds(2.0),
-    inaccuracy: 0.0,
     penetration_resistance: 1.5,
-    compatible_shell: ["5/38 shell", "Kill & Stun only (no shrapnel & 0.1 destruction force)"],
+    weapons: [
+        (
+            operator: Gunner,
+            kind: Cannon((
+                reload_duration: Seconds(6.0),
+                aim_duration: Seconds(2.0),
+                inaccuracy: 0.0,
+                compatible_shell: ["5/38 shell", "Kill & Stun only (no shrapnel & 0.1 destruction force)"],
+            )),
+        ),
+    ],
   ),
   // Same as Tank1, but its chassis is penetrated by "5/38 shell" (penetration force 1.0)
   (
@@ -25,10 +32,43 @@
     speed: MetersSeconds(5.0),
     chassis_rotation_speed: DegreesPerSeconds(30.0),
     turret_rotation_speed: DegreesPerSeconds(45.0),
-    reload_duration: Seconds(6.0),
-    aim_duration: Seconds(2.0),
-    inaccuracy: 0.0,
     penetration_resistance: 1.0,
-    compatible_shell: ["5/38 shell"],
+    weapons: [
+        (
+            operator: Gunner,
+            kind: Cannon((
+                reload_duration: Seconds(6.0),
+                aim_duration: Seconds(2.0),
+                inaccuracy: 0.0,
+                compatible_shell: ["5/38 shell"],
+            )),
+        ),
+    ],
+  ),
+  // Same as Tank1, with a gun (VehicleMg) for gunner, operator and commander
+  (
+    name: "MgTank1",
+    row: 0,
+    crew: [Commander, Gunner, Driver, Loader, Operator],
+    size: (Meters(2.7), Meters(6.5)),
+    height: Meters(2.5),
+    speed: MetersSeconds(5.0),
+    chassis_rotation_speed: DegreesPerSeconds(30.0),
+    turret_rotation_speed: DegreesPerSeconds(45.0),
+    penetration_resistance: 1.5,
+    weapons: [
+        (
+            operator: Gunner,
+            kind: Cannon((
+                reload_duration: Seconds(6.0),
+                aim_duration: Seconds(2.0),
+                inaccuracy: 0.0,
+                compatible_shell: ["5/38 shell", "Kill & Stun only (no shrapnel & 0.1 destruction force)"],
+            )),
+        ),
+        (operator: Gunner, kind: Gun(weapon: "VehicleMg", rounds: 10)),
+        (operator: Operator, kind: Gun(weapon: "VehicleMg", rounds: 10)),
+        (operator: Commander, kind: Gun(weapon: "VehicleMg", rounds: 10)),
+    ],
   ),
 ]

@@ -86,6 +86,21 @@ impl Order {
         }
     }
 
+    /// True if a vehicle crew gunner can aim and fire its vehicle gun while executing this order
+    pub fn vehicle_crew_gunner_gun_can_target(&self) -> bool {
+        match self {
+            Order::Idle
+            | Order::MoveTo(_)
+            | Order::MoveFastTo(_)
+            | Order::SneakTo(_)
+            | Order::Defend(_)
+            | Order::Hide(_)
+            | Order::Engage(_)
+            | Order::Suppress(_) => true,
+            Order::Grenade(_) | Order::Smoke(_) => false,
+        }
+    }
+
     pub fn hud_label(&self) -> &str {
         match self {
             Order::Idle => "Idle",

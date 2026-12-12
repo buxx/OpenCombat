@@ -51,7 +51,7 @@ impl Processor<'_> {
         }
 
         // Leader in vehicle: squad order is operated by the vehicle crew
-        if leader.embarked.is_some() {
+        if leader.is_embarked() {
             return self.distribute_in_vehicle(squad_i, squad);
         }
 
@@ -192,7 +192,7 @@ impl Processor<'_> {
 
             // Dead individuals must keep no order. Individuals in vehicle (with a leader outside it)
             // don't follow squad formation.
-            if !member.status.is_target() || member.embarked.is_some() {
+            if !member.status.is_target() || member.is_embarked() {
                 continue;
             }
 

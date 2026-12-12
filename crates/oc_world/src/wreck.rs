@@ -163,6 +163,7 @@ mod tests {
         let ppt = w.geo_pixels_per_tile() as f32;
         let vehicle = |x: f32, destroyed: bool| {
             let mut vehicle = Vehicle::new(
+                &mod_,
                 oc_root::side::Side::A,
                 oc_mod::vehicle::VehicleIndex(0),
                 oc_mod::illustration::IllustrationIndex(0),

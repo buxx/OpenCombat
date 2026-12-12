@@ -165,6 +165,14 @@ test-e2e speed="" jobs="4":
         test-vehicles-tank-crew-killed-by-explosion
         test-vehicles-tank-crew-stunned-by-tank
         test-vehicles-tank-crew-killed-by-tank
+        test-vehicles2-tank-vs-tank
+        test-vehicles2-tank-vs-tank-far
+        test-vehicles2-tank-gun-on-infantry
+        test-vehicles2-tank-he-on-infantry
+        test-vehicles2-tank-gun-empties-then-cannon
+        test-vehicles2-tank-vs-tank-and-infantry
+        test-vehicles2-tank-gun-suppress
+        test-vehicles2-tank-gun-moving
         test-interiors-enter
         test-interiors-out
         test-interiors-outside-explosion-protected
@@ -426,6 +434,30 @@ test-vehicles-tank-crew-stunned-by-tank:
 
 test-vehicles-tank-crew-killed-by-tank:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles tank-crew-killed-by-tank --test
+
+test-vehicles2-tank-vs-tank:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-vs-tank --test
+
+test-vehicles2-tank-vs-tank-far:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-vs-tank-far --test
+
+test-vehicles2-tank-gun-on-infantry:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-gun-on-infantry --test
+
+test-vehicles2-tank-he-on-infantry:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-he-on-infantry --test
+
+test-vehicles2-tank-gun-empties-then-cannon:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-gun-empties-then-cannon --test
+
+test-vehicles2-tank-vs-tank-and-infantry:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-vs-tank-and-infantry --test
+
+test-vehicles2-tank-gun-suppress:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-gun-suppress --test
+
+test-vehicles2-tank-gun-moving:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-gun-moving --test
 
 test-interiors-enter:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors enter --test

@@ -126,4 +126,19 @@
    <property name="ID" value="VegetalDebris"/>
   </properties>
  </tile>
+ <tile id="303">
+  <properties>
+   <property name="ID" value="Barbed"/>
+  </properties>
+ </tile>
+ <tile id="304">
+  <properties>
+   <property name="ID" value="Trench"/>
+  </properties>
+ </tile>
+ <tile id="305">
+  <properties>
+   <property name="ID" value="MiddleStoneWall"/>
+  </properties>
+ </tile>
 </tileset>

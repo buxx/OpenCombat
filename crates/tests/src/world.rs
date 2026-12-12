@@ -17,7 +17,8 @@ use rustc_hash::FxHashMap;
 
 use crate::{squad::TestSquad, utils::workspace_path};
 
-fn mod_() -> Mod {
+/// tests1 mod
+pub fn mod_() -> Mod {
     let path = workspace_path("mods/tests1");
     Mod::load(&path, None).unwrap()
 }

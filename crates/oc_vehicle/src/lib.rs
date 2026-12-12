@@ -1,5 +1,11 @@
 use glam::Vec2;
-use oc_mod::{Mod, illustration::IllustrationIndex, nature::Traversability, shell::ShellIndex};
+use oc_mod::{
+    Mod,
+    illustration::IllustrationIndex,
+    nature::Traversability,
+    shell::ShellIndex,
+    vehicle::{VehicleWeaponIndex, VehicleWeaponKind},
+};
 use oc_physics::{Force, IgnoreSide, Physic, collision::Material, volume::Volume};
 use oc_root::{
     WorldConfig,
@@ -9,6 +15,7 @@ use oc_root::{
     utils::Progress,
 };
 use oc_utils::d2::Direction;
+use oc_utils::index::AtIndex;
 
 pub mod network;
 
@@ -16,10 +23,11 @@ oc_utils::index_type! {
     pub struct VehicleIndex(pub u64);
 }
 
-// FIXME: manage multiple weapons (and so, reload per weapons)
-/// Main weapon is loaded when its reload progress reach this value
+// FIXME BS NOW: probably not required now as Progress is f32: delete it ?
+/// A weapon is loaded when its reload progress reach this value
 pub const LOADED: Progress = Progress::DONE;
-/// Main weapon is aimed when its aim progress reach this value
+// FIXME BS NOW: probably not required now as Progress is f32: delete it ?
+/// A weapon is aimed when its aim progress reach this value
 pub const AIMED: Progress = Progress::DONE;
 /// Tolerance (pixels) to consider the vehicle reached its destination
 pub const DESTINATION_TOLERANCE: f32 = 5.0;
@@ -37,14 +45,68 @@ pub struct Vehicle {
     pub chassis_target: Option<Direction>,
     pub turret_target: Option<Direction>,
     pub destination: Option<WorldVec2>,
-    /// Main weapon reload progress, loaded when reach [`LOADED`]
-    pub reload_progress: Progress,
-    /// Gunner aiming progress (turret oriented to the target), fire when reach [`AIMED`]
-    pub aim_progress: Progress,
-    /// Shells stored in the vehicle: count by shell type
-    pub shells: Vec<(ShellIndex, u32)>,
+    /// State of each weapon, same index as the mod vehicle `weapons`
+    pub weapons: Vec<WeaponState>,
     /// Vehicle destroyed
     pub destroyed: bool,
+}
+
+/// Ammunition of a vehicle weapon
+#[oc_derive::archivable]
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ammo {
+    /// Cannon shells stored in the vehicle: count by shell type
+    Shells(Vec<(ShellIndex, u32)>),
+    /// Gun rounds: in the filled magazine (or belt) and stored in the vehicle
+    Rounds { filled: u16, stock: u32 },
+}
+
+impl Ammo {
+    /// Total count of shells or rounds (filled and stored)
+    pub fn count(&self) -> u32 {
+        match self {
+            Ammo::Shells(shells) => shells.iter().map(|(_, count)| *count).sum(),
+            Ammo::Rounds { filled, stock } => *filled as u32 + stock,
+        }
+    }
+}
+
+/// Runtime state of a vehicle weapon
+#[oc_derive::archivable]
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeaponState {
+    pub reload_progress: Progress,
+    pub aim_progress: Progress,
+    pub ammo: Ammo,
+}
+
+impl WeaponState {
+    /// State at deployment: cannon loaded without stored shell, gun with a filled magazine (first
+    /// compatible one) and its stock of rounds
+    pub fn initial(weapon: &oc_mod::vehicle::VehicleWeapon, mod_: &Mod) -> Self {
+        let ammo = match &weapon.kind {
+            VehicleWeaponKind::Cannon(_) => Ammo::Shells(vec![]),
+            VehicleWeaponKind::Gun { weapon, rounds } => Ammo::Rounds {
+                filled: mod_
+                    .weapon(*weapon)
+                    .magazines()
+                    .first()
+                    .map(|m| m.capacity())
+                    .unwrap_or(0),
+                stock: *rounds,
+            },
+        };
+
+        Self {
+            reload_progress: LOADED,
+            aim_progress: Progress::ZERO,
+            ammo,
+        }
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.reload_progress >= LOADED
+    }
 }
 
 #[oc_derive::archivable]
@@ -57,14 +119,19 @@ pub enum Update {
     SetChassisTarget(Option<Direction>),
     SetTurretTarget(Option<Direction>),
     SetDestination(Option<WorldVec2>),
-    SetReloadProgress(Progress),
-    SetAimProgress(Progress),
-    SetShells(Vec<(ShellIndex, u32)>),
+    /// Reload progress of the weapon at given index
+    SetReloadProgress(VehicleWeaponIndex, Progress),
+    /// Aim progress of the weapon at given index
+    SetAimProgress(VehicleWeaponIndex, Progress),
+    /// Ammunition of the weapon at given index
+    SetAmmo(VehicleWeaponIndex, Ammo),
     SetDestroyed(bool),
 }
 
 impl Vehicle {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
+        mod_: &Mod,
         side: Side,
         type_: oc_mod::vehicle::VehicleIndex,
         illustration: IllustrationIndex,
@@ -84,36 +151,85 @@ impl Vehicle {
             chassis_target: None,
             turret_target: None,
             destination: None,
-            reload_progress: LOADED,
-            aim_progress: Progress::ZERO,
-            shells: vec![],
+            weapons: mod_
+                .vehicle(type_)
+                .weapons
+                .iter()
+                .map(|weapon| WeaponState::initial(weapon, mod_))
+                .collect(),
             destroyed: false,
         }
     }
 
+    /// Cannon (main gun) reload progress
     pub fn with_reload_progress(mut self, value: Progress) -> Self {
-        self.reload_progress = value;
+        if let Some(i) = self.cannon_index() {
+            self.weapons.at_mut(i).reload_progress = value;
+        }
         self
     }
 
+    /// Cannon (main gun) stored shells
     pub fn with_shells(mut self, value: Vec<(ShellIndex, u32)>) -> Self {
-        self.shells = value;
+        if let Some(i) = self.cannon_index() {
+            self.weapons.at_mut(i).ammo = Ammo::Shells(value);
+        }
         self
     }
 
+    fn cannon_index(&self) -> Option<VehicleWeaponIndex> {
+        self.weapons
+            .iter()
+            .position(|weapon| matches!(weapon.ammo, Ammo::Shells(_)))
+            .map(VehicleWeaponIndex::from)
+    }
+
+    /// Cannon (main gun) state and its index in `weapons`
+    pub fn cannon(&self) -> Option<(VehicleWeaponIndex, &WeaponState)> {
+        self.cannon_index().map(|i| (i, self.weapons.at(i)))
+    }
+
+    /// State of the weapon at `i` in `weapons`
+    pub fn weapon(&self, i: VehicleWeaponIndex) -> Option<&WeaponState> {
+        self.weapons.get_at(i)
+    }
+
+    /// Cannon stored shells (empty without cannon)
+    pub fn shells(&self) -> &[(ShellIndex, u32)] {
+        match self.cannon() {
+            Some((
+                _,
+                WeaponState {
+                    ammo: Ammo::Shells(shells),
+                    ..
+                },
+            )) => shells,
+            _ => &[],
+        }
+    }
+
+    /// True if the cannon is loaded (false without cannon)
     pub fn loaded(&self) -> bool {
-        self.reload_progress >= LOADED
+        self.cannon().is_some_and(|(_, cannon)| cannon.loaded())
+    }
+
+    /// Cannon aim progress (zero without cannon)
+    pub fn aim_progress(&self) -> Progress {
+        self.cannon()
+            .map(|(_, cannon)| cannon.aim_progress)
+            .unwrap_or(Progress::ZERO)
     }
 
     /// Total count of stored shells
     pub fn shells_count(&self) -> u32 {
-        self.shells.iter().map(|(_, count)| *count).sum()
+        self.shells().iter().map(|(_, count)| *count).sum()
     }
 
     /// Label (for HUD) of what a crew member having `role` is doing in this vehicle. `gunner_loads`
     /// must be true when there is no loader (gunner loads the gun himself).
     pub fn crew_hud_label(
         &self,
+        type_: &oc_mod::vehicle::Vehicle,
         role: oc_mod::vehicle::CrewRole,
         gunner_loads: bool,
     ) -> &'static str {
@@ -140,7 +256,7 @@ impl Vehicle {
                 }
             }
             CrewRole::Gunner => {
-                if !self.aim_progress.is_zero() {
+                if !self.aim_progress().is_zero() {
                     "Aiming"
                 } else if gunner_loads && !self.loaded() {
                     "Reloading"
@@ -159,8 +275,13 @@ impl Vehicle {
                 true => "Idle",
                 false => "Loading",
             },
-            CrewRole::Commander => "Commanding",
-            CrewRole::Operator => "Operating",
+            CrewRole::Commander | CrewRole::Operator => {
+                match type_.gun_of(role).and_then(|(i, _)| self.weapon(i)) {
+                    Some(gun) => gun_hud_label(gun),
+                    None if role == CrewRole::Commander => "Commanding",
+                    None => "Operating",
+                }
+            }
             CrewRole::Passenger => "Passenger",
         }
     }
@@ -174,9 +295,21 @@ impl Vehicle {
             Update::SetChassisTarget(direction) => self.chassis_target = *direction,
             Update::SetTurretTarget(direction) => self.turret_target = *direction,
             Update::SetDestination(destination) => self.destination = *destination,
-            Update::SetReloadProgress(progress) => self.reload_progress = *progress,
-            Update::SetAimProgress(progress) => self.aim_progress = *progress,
-            Update::SetShells(shells) => self.shells = shells.clone(),
+            Update::SetReloadProgress(i, progress) => {
+                if let Some(weapon) = self.weapons.get_at_mut(*i) {
+                    weapon.reload_progress = *progress
+                }
+            }
+            Update::SetAimProgress(i, progress) => {
+                if let Some(weapon) = self.weapons.get_at_mut(*i) {
+                    weapon.aim_progress = *progress
+                }
+            }
+            Update::SetAmmo(i, ammo) => {
+                if let Some(weapon) = self.weapons.get_at_mut(*i) {
+                    weapon.ammo = ammo.clone()
+                }
+            }
             Update::SetDestroyed(destroyed) => {
                 self.destroyed = *destroyed;
                 if *destroyed {
@@ -304,6 +437,19 @@ impl Vehicle {
     }
 }
 
+/// HUD label of a crew member operating the gun `state`
+fn gun_hud_label(state: &WeaponState) -> &'static str {
+    if !state.aim_progress.is_zero() {
+        "Firing"
+    } else if state.ammo.count() == 0 {
+        "No ammo"
+    } else if !state.loaded() {
+        "Reloading"
+    } else {
+        "Idle"
+    }
+}
+
 impl Physic for Vehicle {
     fn position(&self, _: &WorldConfig) -> WorldVec3 {
         self.position
@@ -382,7 +528,7 @@ impl Material for Vehicle {
 
 #[cfg(test)]
 mod tests {
-    use oc_root::physics::{DegreesPerSeconds, Meters, MetersSeconds, Seconds};
+    use oc_root::physics::{DegreesPerSeconds, Meters, MetersSeconds};
 
     use super::*;
 
@@ -396,25 +542,112 @@ mod tests {
             speed: MetersSeconds(2.),
             chassis_rotation_speed: DegreesPerSeconds(90.),
             turret_rotation_speed: DegreesPerSeconds(45.),
-            reload_duration: Seconds(4.),
-            aim_duration: Seconds(1.),
-            inaccuracy: 0.,
             penetration_resistance: 1.,
-            compatible_shell: vec![],
-            fire_sounds: vec![],
+            weapons: vec![],
         }
     }
 
+    fn mod_() -> Mod {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
+        Mod::load(&path, None).unwrap()
+    }
+
     fn vehicle() -> Vehicle {
+        vehicle_of(&mod_(), "Tank1")
+    }
+
+    fn vehicle_of(mod_: &Mod, name: &str) -> Vehicle {
         Vehicle::new(
+            mod_,
             Side::A,
-            oc_mod::vehicle::VehicleIndex(0),
+            mod_.vehicle_from_name(name).unwrap().index(),
             IllustrationIndex(0),
             WorldVec3::new(10., 10., 0.),
             vec![],
             Direction::NORTH,
             Some(Direction::NORTH),
         )
+    }
+
+    #[test]
+    fn initial_weapon_states() {
+        // MgTank1 of tests1: cannon + 3 VehicleMg (Magazine1 capacity 5, rounds 10)
+        let vehicle = vehicle_of(&mod_(), "MgTank1");
+
+        assert_eq!(vehicle.weapons.len(), 4);
+        assert_eq!(vehicle.weapons[0].ammo, Ammo::Shells(vec![]));
+        assert_eq!(
+            vehicle.weapons[1].ammo,
+            Ammo::Rounds {
+                filled: 5,
+                stock: 10
+            }
+        );
+        assert!(vehicle.weapons.iter().all(|w| w.loaded()));
+        assert_eq!(
+            vehicle.cannon().map(|(i, _)| i),
+            Some(VehicleWeaponIndex(0))
+        );
+    }
+
+    #[test]
+    fn apply_indexed_updates() {
+        let mut vehicle = vehicle_of(&mod_(), "MgTank1");
+
+        vehicle.apply(&Update::SetAmmo(
+            VehicleWeaponIndex(1),
+            Ammo::Rounds {
+                filled: 0,
+                stock: 3,
+            },
+        ));
+        vehicle.apply(&Update::SetReloadProgress(
+            VehicleWeaponIndex(1),
+            Progress::ZERO,
+        ));
+
+        assert_eq!(vehicle.weapons[1].ammo.count(), 3);
+        assert!(!vehicle.weapons[1].loaded());
+        // Cannon untouched
+        assert!(vehicle.loaded());
+    }
+
+    #[test]
+    fn commander_gun_hud_labels() {
+        use oc_mod::vehicle::CrewRole;
+        let mod_ = mod_();
+        let mg_tank = mod_.vehicle_from_name("MgTank1").unwrap();
+        let label = |vehicle: &Vehicle| vehicle.crew_hud_label(mg_tank, CrewRole::Commander, false);
+        let mut mg = vehicle_of(&mod_, "MgTank1");
+        let vehicle = &mut mg;
+
+        assert_eq!(label(vehicle), "Idle");
+        vehicle.weapons[3].aim_progress = Progress(0.5);
+        assert_eq!(label(vehicle), "Firing");
+        vehicle.weapons[3].aim_progress = Progress::ZERO;
+        vehicle.weapons[3].reload_progress = Progress::ZERO;
+        vehicle.weapons[3].ammo = Ammo::Rounds {
+            filled: 0,
+            stock: 5,
+        };
+        assert_eq!(label(vehicle), "Reloading");
+        vehicle.weapons[3].ammo = Ammo::Rounds {
+            filled: 0,
+            stock: 0,
+        };
+        assert_eq!(label(vehicle), "No ammo");
+
+        // Without gun
+        let tank = super::tests::vehicle();
+        let tank1 = mod_.vehicle_from_name("Tank1").unwrap();
+        assert_eq!(
+            tank.crew_hud_label(tank1, CrewRole::Commander, false),
+            "Commanding"
+        );
+        assert_eq!(
+            tank.crew_hud_label(tank1, CrewRole::Operator, false),
+            "Operating"
+        );
     }
 
     #[test]

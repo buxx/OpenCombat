@@ -85,7 +85,7 @@
       ],
       individuals: [
         (
-          count: 3,
+          count: 5,
           illustration: "default",
           xp: (140, 30),
           weapons: (

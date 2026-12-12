@@ -299,10 +299,10 @@ fn accuracy(
             let plus_z = target.gesture.body.target_z().pixels(w);
             let position = target.position;
             let position = WorldVec3::new(position.x, position.y, position.z + plus_z);
-            (Aim::Individual(t), position, target.embarked.is_some())
+            (Aim::Individual(t), position, target.is_embarked())
         }
         Some(TargetIndividual::Trace(t, trace)) => {
-            let embarked = world.individual(t).is_some_and(|t| t.embarked.is_some());
+            let embarked = world.individual(t).is_some_and(|t| t.is_embarked());
             (
                 Aim::Trace(t),
                 trace.position.extend(ground(trace.position)),
@@ -313,7 +313,7 @@ fn accuracy(
     };
 
     let (source, from, factors) = match individual.embarked {
-        Some((vehicle, CrewRole::Gunner)) => {
+        Some((vehicle, role)) => {
             let vehicle = world.vehicle(vehicle)?;
             let type_ = mod_.vehicle(vehicle.type_);
             let from = vehicle.position;
@@ -322,17 +322,33 @@ fn accuracy(
                 true => 0.,
                 false => w.vehicle_moving_inaccuracy(),
             };
+            // Like the server: role gun (while it has rounds) except gunner against an armored
+            // target, gunner cannon otherwise
+            let gun = type_
+                .gun_of(role)
+                .filter(|(i, _)| vehicle.weapon(*i).is_some_and(|w| w.ammo.count() > 0))
+                .filter(|_| !(role == CrewRole::Gunner && target_embarked));
+            let (name, inaccuracy) = match (gun, role) {
+                (Some((_, weapon)), _) => {
+                    let weapon = mod_.weapon(weapon);
+                    (weapon.name().to_string(), weapon.inaccuracy(w))
+                }
+                (None, CrewRole::Gunner) => {
+                    let (_, cannon) = type_.cannon()?;
+                    (format!("{} gun", type_.name), cannon.inaccuracy)
+                }
+                // Other crew members without gun don't fire
+                (None, _) => return None,
+            };
             let factors = vec![
                 factor(FactorKind::Base, "", w.base_inaccuracy()),
                 factor(FactorKind::Experience, "", individual.xp_inaccuracy(w)),
-                factor(FactorKind::Weapon, &type_.name, type_.inaccuracy),
+                factor(FactorKind::Weapon, &name, inaccuracy),
                 factor(FactorKind::Moving, "", moving),
                 // Vehicle protects its crew against suppression
             ];
-            (format!("{} gun", type_.name), from, factors)
+            (name, from, factors)
         }
-        // Other crew members don't fire
-        Some(_) => return None,
         None => {
             let weapon = match target_embarked {
                 true => individual.weapons.anti_tank.as_ref(),
@@ -670,7 +686,7 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
     };
     let gunner = world
         .individual(accuracy.shooter)
-        .is_some_and(|i| i.embarked.is_some());
+        .is_some_and(|i| i.is_embarked());
     let who = match gunner {
         true => format!("#{} (gunner)", accuracy.shooter.0),
         false => format!("#{}", accuracy.shooter.0),

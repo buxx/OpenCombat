@@ -397,6 +397,7 @@ fn vehicles(
             };
             let type_ = mod_.vehicle_from_name(AT_TANK_TYPE).unwrap();
             vec![Vehicle::new(
+                mod_,
                 Side::B,
                 type_.index(),
                 oc_mod::illustration::IllustrationIndex(0),

@@ -449,5 +449,5 @@ impl Processor<'_> {
 /// True if suppress fire (on the last known position of `target`) can be used against it.
 /// Suppress fire uses the primary weapon, useless against individuals protected by a vehicle.
 fn suppressible(target: &Individual) -> bool {
-    target.embarked.is_none()
+    !target.is_embarked()
 }

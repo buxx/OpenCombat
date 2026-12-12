@@ -393,4 +393,47 @@
         // Disposable launcher: the whole weapon weight (~6.1kg) is in its "round"
         weight: Grams(0),
     )),
+    // Vehicle machine guns
+    MachineGun((
+        name: "Browning M2",
+        amunitions: ["12,7x99"],
+        magazines: ["M2_100x"],
+        shots: [
+            Burst6(interval: Seconds(0.12), sounds: ["M1919x6.ogg"]),
+        ],
+        interval: Seconds(1.0),
+        velocity: MetersSeconds(890.0),
+        reload: Seconds(4.0),
+        aim: Seconds(4.5),
+        inaccuracy: 0.2,
+        weight: Grams(38000),
+    )),
+    MachineGun((
+        name: "DT",
+        amunitions: ["7,62x54"],
+        magazines: ["DT_63x"],
+        shots: [
+            Burst6(interval: Seconds(0.12), sounds: ["BrenMark2x6.ogg"]),
+        ],
+        interval: Seconds(1.0),
+        velocity: MetersSeconds(840.0),
+        reload: Seconds(4.0),
+        aim: Seconds(4.5),
+        inaccuracy: 0.26,
+        weight: Grams(10200),
+    )),
+    MachineGun((
+        name: "BESA",
+        amunitions: ["7,92x57"],
+        magazines: ["BESA_225x"],
+        shots: [
+            Burst6(interval: Seconds(0.12), sounds: ["Mg34x6.ogg"]),
+        ],
+        interval: Seconds(1.0),
+        velocity: MetersSeconds(820.0),
+        reload: Seconds(4.0),
+        aim: Seconds(4.5),
+        inaccuracy: 0.26,
+        weight: Grams(21000),
+    )),
 ]

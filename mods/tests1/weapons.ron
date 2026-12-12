@@ -59,4 +59,17 @@
         inaccuracy: 0.1,
         weight: Grams(4000),
     )),
+    // Vehicle machine gun (see vehicles.ron MgTank1)
+    MachineGun((
+        name: "VehicleMg",
+        amunitions: ["model1"],
+        magazines: ["Magazine1"],
+        shots: [Burst3(interval: Seconds(0.1), sounds: [])],
+        interval: Seconds(0.5),
+        velocity: MetersSeconds(10.0),
+        reload: Seconds(1.0),
+        aim: Seconds(1.0),
+        inaccuracy: 0.0,
+        weight: Grams(10000),
+    )),
 ]

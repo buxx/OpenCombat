@@ -372,7 +372,7 @@ impl WorldConfig {
         let running_inaccuracy = 2.5;
         let crawling_inaccuracy = 1.8;
         let prone_inaccuracy = 0.0;
-        let vehicle_moving_inaccuracy = 3.0;
+        let vehicle_moving_inaccuracy = 1.0;
         let opacity_aim_error = 0.05;
         let inaccuracy_depth_factor = 15.0;
         let inaccuracy_lateral_factor = 5.0;

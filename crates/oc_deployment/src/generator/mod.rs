@@ -171,9 +171,20 @@ mod tests {
                     false => &std1,
                 };
                 let profile: Profile = read_ron(&path).unwrap();
-                Generator::new()
+                let deployment = Generator::new()
                     .generate(mod_, &profile)
                     .unwrap_or_else(|e| panic!("Generate {}: {e}", path.display()));
+                // Every crew role is held (to operate all vehicle weapons)
+                for vehicle in deployment.squads.iter().filter_map(|s| s.vehicle.as_ref()) {
+                    let type_ = mod_.vehicle_from_name(&vehicle.name).unwrap();
+                    assert_eq!(
+                        vehicle.crew.len(),
+                        type_.crew.len(),
+                        "{} {}",
+                        path.display(),
+                        vehicle.name
+                    );
+                }
                 checked += 1;
             }
         }

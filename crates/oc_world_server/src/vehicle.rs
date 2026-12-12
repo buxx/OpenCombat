@@ -206,6 +206,7 @@ mod tests {
 
     fn tank(mod_: &Mod) -> oc_vehicle::Vehicle {
         oc_vehicle::Vehicle::new(
+            mod_,
             Side::A,
             mod_.vehicle_from_name("Tank1").unwrap().index(),
             IllustrationIndex(0),
@@ -489,7 +490,10 @@ mod tests {
         // When: no move
         let (_, effects) = write(
             &mut world,
-            Update::SetReloadProgress(oc_root::utils::Progress(0.5)),
+            Update::SetReloadProgress(
+                oc_mod::vehicle::VehicleWeaponIndex(0),
+                oc_root::utils::Progress(0.5),
+            ),
             VehicleIndex(0),
         );
         assert!(effects.is_empty());

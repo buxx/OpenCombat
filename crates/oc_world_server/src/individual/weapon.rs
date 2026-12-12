@@ -370,7 +370,7 @@ impl Processor<'_> {
     /// True if `individual` can fire on `target`: individuals embarked in a vehicle are protected
     /// by it, they can only be targeted with an anti-tank weapon able to fire on it.
     pub fn can_target(&self, individual: &Individual, target: &Individual) -> bool {
-        target.embarked.is_none() || self.anti_tank_weapon(individual, target).is_some()
+        !target.is_embarked() || self.anti_tank_weapon(individual, target).is_some()
     }
 
     pub fn primary_weapon<'w>(

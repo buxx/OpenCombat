@@ -323,6 +323,7 @@ mod tests {
     fn tank(mod_: &Mod) -> PlacementPolicy {
         let type_ = mod_.vehicle_from_name("Tank1").unwrap().index();
         let vehicle = oc_vehicle::Vehicle::new(
+            mod_,
             oc_root::side::Side::A,
             type_,
             oc_mod::illustration::IllustrationIndex(0),

@@ -230,6 +230,7 @@ impl Deployments {
 
         snapshot.vehicles.push(
             oc_vehicle::Vehicle::new(
+                mod_,
                 side,
                 type_,
                 illustration,

@@ -219,7 +219,7 @@ pub fn visibility(
     world: &World,
     all: bool,
 ) -> Visibility {
-    if individual.embarked.is_some() {
+    if individual.is_embarked() {
         return Visibility::Hidden;
     }
 

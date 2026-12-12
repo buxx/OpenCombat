@@ -81,7 +81,7 @@ fn row(
     let kind = IllustrationKind::IngameIndividual;
     let illustration = g.mod_.illustration(kind, individual.illustration);
     let rect = illustration.inner().rect();
-    let action = status_label(world, individual);
+    let action = status_label(&g.mod_, world, individual);
     let kia_visibility = kia_visibility(individual.status);
     let rounds = rounds_label(&g.mod_, world, individual);
     let status_color = status_color(individual.status);
@@ -280,7 +280,7 @@ pub fn update_rows(
     for (individual, mut text) in &mut texts {
         let_some!(individual = individual.0, continue);
         let_some!(individual = world.individual(individual), continue);
-        text.0 = status_label(&world, individual);
+        text.0 = status_label(&g.mod_, &world, individual);
     }
 
     for (individual, mut visibility) in &mut kias {
@@ -423,11 +423,11 @@ fn on_out(
     **h = false;
 }
 
-fn status_label(world: &World, individual: &Individual) -> String {
+fn status_label(mod_: &Mod, world: &World, individual: &Individual) -> String {
     match individual.status {
         Status::Dead => String::new(),
         Status::Operational => match individual.embarked {
-            Some((vehicle, role)) => crew_label(world, vehicle, role).to_string(),
+            Some((vehicle, role)) => crew_label(mod_, world, vehicle, role).to_string(),
             None => individual.action_hud_label().to_string(),
         },
         Status::Stunned(_) => individual.status.hud_label().to_string(),
@@ -435,7 +435,12 @@ fn status_label(world: &World, individual: &Individual) -> String {
 }
 
 /// What does an embarked individual according to its crew `role` and its `vehicle` state
-fn crew_label(world: &World, vehicle: oc_vehicle::VehicleIndex, role: CrewRole) -> &'static str {
+fn crew_label(
+    mod_: &Mod,
+    world: &World,
+    vehicle: oc_vehicle::VehicleIndex,
+    role: CrewRole,
+) -> &'static str {
     let_some!(vehicle_ = world.vehicle(vehicle), return "");
     // Without operational loader, gunner loads the gun himself
     let gunner_loads = !world.vehicle_crew(vehicle).iter().any(|i| {
@@ -443,17 +448,27 @@ fn crew_label(world: &World, vehicle: oc_vehicle::VehicleIndex, role: CrewRole) 
             i.embarked.is_some_and(|(_, r)| r == CrewRole::Loader) && i.status.is_target()
         })
     });
-    vehicle_.crew_hud_label(role, gunner_loads)
+    vehicle_.crew_hud_label(mod_.vehicle(vehicle_.type_), role, gunner_loads)
 }
 
-/// Primary weapon rounds or, when embarked as gunner, shells stored in the vehicle
+/// Primary weapon rounds or, when embarked, ammunition of the vehicle weapons operated by its
+/// crew role: shells (gunner) and gun rounds
 fn rounds_label(mod_: &Mod, world: &World, individual: &Individual) -> String {
-    match individual.embarked {
-        Some((vehicle, CrewRole::Gunner)) => world
-            .vehicle(vehicle)
-            .map(|v| format!("{} shells", v.shells_count()))
-            .unwrap_or_default(),
-        _ => format!("{} rnds.", primary_rounds(mod_, individual)),
+    let Some((vehicle, role)) = individual.embarked else {
+        return format!("{} rnds.", primary_rounds(mod_, individual));
+    };
+    let_some!(vehicle = world.vehicle(vehicle), return String::new());
+    let gun = mod_
+        .vehicle(vehicle.type_)
+        .gun_of(role)
+        .and_then(|(i, _)| vehicle.weapon(i))
+        .map(|gun| format!("{} rnds.", gun.ammo.count()));
+
+    match (role, gun) {
+        (CrewRole::Gunner, Some(gun)) => format!("{} shells, {gun}", vehicle.shells_count()),
+        (CrewRole::Gunner, None) => format!("{} shells", vehicle.shells_count()),
+        (_, Some(gun)) => gun,
+        (_, None) => format!("{} rnds.", primary_rounds(mod_, individual)),
     }
 }
 

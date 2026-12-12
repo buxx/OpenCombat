@@ -7,18 +7,22 @@ use oc_individual::{
     order::Order,
     squad::{Squad, SquadIndex},
 };
-use oc_mod::{shell::ShellIndex, vehicle::CrewRole};
+use oc_mod::{
+    shell::ShellIndex,
+    vehicle::{CrewRole, VehicleWeaponIndex},
+};
 use oc_physics::Force;
 use oc_projectile::Projectile;
 use oc_root::{
     geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
+    physics::Seconds,
     utils::Progress,
 };
 use oc_utils::{d2::Direction, random::aim_with_inaccuracy};
 use oc_vehicle::{Vehicle, VehicleIndex};
 
-use super::Processor;
+use super::{OtherUpdates, Processor, VehicleUpdates, vehicle_gun::FireTarget};
 use crate::{
     runner,
     visibility::{fire_opacity, path_objects_at},
@@ -163,6 +167,10 @@ impl Processor<'_> {
         self.clear_individual(individual, &mut updates, direction);
 
         let vehicle = self.world.vehicle(vehicle_i);
+        // Crew of a destroyed vehicle can't operate it
+        if vehicle.destroyed {
+            return updates;
+        }
         let (vehicle_updates, others) = match role {
             CrewRole::Driver => (self.drive(individual, vehicle), vec![]),
             CrewRole::Gunner => {
@@ -174,7 +182,8 @@ impl Processor<'_> {
                 (vehicle_updates, others)
             }
             CrewRole::Loader => (self.load(vehicle), vec![]),
-            CrewRole::Commander | CrewRole::Operator | CrewRole::Passenger => (vec![], vec![]),
+            CrewRole::Commander | CrewRole::Operator => self.crew_gun(individual, vehicle, role),
+            CrewRole::Passenger => (vec![], vec![]),
         };
         tracing::trace!(name="individual-step-embarked", i=?self.i, vehicle=?vehicle_i, role=?role, updates=?vehicle_updates, others=?others);
 
@@ -218,7 +227,7 @@ impl Processor<'_> {
 
     /// Move orders: rotate chassis to the destination, then translate the vehicle to it.
     /// Without move order, rotate chassis to the squad defend/hide direction (if any).
-    fn drive(&self, individual: &Individual, vehicle: &Vehicle) -> Vec<oc_vehicle::Update> {
+    fn drive(&self, individual: &Individual, vehicle: &Vehicle) -> VehicleUpdates {
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let (destination, factor) = match individual.orders.first() {
             Some(Order::MoveTo(position)) => (Some(*position), 1.0),
@@ -274,45 +283,142 @@ impl Processor<'_> {
     /// Fire orders: rotate the turret to the target, aim when turret is on it, then fire.
     /// Aiming restarts when firing is no longer possible (turret moved away from target,
     /// gun not loaded, etc).
-    fn gun(
-        &self,
-        individual: &Individual,
-        vehicle: &Vehicle,
-    ) -> (Vec<oc_vehicle::Update>, Vec<runner::update::Update>) {
+    /// Gun (coaxial machine gun) is used against infantry while it has rounds, cannon otherwise.
+    fn gun(&self, individual: &Individual, vehicle: &Vehicle) -> (VehicleUpdates, OtherUpdates) {
         let mut updates = self.orient_turret(individual, vehicle);
         let mut others = vec![];
 
-        match self.fire_solution(individual, vehicle) {
-            Some((target, shell)) => match self.aim(vehicle) {
-                Ok(()) => {
-                    let (vehicle_updates, fired) = self.fire(individual, vehicle, target, shell);
-                    updates.extend(vehicle_updates);
-                    updates.push(oc_vehicle::Update::SetAimProgress(Progress::ZERO));
-                    others.extend(fired);
-                }
-                Err(progress) => updates.push(oc_vehicle::Update::SetAimProgress(progress)),
-            },
-            None => {
-                if !vehicle.aim_progress.is_zero() {
-                    updates.push(oc_vehicle::Update::SetAimProgress(Progress::ZERO));
-                }
+        let gun_engaged = match self.gunner_loaded_gun(vehicle) {
+            Some(gun) => {
+                let target = self.gunner_gun_target(individual, vehicle);
+                // Reload/aim/fire...
+                let (gun_updates, fired) = self.operate_gun(individual, vehicle, gun, target);
+                updates.extend(gun_updates);
+                others.extend(fired);
+                target.is_some()
             }
+            None => false,
+        };
+
+        if gun_engaged {
+            // Gunner is busy with the gun: cannon aiming is lost
+            updates.extend(self.reset_cannon_aim(vehicle));
+        } else {
+            // Else operate canon
+            let (cannon_updates, fired) = self.operate_cannon(individual, vehicle);
+            updates.extend(cannon_updates);
+            others.extend(fired);
         }
 
         (updates, others)
     }
 
-    /// Progress aiming during one tick. Ok when aiming is finished, Err with the new progress
-    /// otherwise.
-    fn aim(&self, vehicle: &Vehicle) -> Result<(), Progress> {
-        let w = &self.world.w;
+    /// Gunner gun (coaxial machine gun) index, if any and if it has rounds
+    fn gunner_loaded_gun(&self, vehicle: &Vehicle) -> Option<VehicleWeaponIndex> {
+        self.world
+            .mod_
+            .vehicle(vehicle.type_)
+            .gun_of(CrewRole::Gunner)
+            .map(|(i, _)| i)
+            .filter(|i| vehicle.weapon(*i).is_some_and(|w| w.ammo.count() > 0))
+    }
+
+    /// Reset cannon aim progress (if any cannon and aiming started)
+    fn reset_cannon_aim(&self, vehicle: &Vehicle) -> Option<oc_vehicle::Update> {
+        vehicle
+            .cannon()
+            .filter(|(_, state)| !state.aim_progress.is_zero())
+            .map(|(i, _)| oc_vehicle::Update::SetAimProgress(i, Progress::ZERO))
+    }
+
+    /// Cannon: aim at fire solution target (if any) and fire when aiming is done
+    fn operate_cannon(
+        &self,
+        individual: &Individual,
+        vehicle: &Vehicle,
+    ) -> (VehicleUpdates, OtherUpdates) {
         let type_ = self.world.mod_.vehicle(vehicle.type_);
+        let (Some((i, state)), Some((_, cannon))) = (vehicle.cannon(), type_.cannon()) else {
+            return (vec![], vec![]);
+        };
+
+        let Some((target, shell)) = self.fire_solution(individual, vehicle) else {
+            return (self.reset_cannon_aim(vehicle).into_iter().collect(), vec![]);
+        };
+
+        match self.aim(state.aim_progress, cannon.aim_duration) {
+            Ok(()) => {
+                let (mut updates, fired) = self.fire(individual, vehicle, target, shell);
+                updates.push(oc_vehicle::Update::SetAimProgress(i, Progress::ZERO));
+                (updates, fired)
+            }
+            Err(progress) => (
+                vec![oc_vehicle::Update::SetAimProgress(i, progress)],
+                vec![],
+            ),
+        }
+    }
+
+    /// Commander or operator (`role`) operates its gun (if any): fire on the squad suppress order
+    /// position or, otherwise, on the nearest visible enemy infantry
+    fn crew_gun(
+        &self,
+        individual: &Individual,
+        vehicle: &Vehicle,
+        role: CrewRole,
+    ) -> (VehicleUpdates, OtherUpdates) {
+        let type_ = self.world.mod_.vehicle(vehicle.type_);
+        let Some((gun, _)) = type_.gun_of(role) else {
+            return (vec![], vec![]);
+        };
+        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let target = match squad.orders.first() {
+            Some(Order::Suppress(position)) => Some(FireTarget {
+                position: *position,
+                individual: None,
+            }),
+            _ => self.natural_target(vehicle, true).map(|i| FireTarget {
+                position: match self.traced(individual, i) {
+                    Some(trace) => trace.position,
+                    None => WorldVec2::from(self.world.individual(i).position),
+                },
+                individual: Some(i),
+            }),
+        };
+
+        self.operate_gun(individual, vehicle, gun, target)
+    }
+
+    /// Target of the gunner gun: the fire target (see [`Self::fire_target`]) when it is not an
+    /// armored target (individual embarked in a vehicle) and the order allows to fire
+    fn gunner_gun_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<FireTarget> {
+        if let Some(order) = individual.orders.first() {
+            if !order.vehicle_crew_gunner_gun_can_target() {
+                return None;
+            }
+        }
+        let target_individual = self.fire_target_individual(individual, vehicle);
+        // Do not fire with gun on vehicle
+        if target_individual.is_some_and(|i| self.world.is_embarked(i)) {
+            return None;
+        }
+
+        Some(FireTarget {
+            position: self.fire_target(individual, vehicle)?,
+            individual: target_individual,
+        })
+    }
+
+    /// Progress aiming (from `progress`, aiming during `duration`) during one tick. Ok when
+    /// aiming is finished, Err with the new progress otherwise.
+    pub(super) fn aim(&self, progress: Progress, duration: Seconds) -> Result<(), Progress> {
+        let w = &self.world.w;
         let elapsed = w.individual_tick().period() * w.speed();
-        let needed = vehicle.aim_progress.remaining(type_.aim_duration);
+        let needed = progress.remaining(duration);
 
         match elapsed >= needed {
             true => Ok(()),
-            false => Err(vehicle.aim_progress.advance(elapsed, type_.aim_duration)),
+            false => Err(progress.advance(elapsed, duration)),
         }
     }
 
@@ -365,7 +471,7 @@ impl Processor<'_> {
     }
 
     /// Trace of `target` (lost by individual side), if it is not seen anymore
-    fn traced(
+    pub(super) fn traced(
         &self,
         individual: &Individual,
         target: IndividualIndex,
@@ -392,45 +498,68 @@ impl Processor<'_> {
                 | Order::MoveFastTo(_)
                 | Order::SneakTo(_),
             )
-            | None => self.natural_target(vehicle),
+            | None => self.natural_target(vehicle, false),
         }
     }
 
-    /// Nearest operational enemy visible by at least one crew member of the vehicle
-    fn natural_target(&self, vehicle: &Vehicle) -> Option<IndividualIndex> {
-        let (vehicle_i, _) = self.world.individual(self.i).embarked?;
+    /// Nearest operational enemy visible by at least one crew member of the vehicle. Only enemies
+    /// not embarked in a vehicle when `infantry_only`. Otherwise, when the cannon has shells,
+    /// enemy vehicles (their crew) come first: they are the main threat and only the cannon can
+    /// harm them (infantry is engaged once no enemy vehicle is visible).
+    fn natural_target(&self, vehicle: &Vehicle, infantry_only: bool) -> Option<IndividualIndex> {
+        let vehicles_first = !infantry_only && vehicle.shells_count() > 0;
+        // Lower is preferred: (infantry when vehicles come first, distance)
+        let priority = |target: IndividualIndex| {
+            let target_ = self.world.individual(target);
+            let deferred = vehicles_first && !target_.is_embarked();
+            (deferred, vehicle.position.distance(target_.position))
+        };
+
+        self.visible_enemies(vehicle)
+            .filter(|target| !(infantry_only && self.world.is_embarked(*target)))
+            .map(|target| (target, priority(target)))
+            .min_by(|(_, a), (_, b)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+            .map(|(target, _)| target)
+    }
+
+    /// Operational enemies visible by at least one operational crew member of `vehicle` (crew of
+    /// the processed individual vehicle). An enemy may be yielded once per crew member seeing it.
+    fn visible_enemies<'a>(
+        &'a self,
+        vehicle: &'a Vehicle,
+    ) -> impl Iterator<Item = IndividualIndex> + 'a {
+        let vehicle_i = self.world.individual(self.i).embarked.map(|(i, _)| i);
         let squad = self.world.squad(self.index.individual_squad(self.i));
+        let is_crew = move |member: &Individual| {
+            vehicle_i.is_some() && member.embarked.map(|(i, _)| i) == vehicle_i
+        };
+        let seen_by = |member: IndividualIndex| {
+            self.world
+                .visibilities
+                .for_(member)
+                .iter()
+                .enumerate()
+                .filter(|(_, visibility)| visibility.visible)
+                .map(|(i, _)| IndividualIndex::from(i))
+        };
 
         squad
             .members
             .iter()
-            .filter(|member| {
-                let member = self.world.individual(**member);
-                member.embarked.is_some_and(|(i, _)| i == vehicle_i) && member.status.is_target()
+            .copied()
+            .filter(move |member| {
+                let member = self.world.individual(*member);
+                is_crew(member) && member.status.is_target()
             })
-            .flat_map(|member| {
-                self.world
-                    .visibilities
-                    .for_(*member)
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, v)| v.visible)
-                    .map(|(i, _)| IndividualIndex::from(i))
-            })
-            .filter(|target| {
+            .flat_map(seen_by)
+            .filter(move |target| {
                 let target = self.world.individual(*target);
                 target.side != vehicle.side && target.status.is_target()
             })
-            .map(|target| {
-                let target_ = self.world.individual(target);
-                (target, vehicle.position.distance(target_.position))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(target, _)| target)
     }
 
     /// Rotate the turret to the target
-    fn orient_turret(&self, individual: &Individual, vehicle: &Vehicle) -> Vec<oc_vehicle::Update> {
+    fn orient_turret(&self, individual: &Individual, vehicle: &Vehicle) -> VehicleUpdates {
         if vehicle.turret_direction.is_none() {
             return vec![];
         }
@@ -470,7 +599,7 @@ impl Processor<'_> {
 
         let armored = self
             .fire_target_individual(individual, vehicle)
-            .is_some_and(|i| self.world.individual(i).embarked.is_some());
+            .is_some_and(|i| self.world.is_embarked(i));
         let shell = self.pick_shell(vehicle, armored)?;
 
         Some((target, shell))
@@ -488,10 +617,11 @@ impl Processor<'_> {
             }
         };
 
+        let (_, cannon) = type_.cannon()?;
         vehicle
-            .shells
+            .shells()
             .iter()
-            .filter(|(shell, count)| *count > 0 && type_.compatible_shell.contains(shell))
+            .filter(|(shell, count)| *count > 0 && cannon.compatible_shell.contains(shell))
             .map(|(shell, _)| *shell)
             .max_by(|a, b| score(*a).total_cmp(&score(*b)))
     }
@@ -505,10 +635,10 @@ impl Processor<'_> {
         vehicle: &Vehicle,
         target: WorldVec2,
         shell: ShellIndex,
-    ) -> (Vec<oc_vehicle::Update>, Vec<runner::update::Update>) {
+    ) -> (VehicleUpdates, OtherUpdates) {
         let w = &self.world.w;
         let shells = vehicle
-            .shells
+            .shells()
             .iter()
             .map(|(shell_, count)| match *shell_ == shell {
                 true => (*shell_, count.saturating_sub(1)),
@@ -517,11 +647,7 @@ impl Processor<'_> {
             .collect();
 
         let type_ = self.world.mod_.vehicle(vehicle.type_);
-        let from = WorldVec3::new(
-            vehicle.position.x,
-            vehicle.position.y,
-            vehicle.position.z + type_.height.pixels(w),
-        );
+        let from = self.vehicle_fire_position(vehicle);
         let target = target.extend(self.ground_z(target));
         let velocity = self.world.mod_.shell(shell).inner().velocity;
         // Lost target (only its trace is known) movement can't be anticipated
@@ -568,7 +694,7 @@ impl Processor<'_> {
         tracing::debug!(name="individual-step-embarked-fire", i=?self.i, from=?from, target=?target, shell=?shell);
 
         let mut others = vec![runner::update::Update::InsertProjectile(projectile)];
-        if let Some(sound) = type_.pick_fire_sound() {
+        if let Some(sound) = type_.cannon().and_then(|(_, c)| c.pick_fire_sound()) {
             others.push(runner::update::Update::PlaySoundWithGeo(
                 sound,
                 from,
@@ -577,19 +703,30 @@ impl Processor<'_> {
             ));
         }
 
+        let i = vehicle.cannon().map(|(i, _)| i).unwrap_or_default();
         (
             vec![
-                oc_vehicle::Update::SetReloadProgress(Progress::ZERO),
-                oc_vehicle::Update::SetShells(shells),
+                oc_vehicle::Update::SetReloadProgress(i, Progress::ZERO),
+                oc_vehicle::Update::SetAmmo(i, oc_vehicle::Ammo::Shells(shells)),
             ],
             others,
+        )
+    }
+
+    /// Position from where vehicle weapons fire: vehicle position at the top of the chassis
+    pub(super) fn vehicle_fire_position(&self, vehicle: &Vehicle) -> WorldVec3 {
+        let type_ = self.world.mod_.vehicle(vehicle.type_);
+        WorldVec3::new(
+            vehicle.position.x,
+            vehicle.position.y,
+            vehicle.position.z + type_.height.pixels(&self.world.w),
         )
     }
 
     /// Opacity between the gun (`from`) and the fire `target` (see [`fire_opacity`]), ignoring the
     /// vehicle itself and the `target_vehicle` (if any). When there is a `target_vehicle`, obstacles near the
     /// target are ignored too (see [`fire_opacity`]).
-    fn fire_opacity(
+    pub(super) fn fire_opacity(
         &self,
         from: WorldVec3,
         target: WorldVec3,
@@ -620,11 +757,8 @@ impl Processor<'_> {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let gunner_xp_inaccuracy = gunner.xp_inaccuracy(w);
-        let gun_inaccuracy = type_.inaccuracy;
-        let moving_inaccuracy = match vehicle.forces.is_empty() {
-            true => 0.,
-            false => w.vehicle_moving_inaccuracy(),
-        };
+        let gun_inaccuracy = type_.cannon().map(|(_, c)| c.inaccuracy).unwrap_or(0.);
+        let moving_inaccuracy = self.vehicle_moving_inaccuracy(vehicle);
         let base_inaccuracy = w.base_inaccuracy();
 
         tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i,
@@ -637,20 +771,31 @@ impl Processor<'_> {
         base_inaccuracy + gunner_xp_inaccuracy + gun_inaccuracy + moving_inaccuracy
     }
 
-    /// Loader always loads the gun when it is not loaded
-    fn load(&self, vehicle: &Vehicle) -> Vec<oc_vehicle::Update> {
-        if vehicle.loaded() {
+    /// Inaccuracy (degrees) added to vehicle weapons fire when the vehicle moves
+    pub(super) fn vehicle_moving_inaccuracy(&self, vehicle: &Vehicle) -> f32 {
+        match vehicle.forces.is_empty() {
+            true => 0.,
+            false => self.world.w.vehicle_moving_inaccuracy(),
+        }
+    }
+
+    /// Loader always loads the cannon when it is not loaded
+    fn load(&self, vehicle: &Vehicle) -> VehicleUpdates {
+        let type_ = self.world.mod_.vehicle(vehicle.type_);
+        let (Some((i, state)), Some((_, cannon))) = (vehicle.cannon(), type_.cannon()) else {
+            return vec![];
+        };
+        if state.loaded() {
             return vec![];
         }
 
         let w = &self.world.w;
-        let type_ = self.world.mod_.vehicle(vehicle.type_);
         let elapsed = w.individual_tick().period() * w.speed();
-        let progress = vehicle
+        let progress = state
             .reload_progress
-            .advance(elapsed, type_.reload_duration);
+            .advance(elapsed, cannon.reload_duration);
 
-        vec![oc_vehicle::Update::SetReloadProgress(progress)]
+        vec![oc_vehicle::Update::SetReloadProgress(i, progress)]
     }
 }
 
@@ -659,6 +804,7 @@ mod tests {
     use ::tests::{individual::TestIndividual, squad::TestSquad, world::TestWorld};
     use oc_individual::{Individual, squad::Squad};
     use oc_mod::illustration::IllustrationIndex;
+    use oc_projectile::spawn::SpawnProjectiles;
     use oc_root::{
         WorldConfig,
         opacity::CumulatedOpacity,
@@ -689,10 +835,22 @@ mod tests {
     }
 
     fn tank(w: &WorldConfig, chassis: Direction) -> Vehicle {
+        vehicle_named(w, "Tank1", chassis)
+    }
+
+    /// mods/tests1 "MgTank1": Tank1 with a "VehicleMg" (magazine of 5 rounds, 10 rounds of
+    /// stock, burst of 3, aim and reload 1 second) for gunner (weapon 1), operator (2) and
+    /// commander (3)
+    fn mg_tank(w: &WorldConfig, chassis: Direction) -> Vehicle {
+        vehicle_named(w, "MgTank1", chassis)
+    }
+
+    fn vehicle_named(w: &WorldConfig, name: &str, chassis: Direction) -> Vehicle {
         let mod_ = TestWorld::builder().build().make(w).mod_;
         Vehicle::new(
+            &mod_,
             Side::A,
-            mod_.vehicle_from_name("Tank1").unwrap().index(),
+            mod_.vehicle_from_name(name).unwrap().index(),
             IllustrationIndex(0),
             WorldVec3::new(250., 250., 0.),
             vec![],
@@ -1032,7 +1190,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut tank = tank(w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        tank.aim_progress = Progress(0.5);
+        tank.weapons[0].aim_progress = Progress(0.5);
         let vehicle = vehicle(tank);
         let crew = [
             (CrewRole::Commander, vec![]),
@@ -1056,7 +1214,7 @@ mod tests {
 
     fn aim_progress(updates: &[runner::update::Update]) -> Option<Progress> {
         updates.iter().find_map(|u| match u {
-            runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetAimProgress(p)) => {
+            runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetAimProgress(_, p)) => {
                 Some(*p)
             }
             _ => None,
@@ -1068,7 +1226,7 @@ mod tests {
         // Given: turret on target, aiming not started
         let w = w();
         let world = firing_world(&w, |mut vehicle| {
-            vehicle.aim_progress = Progress::ZERO;
+            vehicle.weapons[0].aim_progress = Progress::ZERO;
             vehicle
         });
 
@@ -1101,7 +1259,7 @@ mod tests {
         // Given
         let w = w();
         let world = firing_world(&w, |vehicle| vehicle);
-        let shell = world.vehicle(VEHICLE).shells[0].0;
+        let shell = world.vehicle(VEHICLE).shells()[0].0;
 
         // When
         let updates = step(&world, 1);
@@ -1121,13 +1279,15 @@ mod tests {
         assert!(direction.distance(expected) < 1e-4);
         assert!(
             updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(
+                VehicleWeaponIndex(0),
                 Progress::ZERO
             )))
         );
         assert!(
-            updates.contains(&vehicle_update(oc_vehicle::Update::SetShells(vec![(
-                shell, 1
-            )])))
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(0),
+                oc_vehicle::Ammo::Shells(vec![(shell, 1)])
+            )))
         );
     }
 
@@ -1158,7 +1318,7 @@ mod tests {
     fn gunner_does_not_fire_without_shells() {
         let w = w();
         let world = firing_world(&w, |mut vehicle| {
-            vehicle.shells[0].1 = 0;
+            vehicle.weapons[0].ammo = oc_vehicle::Ammo::Shells(vec![(vehicle.shells()[0].0, 0)]);
             vehicle
         });
 
@@ -1180,9 +1340,10 @@ mod tests {
 
         // Then: one second of loading
         let progress = updates.iter().find_map(|u| match u {
-            runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetReloadProgress(p)) => {
-                Some(*p)
-            }
+            runner::update::Update::UpdateVehicle(
+                _,
+                oc_vehicle::Update::SetReloadProgress(_, p),
+            ) => Some(*p),
             _ => None,
         });
         assert!((progress.unwrap().0 - 1. / 6.).abs() < 1e-4);
@@ -1190,9 +1351,10 @@ mod tests {
 
     fn reload_progress(updates: &[runner::update::Update]) -> Option<Progress> {
         updates.iter().find_map(|u| match u {
-            runner::update::Update::UpdateVehicle(_, oc_vehicle::Update::SetReloadProgress(p)) => {
-                Some(*p)
-            }
+            runner::update::Update::UpdateVehicle(
+                _,
+                oc_vehicle::Update::SetReloadProgress(_, p),
+            ) => Some(*p),
             _ => None,
         })
     }
@@ -1316,6 +1478,68 @@ mod tests {
         assert_eq!(turret_target(&updates), Some(Some(Direction::SOUTH)));
     }
 
+    /// [`natural_target_world`] with `ENEMY` infantry at south (near) and, visible by the
+    /// commander too, an enemy tank (crew member `ENEMY_TANK_CREW`) at est (far)
+    fn infantry_and_tank_world(w: &WorldConfig, vehicle: Vehicle) -> World {
+        let mut world =
+            natural_target_world(w, vehicle, vec![], WorldVec3::new(250., 300., 0.), true);
+        let position = WorldVec3::new(450., 250., 0.);
+        let mut enemy_tank = tank(w, Direction::WEST);
+        enemy_tank.side = Side::B;
+        enemy_tank.position = position;
+        world.vehicles.push(enemy_tank);
+        let crew = TestIndividual::builder()
+            .side(Side::B)
+            .position(position)
+            .build()
+            .make(w)
+            .with_embarked(Some((VehicleIndex(1), CrewRole::Commander)));
+        world.individuals.push(crew);
+        world.squads.push(
+            TestSquad::builder()
+                .members(vec![ENEMY_TANK_CREW])
+                .build()
+                .make(),
+        );
+        let count = world.individuals().len();
+        let mut visibilities = vec![vec![Visibility::default(); count]; count];
+        visibilities[0][ENEMY.0 as usize] = visible_visibility();
+        visibilities[0][ENEMY_TANK_CREW.0 as usize] = visible_visibility();
+        *world.visibilities.values_mut() = visibilities;
+        world
+    }
+
+    const ENEMY_TANK_CREW: IndividualIndex = IndividualIndex(4);
+
+    #[test]
+    fn gunner_targets_enemy_tank_before_nearer_infantry() {
+        // Given: tank with shells, enemy infantry at south (50px), enemy tank at est (200px)
+        let w = w();
+        let mod_ = TestWorld::builder().build().make(&w).mod_;
+        let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
+        let vehicle = tank(&w, Direction::NORTH).with_shells(vec![(shell, 2)]);
+        let world = infantry_and_tank_world(&w, vehicle);
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then: turret goes to the enemy tank
+        assert_eq!(turret_target(&updates), Some(Some(Direction::EST)));
+    }
+
+    #[test]
+    fn gunner_without_shell_targets_nearest_enemy() {
+        // Given: same as above, but no shell (cannon can't harm the enemy tank)
+        let w = w();
+        let world = infantry_and_tank_world(&w, tank(&w, Direction::NORTH));
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then: turret goes to the (nearest) infantry
+        assert_eq!(turret_target(&updates), Some(Some(Direction::SOUTH)));
+    }
+
     #[test]
     fn gunner_ignores_not_visible_or_dead_enemy() {
         let w = w();
@@ -1362,7 +1586,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(&w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut vehicle = tank(&w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        vehicle.aim_progress = Progress(0.5);
+        vehicle.weapons[0].aim_progress = Progress(0.5);
         vehicle.forces = vec![Force::Translation(WorldVec3::new(0., 1., 0.), TANK_SPEED)];
         let enemy = WorldVec3::new(250., 400., 0.);
         let world = natural_target_world(&w, vehicle, vec![], enemy, true);
@@ -1392,7 +1616,7 @@ mod tests {
             .index();
         let mut vehicle =
             tank(&w, Direction::SOUTH).with_shells(vec![(penetrating, 2), (killing, 2)]);
-        vehicle.aim_progress = Progress(0.5);
+        vehicle.weapons[0].aim_progress = Progress(0.5);
         let enemy = WorldVec3::new(250., 400., 0.);
         let mut world = natural_target_world(&w, vehicle, vec![], enemy, true);
         if embarked {
@@ -1416,6 +1640,339 @@ mod tests {
         assert_eq!(fired, penetrating);
     }
 
+    /// Bullets spawned by `updates`
+    fn bullets_fired(updates: &[runner::update::Update]) -> Option<SpawnProjectiles> {
+        updates.iter().find_map(|u| match u {
+            runner::update::Update::SpawnProjectiles(spawn) => Some(spawn.clone()),
+            _ => None,
+        })
+    }
+
+    /// MgTank1 facing south with 2 shells of each type, `vehicle` customized, crew (commander,
+    /// driver, gunner) and an enemy at south (250, 400), visible by the commander
+    fn mg_world(w: &WorldConfig, vehicle: impl FnOnce(Vehicle) -> Vehicle) -> World {
+        let mod_ = TestWorld::builder().build().make(w).mod_;
+        let penetrating = mod_.shell_from_name("5/38 shell").unwrap().index();
+        let killing = mod_
+            .shell_from_name("Kill & Stun only (no shrapnel & 0.1 destruction force)")
+            .unwrap()
+            .index();
+        let mut tank =
+            mg_tank(w, Direction::SOUTH).with_shells(vec![(penetrating, 2), (killing, 2)]);
+        tank.weapons[0].aim_progress = Progress(0.5);
+        let enemy = WorldVec3::new(250., 400., 0.);
+        natural_target_world(w, vehicle(tank), vec![], enemy, true)
+    }
+
+    fn rounds(filled: u16, stock: u32) -> oc_vehicle::Ammo {
+        oc_vehicle::Ammo::Rounds { filled, stock }
+    }
+
+    #[test]
+    fn gunner_fires_coaxial_on_infantry() {
+        // Given
+        let w = w();
+        let world = mg_world(&w, |vehicle| vehicle);
+
+        // When: one second (gun aim duration)
+        let updates = step(&world, GUNNER);
+
+        // Then: a burst of 3 bullets toward the enemy, from the tank, no shell
+        let bullets = bullets_fired(&updates).unwrap();
+        assert_eq!(bullets.directions.len(), 3);
+        assert_eq!(bullets.side, Side::A);
+        assert_eq!(bullets.shooter, Some(IndividualIndex(GUNNER)));
+        let from = world.vehicle(VEHICLE).position;
+        assert_eq!((bullets.from.x, bullets.from.y), (from.x, from.y));
+        for direction in &bullets.directions {
+            let direction = direction.vec3().truncate().normalize();
+            assert!(direction.distance(Vec2::new(0., 1.)) < 1e-3);
+        }
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(1),
+                rounds(2, 10)
+            )))
+        );
+        assert_eq!(shell_fired(&updates), None);
+    }
+
+    #[test]
+    fn gunner_fires_cannon_on_vehicle() {
+        // Given: enemy embarked in a vehicle
+        let w = w();
+        let mut world = mg_world(&w, |vehicle| vehicle);
+        world.vehicles.push(tank(&w, Direction::NORTH));
+        world.individual_mut(ENEMY).embarked = Some((VehicleIndex(1), CrewRole::Driver));
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then
+        assert!(shell_fired(&updates).is_some());
+        assert_eq!(bullets_fired(&updates), None);
+    }
+
+    #[test]
+    fn gunner_falls_back_to_cannon_without_rounds() {
+        // Given: gun without rounds
+        let w = w();
+        let world = mg_world(&w, |mut vehicle| {
+            vehicle.weapons[1].ammo = rounds(0, 0);
+            vehicle
+        });
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then
+        assert!(shell_fired(&updates).is_some());
+        assert_eq!(bullets_fired(&updates), None);
+    }
+
+    #[test]
+    fn gun_reloads_from_stock() {
+        // Given: empty magazine, 7 rounds in stock
+        let w = w();
+        let world = mg_world(&w, |mut vehicle| {
+            vehicle.weapons[1].ammo = rounds(0, 7);
+            vehicle.weapons[1].reload_progress = Progress::ZERO;
+            vehicle
+        });
+
+        // When: one second (gun reload duration)
+        let updates = step(&world, GUNNER);
+
+        // Then: magazine filled (5) from stock
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(1),
+                rounds(5, 2)
+            )))
+        );
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(
+                VehicleWeaponIndex(1),
+                oc_vehicle::LOADED
+            )))
+        );
+        assert_eq!(bullets_fired(&updates), None);
+    }
+
+    #[test]
+    fn gun_without_rounds_does_not_fire() {
+        // Given: gun and cannon without ammunition
+        let w = w();
+        let world = mg_world(&w, |vehicle| {
+            let mut vehicle = vehicle.with_shells(vec![]);
+            vehicle.weapons[1].ammo = rounds(0, 0);
+            vehicle.weapons[1].reload_progress = Progress::ZERO;
+            vehicle
+        });
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then: no fire, no gun reload
+        assert_eq!(bullets_fired(&updates), None);
+        assert_eq!(shell_fired(&updates), None);
+        assert!(!updates.iter().any(|u| matches!(
+            u,
+            runner::update::Update::UpdateVehicle(
+                _,
+                oc_vehicle::Update::SetReloadProgress(VehicleWeaponIndex(1), _)
+            )
+        )));
+    }
+
+    #[test]
+    fn gunner_without_gun_state_does_not_panic() {
+        // Given: runtime weapons out of sync with the mod vehicle (gun states missing)
+        let w = w();
+        let world = mg_world(&w, |mut vehicle| {
+            vehicle.weapons.truncate(1);
+            vehicle
+        });
+
+        // When: gunner fires the cannon
+        let updates = step(&world, GUNNER);
+
+        // Then
+        assert!(shell_fired(&updates).is_some());
+    }
+
+    #[test]
+    fn gun_fire_empties_magazine_then_reload_starts() {
+        // Given: 2 rounds left (burst of 3)
+        let w = w();
+        let world = mg_world(&w, |mut vehicle| {
+            vehicle.weapons[1].ammo = rounds(2, 10);
+            vehicle
+        });
+
+        // When
+        let updates = step(&world, GUNNER);
+
+        // Then: 2 bullets, magazine empty, reload starts
+        assert_eq!(bullets_fired(&updates).unwrap().directions.len(), 2);
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(1),
+                rounds(0, 10)
+            )))
+        );
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(
+                VehicleWeaponIndex(1),
+                Progress::ZERO
+            )))
+        );
+    }
+
+    const COMMANDER: u64 = 0;
+    const OPERATOR: u64 = 3;
+
+    /// Crew (commander, driver, gunner, operator) of `vehicle` with `squad_orders`, and side B
+    /// `enemies` (from index 4) visible by the commander
+    fn crew_world(
+        w: &WorldConfig,
+        vehicle: Vehicle,
+        squad_orders: Vec<Order>,
+        enemies: &[WorldVec3],
+    ) -> World {
+        let enemies = enemies
+            .iter()
+            .map(|position| {
+                TestIndividual::builder()
+                    .side(Side::B)
+                    .position(*position)
+                    .build()
+                    .make(w)
+            })
+            .collect();
+        let crew = [
+            (CrewRole::Commander, vec![]),
+            (CrewRole::Driver, vec![]),
+            (CrewRole::Gunner, vec![]),
+            (CrewRole::Operator, vec![]),
+        ];
+        let mut world = tank_world(w, vehicle, &crew, squad_orders, enemies);
+        let count = world.individuals().len();
+        let mut visibilities = vec![vec![Visibility::default(); count]; count];
+        for visibility in visibilities[0].iter_mut().skip(4) {
+            *visibility = visible_visibility();
+        }
+        *world.visibilities.values_mut() = visibilities;
+        world
+    }
+
+    /// Normalized 2D direction of the bullets fired by `updates`
+    fn bullets_direction(updates: &[runner::update::Update]) -> Vec2 {
+        let bullets = bullets_fired(updates).unwrap();
+        bullets.directions[0].vec3().truncate().normalize()
+    }
+
+    #[test]
+    fn commander_fires_gun_on_nearest_infantry() {
+        // Given: enemies at west (60 m) and south (30 m)
+        let w = w();
+        let ppm = w.geo_pixels_per_meters();
+        let enemies = [
+            WorldVec3::new(250. - 60. * ppm, 250., 0.),
+            WorldVec3::new(250., 250. + 30. * ppm, 0.),
+        ];
+        let world = crew_world(&w, mg_tank(&w, Direction::SOUTH), vec![], &enemies);
+
+        // When
+        let updates = step(&world, COMMANDER);
+
+        // Then: commander gun fires toward the nearest (south)
+        assert!(bullets_direction(&updates).distance(Vec2::new(0., 1.)) < 1e-3);
+        assert_eq!(
+            bullets_fired(&updates).unwrap().shooter,
+            Some(IndividualIndex(COMMANDER))
+        );
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(3),
+                rounds(2, 10)
+            )))
+        );
+    }
+
+    #[test]
+    fn operator_fires_on_suppress_position() {
+        // Given: squad ordered to suppress at est, no visible enemy
+        let w = w();
+        let order = Order::Suppress(WorldVec2::new(400., 250.));
+        let world = crew_world(&w, mg_tank(&w, Direction::SOUTH), vec![order], &[]);
+
+        // When
+        let updates = step(&world, OPERATOR);
+
+        // Then
+        assert!(bullets_direction(&updates).distance(Vec2::new(1., 0.)) < 1e-3);
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetAmmo(
+                VehicleWeaponIndex(2),
+                rounds(2, 10)
+            )))
+        );
+    }
+
+    #[test]
+    fn commander_without_gun_does_nothing() {
+        // Given: Tank1 has no gun
+        let w = w();
+        let enemies = [WorldVec3::new(250., 400., 0.)];
+        let world = crew_world(&w, tank(&w, Direction::SOUTH), vec![], &enemies);
+
+        // When
+        let updates = step(&world, COMMANDER);
+
+        // Then
+        assert!(
+            !updates
+                .iter()
+                .any(|u| matches!(u, runner::update::Update::UpdateVehicle(..)))
+        );
+        assert_eq!(bullets_fired(&updates), None);
+    }
+
+    #[test]
+    fn crew_gun_ignores_vehicle_targets() {
+        // Given: the only visible enemy is embarked in a vehicle
+        let w = w();
+        let enemies = [WorldVec3::new(250., 400., 0.)];
+        let mut world = crew_world(&w, mg_tank(&w, Direction::SOUTH), vec![], &enemies);
+        world.vehicles.push(tank(&w, Direction::NORTH));
+        world.individual_mut(IndividualIndex(4)).embarked =
+            Some((VehicleIndex(1), CrewRole::Driver));
+
+        // When
+        let updates = step(&world, COMMANDER);
+
+        // Then
+        assert_eq!(bullets_fired(&updates), None);
+    }
+
+    #[test]
+    fn destroyed_vehicle_crew_does_not_fire() {
+        // Given: destroyed tank, loaded and aimed, visible infantry
+        let w = w();
+        let enemies = [WorldVec3::new(250., 400., 0.)];
+        let mut vehicle = mg_tank(&w, Direction::SOUTH);
+        vehicle.destroyed = true;
+        let world = crew_world(&w, vehicle, vec![], &enemies);
+
+        // When / Then: nobody fires
+        for i in [COMMANDER, GUNNER, OPERATOR] {
+            let updates = step(&world, i);
+            assert_eq!(bullets_fired(&updates), None);
+            assert_eq!(shell_fired(&updates), None);
+        }
+    }
+
     #[test]
     fn gunner_engages_far_visible_enemy_when_hiding() {
         // Given: loaded and aimed tank facing south, enemy visible at south far beyond the
@@ -1424,7 +1981,7 @@ mod tests {
         let mod_ = TestWorld::builder().build().make(&w).mod_;
         let shell = mod_.shell_from_name("5/38 shell").unwrap().index();
         let mut vehicle = tank(&w, Direction::SOUTH).with_shells(vec![(shell, 2)]);
-        vehicle.aim_progress = Progress(0.5);
+        vehicle.weapons[0].aim_progress = Progress(0.5);
         let enemy = WorldVec3::new(250., 400., 0.);
         let distance = Meters::from_pixels(150., &w);
         assert!(distance.0 > w.individual_hide_engage_distance().0 * 2.);

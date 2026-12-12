@@ -281,6 +281,10 @@ impl World {
         self.individuals.at(i)
     }
 
+    pub fn is_embarked(&self, i: IndividualIndex) -> bool {
+        self.individual(i).is_embarked()
+    }
+
     pub fn individual_mut(&mut self, i: IndividualIndex) -> &mut Individual {
         self.individuals.at_mut(i)
     }

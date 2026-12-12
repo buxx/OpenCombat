@@ -68,4 +68,9 @@
         model: "149mm Panzerfaust warhead",
         shell: "HEAT 149mm Panzerfaust 60 warhead",
     )),
+    // Vehicle machine guns
+    Cartridge((
+        name: "50BMG",
+        model: "12,7x99",
+    )),
 ]

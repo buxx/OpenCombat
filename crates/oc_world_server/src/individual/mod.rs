@@ -22,7 +22,13 @@ pub mod situation;
 #[cfg(test)]
 mod tests;
 pub mod update;
+mod vehicle_gun;
 mod weapon;
+
+/// Updates of the vehicle an individual is embarked in
+pub type VehicleUpdates = Vec<oc_vehicle::Update>;
+/// Other updates produced by an individual step (sounds, projectiles, individuals, etc)
+pub type OtherUpdates = Vec<runner::update::Update>;
 
 /// Carried weight updates of individuals whose carried weight changed
 pub fn encumbrance(world: &World) -> Vec<runner::update::Update> {
@@ -186,7 +192,7 @@ impl<'a> Processor<'a> {
         ));
 
         // Stunned infantry lies on the ground without moving (crew stays in its vehicle)
-        if individual.embarked.is_none() {
+        if !individual.is_embarked() {
             let direction = individual.gesture.direction();
             let behavior = Behavior::Idle(direction);
             let gesture = Gesture::body(BodyGesture::Prone(direction));

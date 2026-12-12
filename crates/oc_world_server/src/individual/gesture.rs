@@ -172,7 +172,7 @@ impl Processor<'_> {
         let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
             path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
         };
-        let target_embarked = target_.embarked.is_some();
+        let target_embarked = target_.is_embarked();
         fire_opacity(
             w,
             at,

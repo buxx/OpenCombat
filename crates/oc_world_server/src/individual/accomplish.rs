@@ -12,7 +12,7 @@ impl Processor<'_> {
         let squad_i = self.index.individual_squad(self.i);
         let squad = self.world.squad(squad_i);
         let individual = self.world.individual(self.i);
-        let leader_embarked = self.world.individual(squad.leader()).embarked.is_some();
+        let leader_embarked = self.world.is_embarked(squad.leader());
         // In vehicle, crew can receive the squad order from leader again (distributed before it
         // was accomplished): only the current squad order can be accomplished.
         let is_squad_leader = self.squad_order_holder(squad) == Some(self.i)

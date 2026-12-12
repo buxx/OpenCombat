@@ -176,10 +176,7 @@ impl<E: Client> super::State<E> {
 
             // Survivors in suppress rayon are suppressed (except in vehicle, which protects them)
             for i in &individuals {
-                if !killed.contains(i)
-                    && distance(*i) <= suppress_rayon
-                    && world.individual(*i).embarked.is_none()
-                {
+                if !killed.contains(i) && distance(*i) <= suppress_rayon && !world.is_embarked(*i) {
                     let suppress = world.individual(*i).suppress;
                     updates.push(Update::UpdateIndividual(
                         *i,
@@ -667,7 +664,7 @@ fn shrapnels(
         .copied()
         .filter(|i| distance(*i) <= shrapnel_rayon)
         // Individuals in vehicle are protected against shrapnels
-        .filter(|i| world.individual(*i).embarked.is_none())
+        .filter(|i| !world.is_embarked(*i))
         .filter(|i| {
             let p = world.individual(*i).position.into();
             !world.interiors.iter().any(|interior| interior.contains(p))

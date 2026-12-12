@@ -465,6 +465,7 @@ mod tests {
         orientation: Direction,
     ) -> oc_vehicle::Vehicle {
         oc_vehicle::Vehicle::new(
+            mod_,
             Side::A,
             mod_.vehicle_from_name("Tank1").unwrap().index(),
             oc_mod::illustration::IllustrationIndex(0),

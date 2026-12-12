@@ -149,4 +149,23 @@
         accept: ["149mm Panzerfaust warhead"],
         weight: Grams(6100),
     )),
+    // Vehicle machine guns
+    Cartridge((
+        name: "M2_100x",
+        capacity: 100,
+        accept: ["12,7x99"],
+        weight: Grams(16000),
+    )),
+    Cartridge((
+        name: "DT_63x",
+        capacity: 63,
+        accept: ["7,62x54"],
+        weight: Grams(2700),
+    )),
+    Cartridge((
+        name: "BESA_225x",
+        capacity: 225,
+        accept: ["7,92x57"],
+        weight: Grams(6800),
+    )),
 ]

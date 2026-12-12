@@ -597,6 +597,7 @@ fn vehicles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) ->
         .iter()
         .map(|tank| {
             Vehicle::new(
+                mod_,
                 tank.side,
                 mod_.vehicle_from_name(tank.type_).unwrap().index(),
                 oc_mod::illustration::IllustrationIndex(0),

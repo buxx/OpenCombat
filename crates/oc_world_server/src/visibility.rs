@@ -583,6 +583,7 @@ mod tests {
                 .make(&w),
         ];
         let vehicle = oc_vehicle::Vehicle::new(
+            &::tests::world::mod_(),
             Side::A,
             oc_mod::vehicle::VehicleIndex(0),
             oc_mod::illustration::IllustrationIndex(0),

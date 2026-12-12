@@ -296,7 +296,7 @@ fn squads(world: &World, side: Side) -> Vec<SquadView> {
             placed: false,
             under_fire: false,
             smokes: smokes(world, s),
-            vehicle: world.individual(s.leader()).embarked.is_some(),
+            vehicle: world.is_embarked(s.leader()),
         })
         .collect()
 }

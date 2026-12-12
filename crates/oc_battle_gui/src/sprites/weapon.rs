@@ -149,7 +149,7 @@ fn displayed_weapon<'a>(
         .individual(i)
         .and_then(|individual| individual.behavior.target())
         .and_then(|target| world.individual(target))
-        .is_some_and(|target| target.embarked.is_some());
+        .is_some_and(|target| target.is_embarked());
 
     match (on_vehicle, &weapons.anti_tank) {
         (true, Some(anti_tank)) => Some(anti_tank),

@@ -47,7 +47,10 @@ impl Vehicle {
             let shell = mod_
                 .shell_from_name(&shells.name)
                 .map_err(|_| Error::UnknownShell(shells.name.clone()))?;
-            if !vehicle.compatible_shell.contains(&shell.index()) {
+            if !vehicle
+                .cannon()
+                .is_some_and(|(_, cannon)| cannon.compatible_shell.contains(&shell.index()))
+            {
                 return Err(Error::IncompatibleShell(
                     self.name.clone(),
                     shells.name.clone(),

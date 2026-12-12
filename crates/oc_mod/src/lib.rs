@@ -238,12 +238,22 @@ impl Mod {
     }
 
     fn resolve_vehicle(&self, raw: vehicle::VehicleRaw) -> Result<vehicle::Vehicle, Error> {
+        let cannons = raw
+            .weapons
+            .iter()
+            .filter(|w| matches!(w.kind, vehicle::VehicleWeaponKind::Cannon(_)))
+            .count();
+        if cannons > 1 {
+            return Err(Error::SeveralCannons(raw.name));
+        }
+
+        let weapons = raw
+            .weapons
+            .into_iter()
+            .map(|weapon| self.resolve_vehicle_weapon(&raw.name, weapon))
+            .collect::<Result<_, Error>>()?;
+
         Ok(vehicle::Vehicle {
-            compatible_shell: raw
-                .compatible_shell
-                .iter()
-                .map(|name| Ok(self.shell_from_name(name)?.index()))
-                .collect::<Result<_, Error>>()?,
             name: raw.name,
             row: raw.row,
             crew: raw.crew,
@@ -252,11 +262,46 @@ impl Mod {
             speed: raw.speed,
             chassis_rotation_speed: raw.chassis_rotation_speed,
             turret_rotation_speed: raw.turret_rotation_speed,
-            reload_duration: raw.reload_duration,
-            aim_duration: raw.aim_duration,
-            inaccuracy: raw.inaccuracy,
             penetration_resistance: raw.penetration_resistance,
-            fire_sounds: self.find_sound_indexes(&raw.fire_sounds)?,
+            weapons,
+        })
+    }
+
+    fn resolve_vehicle_weapon(
+        &self,
+        vehicle: &str,
+        raw: vehicle::VehicleWeaponRaw,
+    ) -> Result<vehicle::VehicleWeapon, Error> {
+        let kind = match raw.kind {
+            vehicle::VehicleWeaponKind::Cannon(cannon) => {
+                vehicle::VehicleWeaponKind::Cannon(vehicle::Cannon {
+                    reload_duration: cannon.reload_duration,
+                    aim_duration: cannon.aim_duration,
+                    inaccuracy: cannon.inaccuracy,
+                    compatible_shell: cannon
+                        .compatible_shell
+                        .iter()
+                        .map(|name| Ok(self.shell_from_name(name)?.index()))
+                        .collect::<Result<_, Error>>()?,
+                    fire_sounds: self.find_sound_indexes(&cannon.fire_sounds)?,
+                })
+            }
+            vehicle::VehicleWeaponKind::Gun { weapon, rounds } => {
+                let weapon_ = self.weapon_from_name(&weapon)?;
+                // Vehicle guns are filled from magazines and fire ammunitions
+                if weapon_.magazines().is_empty() || weapon_.ammunitions().is_empty() {
+                    return Err(Error::GunWithoutMagazine(vehicle.to_string(), weapon));
+                }
+                vehicle::VehicleWeaponKind::Gun {
+                    weapon: weapon_.index(),
+                    rounds,
+                }
+            }
+        };
+
+        Ok(vehicle::VehicleWeapon {
+            operator: raw.operator,
+            kind,
         })
     }
 
@@ -500,6 +545,10 @@ pub enum Error {
     Squads(#[from] squad::Error),
     #[error("Unknown squad preset: {0}")]
     UnknownSquadPreset(String),
+    #[error("Vehicle {0} has several cannons (at most one allowed)")]
+    SeveralCannons(String),
+    #[error("Vehicle {0} gun {1} has no magazine or ammunition")]
+    GunWithoutMagazine(String, String),
     #[error("Unknown vehicle name: {0}")]
     UnknownVehicleName(String),
     #[error("Vehicles: {0}")]
@@ -535,6 +584,7 @@ fn default_human_default_stand_up_fire_meters() -> Meters {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oc_root::physics::Seconds;
     use std::path::PathBuf;
 
     #[test]
@@ -560,7 +610,10 @@ mod tests {
             assert!(mod_.pick_impact_sound(kind).is_some());
         }
         assert!(mod_.weapons.iter().all(|w| w.reload_sound().is_some()));
-        assert!(mod_.vehicles.iter().all(|v| v.pick_fire_sound().is_some()));
+        assert!(mod_.vehicles.iter().all(|v| {
+            v.cannon()
+                .is_some_and(|(_, c)| c.pick_fire_sound().is_some())
+        }));
     }
 
     #[test]
@@ -595,8 +648,128 @@ mod tests {
         .into_iter()
         .map(|n| mod_.shell_from_name(n).unwrap().index())
         .collect();
-        assert_eq!(tank.compatible_shell, shells);
+        assert_eq!(tank.cannon().unwrap().1.compatible_shell, shells);
         assert!(mod_.vehicle_from_name("Unknown").is_err());
+    }
+
+    fn tests1() -> Mod {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
+        Mod::load(&path, None).unwrap()
+    }
+
+    #[test]
+    fn vehicle_weapons() {
+        let mod_ = tests1();
+
+        let tank = mod_.vehicle_from_name("Tank1").unwrap();
+        let (i, cannon) = tank.cannon().unwrap();
+        assert_eq!(i, vehicle::VehicleWeaponIndex(0));
+        assert_eq!(cannon.reload_duration, Seconds(6.0));
+        assert_eq!(tank.gun_of(vehicle::CrewRole::Gunner), None);
+
+        let mg_tank = mod_.vehicle_from_name("MgTank1").unwrap();
+        let mg = mod_.weapon_from_name("VehicleMg").unwrap().index();
+        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Gunner), Some((vehicle::VehicleWeaponIndex(1), mg)));
+        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Operator), Some((vehicle::VehicleWeaponIndex(2), mg)));
+        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Commander), Some((vehicle::VehicleWeaponIndex(3), mg)));
+    }
+
+    fn raw_vehicle(weapons: Vec<vehicle::VehicleWeaponRaw>) -> vehicle::VehicleRaw {
+        vehicle::VehicleRaw {
+            name: "Raw".to_string(),
+            row: 0,
+            crew: vec![],
+            size: (Meters(2.), Meters(4.)),
+            height: Meters(2.),
+            speed: oc_root::physics::MetersSeconds(1.),
+            chassis_rotation_speed: oc_root::physics::DegreesPerSeconds(1.),
+            turret_rotation_speed: oc_root::physics::DegreesPerSeconds(1.),
+            penetration_resistance: 1.,
+            weapons,
+        }
+    }
+
+    fn raw_cannon() -> vehicle::VehicleWeaponRaw {
+        vehicle::VehicleWeapon {
+            operator: vehicle::CrewRole::Gunner,
+            kind: vehicle::VehicleWeaponKind::Cannon(vehicle::Cannon {
+                reload_duration: Seconds(1.),
+                aim_duration: Seconds(1.),
+                inaccuracy: 0.,
+                compatible_shell: vec!["5/38 shell".to_string()],
+                fire_sounds: vec![],
+            }),
+        }
+    }
+
+    #[test]
+    fn vehicle_several_cannons_is_error() {
+        let mod_ = tests1();
+        let raw = raw_vehicle(vec![raw_cannon(), raw_cannon()]);
+        assert!(matches!(
+            mod_.resolve_vehicle(raw),
+            Err(Error::SeveralCannons(name)) if name == "Raw"
+        ));
+    }
+
+    #[test]
+    fn vehicle_unknown_gun_is_error() {
+        let mod_ = tests1();
+        let gun = vehicle::VehicleWeapon {
+            operator: vehicle::CrewRole::Commander,
+            kind: vehicle::VehicleWeaponKind::Gun {
+                weapon: "Unknown".to_string(),
+                rounds: 1,
+            },
+        };
+        let raw = raw_vehicle(vec![raw_cannon(), gun]);
+        assert!(matches!(
+            mod_.resolve_vehicle(raw),
+            Err(Error::UnknownWeaponName(name)) if name == "Unknown"
+        ));
+    }
+
+    #[test]
+    fn std1_vehicles_secondary_guns() {
+        use vehicle::CrewRole::{Commander, Gunner, Operator};
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/std1");
+        let mod_ = Mod::load(&path, None).unwrap();
+        let weapon = |name| Some(mod_.weapon_from_name(name).unwrap().index());
+        let gun = |vehicle: &str, role| {
+            mod_.vehicle_from_name(vehicle)
+                .unwrap()
+                .gun_of(role)
+                .map(|(_, w)| w)
+        };
+
+        for (vehicle, gunner, operator, commander) in [
+            (
+                "M4 Sherman",
+                "Browning M1919A4",
+                "Browning M1919A4",
+                Some("Browning M2"),
+            ),
+            ("Tiger II Ausf. B", "Mg34", "Mg34", Some("Mg34")),
+            ("T-34-85", "DT", "DT", None),
+            ("Cromwell Mk IV", "BESA", "BESA", None),
+            ("Panzer IV Ausf. H", "Mg34", "Mg34", None),
+            ("Panther Ausf. G", "Mg34", "Mg34", Some("Mg34")),
+            ("Tiger I", "Mg34", "Mg34", None),
+        ] {
+            assert_eq!(gun(vehicle, Gunner), weapon(gunner), "{vehicle}");
+            assert_eq!(gun(vehicle, Operator), weapon(operator), "{vehicle}");
+            assert_eq!(
+                gun(vehicle, Commander),
+                commander.and_then(weapon),
+                "{vehicle}"
+            );
+            assert_eq!(
+                mod_.vehicle_from_name(vehicle).unwrap().crew.len(),
+                5,
+                "{vehicle}"
+            );
+            assert!(mod_.vehicle_from_name(vehicle).unwrap().cannon().is_some());
+        }
     }
 
     #[test]

@@ -153,7 +153,7 @@ impl<'x, E: Client> Processor<'x, E> {
             for i in individuals {
                 let individual = world.individual(*i);
                 // Individuals in vehicle are protected against projectiles
-                if individual.embarked.is_some() {
+                if individual.is_embarked() {
                     continue;
                 }
                 let individual: &dyn Physic = individual;
@@ -190,7 +190,7 @@ impl<'x, E: Client> Processor<'x, E> {
             for i in individuals {
                 let individual = world.individual(*i);
                 // Individuals in vehicle are protected against suppress
-                if individual.embarked.is_some() {
+                if individual.is_embarked() {
                     continue;
                 }
                 let individual: &dyn Physic = individual;
