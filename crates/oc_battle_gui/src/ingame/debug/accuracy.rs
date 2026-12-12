@@ -5,8 +5,8 @@
 //!
 //! Displayed (world): line of fire colored by cumulated opacity, inaccuracy cone, simulated
 //! impacts (computed with the same deviation than the server, see
-//! [`oc_utils::random::deviated_aim`]), the aim error zone caused by opacity (see
-//! [`oc_utils::random::deviated_perceived_target`]) and the target zone. Displayed (panel stuck to
+//! [`oc_projectile::fire::deviated_aim`]), the aim error zone caused by opacity (see
+//! [`oc_projectile::fire::deviated_perceived_target`]) and the target zone. Displayed (panel stuck to
 //! the window right side): each inaccuracy factor contribution, total spread, aim error, hit and
 //! ground impact ratios.
 //!
@@ -22,16 +22,14 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use oc_individual::{Individual, IndividualIndex};
 use oc_mod::vehicle::CrewRole;
+use oc_projectile::fire::{deviated_aim, deviated_perceived_target};
 use oc_root::{
     WcfgFrom, WorldConfig,
     geo::{ScreenVec2, WorldVec2, WorldVec3},
     opacity::CumulatedOpacity,
     physics::Meters,
 };
-use oc_utils::{
-    let_some,
-    random::{deviated_aim, deviated_perceived_target},
-};
+use oc_utils::let_some;
 use oc_world::trace::TargetIndividual;
 
 use crate::{
@@ -452,7 +450,7 @@ fn impacts(
     spread: f32,
     aim_error: Meters,
 ) -> Vec<Impact> {
-    // World space math (oc_utils::random works on glam Vec3)
+    // World space math (oc_projectile::fire works on glam Vec3)
     let from_ = Vec3::from(from);
     let target_ = Vec3::from(target);
     let horizontal = from_.truncate().distance(target_.truncate());

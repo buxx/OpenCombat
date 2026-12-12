@@ -61,6 +61,15 @@ pub struct Processor<'a> {
 }
 
 impl<'a> Processor<'a> {
+    /// Lov steps closure on processed world, where `ignore` vehicles don't block (see
+    /// [`crate::visibility::path_objects_at`])
+    pub fn path_objects<'b>(
+        &'b self,
+        ignore: &'b [Option<oc_vehicle::VehicleIndex>],
+    ) -> impl Fn(oc_utils::d2::Xy, f32, &mut Vec<oc_lov::Step>) + 'b {
+        crate::visibility::path_objects(self.world, self.index, ignore)
+    }
+
     /// Compute individual changes.
     ///
     /// Individual behavior is splitted in several steps:

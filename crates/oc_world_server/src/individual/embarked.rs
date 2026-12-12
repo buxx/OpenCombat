@@ -1,6 +1,7 @@
+use oc_projectile::fire::fire_directions;
 use std::time::Duration;
 
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 use oc_individual::{
     Individual, IndividualIndex, Update,
     behavior::{Behavior, Intent},
@@ -19,14 +20,11 @@ use oc_root::{
     physics::Seconds,
     utils::Progress,
 };
-use oc_utils::{d2::Direction, random::aim_with_inaccuracy};
+use oc_utils::d2::Direction;
 use oc_vehicle::{Vehicle, VehicleIndex};
 
 use super::{OtherUpdates, Processor, VehicleUpdates, vehicle_gun::FireTarget};
-use crate::{
-    runner,
-    visibility::{fire_opacity, path_objects_at},
-};
+use crate::{runner, visibility::fire_opacity};
 
 /// Driver translates the vehicle only when chassis is oriented to its destination with this
 /// tolerance (radians). Otherwise, it rotates the chassis first.
@@ -647,7 +645,7 @@ impl Processor<'_> {
             .collect();
 
         let type_ = self.world.mod_.vehicle(vehicle.type_);
-        let from = self.vehicle_fire_position(vehicle);
+        let from = vehicle.gun_point(&self.world.w, &self.world.mod_);
         let target = target.extend(self.ground_z(target));
         let velocity = self.world.mod_.shell(shell).inner().velocity;
         // Lost target (only its trace is known) movement can't be anticipated
@@ -665,22 +663,16 @@ impl Processor<'_> {
         let target_vehicle = target_individual.and_then(|i| i.embarked.map(|(v, _)| v));
         let opacity = self.fire_opacity(from, target, target_vehicle);
         // Opacity makes the gunner aim at a perceived target, it doesn't change the fire spread
-        let (perceived, ground_z) = self.perceived_target(from, target, opacity);
-        let spread = self
-            .world
-            .w
-            .debug_inaccuracy_spread()
-            .unwrap_or_else(|| self.shell_inaccuracy(individual, vehicle));
-        let aim = aim_with_inaccuracy(
-            Vec3::from(from),
-            perceived,
-            ground_z,
-            spread,
-            w.inaccuracy_depth_factor(),
-            w.inaccuracy_lateral_factor(),
+        let directions = fire_directions(
+            w,
+            from,
+            target,
+            opacity,
+            self.shell_inaccuracy(individual, vehicle),
+            1,
+            |xy| self.ground_z(xy),
         );
-        let direction = (aim - Vec3::from(from)).normalize_or_zero();
-        let direction = WorldVec3::new(direction.x, direction.y, direction.z);
+        let direction = WorldVec3::from(directions[0]);
         let forces = vec![Force::Translation(direction, velocity)];
         let projectile = Projectile::Shell(oc_projectile::shell::Shell::new(
             shell,
@@ -713,16 +705,6 @@ impl Processor<'_> {
         )
     }
 
-    /// Position from where vehicle weapons fire: vehicle position at the top of the chassis
-    pub(super) fn vehicle_fire_position(&self, vehicle: &Vehicle) -> WorldVec3 {
-        let type_ = self.world.mod_.vehicle(vehicle.type_);
-        WorldVec3::new(
-            vehicle.position.x,
-            vehicle.position.y,
-            vehicle.position.z + type_.height.pixels(&self.world.w),
-        )
-    }
-
     /// Opacity between the gun (`from`) and the fire `target` (see [`fire_opacity`]), ignoring the
     /// vehicle itself and the `target_vehicle` (if any). When there is a `target_vehicle`, obstacles near the
     /// target are ignored too (see [`fire_opacity`]).
@@ -733,14 +715,11 @@ impl Processor<'_> {
         target_vehicle: Option<VehicleIndex>,
     ) -> FireOpacity {
         let w = &self.world.w;
-        let mod_ = &self.world.mod_;
         let ignore = [
             self.world.individual(self.i).embarked.map(|(v, _)| v),
             target_vehicle,
         ];
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-            path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
-        };
+        let at = self.path_objects(&ignore);
         let modifier = oc_lov::Modifier::Point;
         fire_opacity(w, at, from, target, modifier, target_vehicle.is_some())
     }
@@ -748,31 +727,14 @@ impl Processor<'_> {
     /// Shell fire inaccuracy (degrees), like individual fire: base inaccuracy plus gunner
     /// experience, vehicle gun and vehicle movement. Gunner suppression is not part of it: vehicle
     /// protects its crew against suppression. Target opacity is not part of it: it makes an aim
-    /// error instead (see [`Self::perceived_target`]).
+    /// error instead (see [`oc_projectile::fire::perceived_target`]).
     pub fn shell_inaccuracy(&self, gunner: &Individual, vehicle: &Vehicle) -> f32 {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
-        let gunner_xp_inaccuracy = gunner.xp_inaccuracy(w);
         let gun_inaccuracy = type_.cannon().map(|(_, c)| c.inaccuracy).unwrap_or(0.);
-        let moving_inaccuracy = self.vehicle_moving_inaccuracy(vehicle);
-        let base_inaccuracy = w.base_inaccuracy();
-
-        tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i,
-            base_inaccuracy=base_inaccuracy,
-            gunner_xp_inaccuracy=gunner_xp_inaccuracy,
-            gun_inaccuracy=gun_inaccuracy,
-            moving_inaccuracy=moving_inaccuracy,
-        );
-
-        base_inaccuracy + gunner_xp_inaccuracy + gun_inaccuracy + moving_inaccuracy
-    }
-
-    /// Inaccuracy (degrees) added to vehicle weapons fire when the vehicle moves
-    pub(super) fn vehicle_moving_inaccuracy(&self, vehicle: &Vehicle) -> f32 {
-        match vehicle.forces.is_empty() {
-            true => 0.,
-            false => self.world.w.vehicle_moving_inaccuracy(),
-        }
+        let factors = vehicle.inaccuracy_factors(w, gunner.xp_inaccuracy(w), gun_inaccuracy);
+        tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i, factors=?factors);
+        oc_root::inaccuracy::spread(&factors)
     }
 
     /// Loader always loads the cannon when it is not loaded

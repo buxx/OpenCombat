@@ -69,7 +69,6 @@ impl<'a> Processor<'a> {
         cache: &VisibilityTickCache,
     ) -> Vec<(IndividualIndex, IndividualIndex, Visibility)> {
         let w = &self.world.w;
-        let mod_ = &self.world.mod_;
 
         let compute_pair = |i1: &IndividualIndex, i2: &IndividualIndex| {
             tracing::trace!(name = "visibility-processor-compute", i1=?i1, i2=?i2);
@@ -91,20 +90,14 @@ impl<'a> Processor<'a> {
                 return Some((*i1, *i2, Visibility::default()));
             }
 
-            let p1 = individual1
-                .position
-                .add_z(individual1.gesture.body.weapon_z().pixels(w));
-            let p2 = individual2
-                .position
-                .add_z(individual2.gesture.body.target_z().pixels(w));
+            let p1 = individual1.weapon_point(w);
+            let p2 = individual2.aim_point(w);
 
             let modifier = target_modifier(individual2);
 
             // Watcher and target own vehicles (when embarked) don't block the view
             let ignore = embarked_vehicles([individual1, individual2]);
-            let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-                path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
-            };
+            let at = path_objects(self.world, self.index, &ignore);
             let bonus = match individual2.shot_recently(w) {
                 true => w.shoot_visibility_bonus(),
                 false => CumulatedOpacity(0.0),
@@ -165,9 +158,7 @@ impl<'a> Processor<'a> {
         if !watcher.can_lov() {
             return vec![];
         }
-        let from = watcher
-            .position
-            .add_z(watcher.gesture.body.weapon_z().pixels(&self.world.w));
+        let from = watcher.weapon_point(&self.world.w);
 
         vehicles
             .iter()
@@ -189,13 +180,11 @@ impl<'a> Processor<'a> {
         points: &[oc_root::geo::WorldVec3],
         ignore: &[Option<VehicleIndex>],
     ) -> Visibility {
-        let (w, mod_) = (&self.world.w, &self.world.mod_);
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-            path_objects_at(w, mod_, self.world, self.index, ignore, xy, z, out)
-        };
+        let w = &self.world.w;
+        let at = path_objects(self.world, self.index, ignore);
         points
             .iter()
-            .map(|to| visibility(w, at, from, *to, Modifier::LikeStanding))
+            .map(|to| visibility(w, &at, from, *to, Modifier::LikeStanding))
             .min_by(|a, b| a.opacity.0.total_cmp(&b.opacity.0))
             .unwrap_or_default()
     }
@@ -316,6 +305,15 @@ pub fn fire_opacity(
     let opacity = lov.fire_opacity(w);
     tracing::trace!(name="visibility-fire-opacity", from=?from, target=?target, opacity=?opacity);
     opacity
+}
+
+/// [`path_objects_at`] closure (as expected by [`oc_lov::PathBuilder`]) on given world
+pub fn path_objects<'a>(
+    world: &'a World,
+    indexes: &'a Indexes,
+    ignore: &'a [Option<VehicleIndex>],
+) -> impl Fn(Xy, f32, &mut Vec<oc_lov::Step>) + 'a {
+    move |xy, z, out| path_objects_at(&world.w, &world.mod_, world, indexes, ignore, xy, z, out)
 }
 
 /// Lov steps at given position. Vehicles chassis block the view, except `ignore` ones (like

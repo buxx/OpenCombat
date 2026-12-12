@@ -6902,6 +6902,8 @@ name = "oc_projectile"
 version = "0.14.0"
 dependencies = [
  "derive_more",
+ "fastrand",
+ "glam 0.33.12",
  "oc_derive",
  "oc_geo",
  "oc_individual",

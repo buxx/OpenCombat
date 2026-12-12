@@ -30,7 +30,7 @@ use crate::{
         input::{request_support, set_leader_position},
         update::Update,
     },
-    visibility::{path_objects_at, visibility},
+    visibility::{path_objects, visibility},
 };
 
 /// Distance (meters) between two open deployment candidates
@@ -405,19 +405,12 @@ fn can_fire(
     let w = &world.w;
     // Enemy own vehicle (when embarked) doesn't block the view
     let ignore = [enemy.embarked.map(|(vehicle, _)| vehicle)];
-    let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-        path_objects_at(w, &world.mod_, world, indexes, &ignore, xy, z, out)
-    };
+    let at = path_objects(world, indexes, &ignore);
     let weapon_z = BodyGesture::Crawling(Default::default())
         .weapon_z()
         .pixels(w);
-    let target_z = enemy.gesture.body.target_z().pixels(w);
     let from = WorldVec3::new(position.x, position.y, z + weapon_z);
-    let to = WorldVec3::new(
-        enemy.position.x,
-        enemy.position.y,
-        enemy.position.z + target_z,
-    );
+    let to = enemy.aim_point(w);
     visibility(w, at, from, to, oc_lov::Modifier::LikeStanding).visible
 }
 

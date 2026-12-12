@@ -353,6 +353,34 @@ impl Individual {
         self.suppress.normalize() * w.suppress_inaccuracy()
     }
 
+    /// Fire spread factors of this individual firing with `weapon` (sum them for the spread, see
+    /// [`oc_root::inaccuracy::spread`]). Target opacity is not part of it: it makes an aim error
+    /// instead.
+    pub fn inaccuracy_factors(
+        &self,
+        w: &WorldConfig,
+        weapon: &oc_mod::weapons::IndexedWeapon,
+    ) -> Vec<(oc_root::inaccuracy::FactorKind, f32)> {
+        use oc_root::inaccuracy::FactorKind;
+        vec![
+            (FactorKind::Base, w.base_inaccuracy()),
+            (FactorKind::Experience, self.xp_inaccuracy(w)),
+            (FactorKind::Gesture, self.gesture.inaccuracy(w)),
+            (FactorKind::Weapon, weapon.inaccuracy(w)),
+            (FactorKind::Suppression, self.suppress_inaccuracy(w)),
+        ]
+    }
+
+    /// Position from where the individual weapon fires
+    pub fn weapon_point(&self, w: &WorldConfig) -> WorldVec3 {
+        self.position.add_z(self.gesture.body.weapon_z().pixels(w))
+    }
+
+    /// Position aimed by who fires on this individual
+    pub fn aim_point(&self, w: &WorldConfig) -> WorldVec3 {
+        self.position.add_z(self.gesture.body.target_z().pixels(w))
+    }
+
     /// Compute carried weight: base kit, weapons (with their filled magazine, proportionally to
     /// its remaining rounds) and magazines. Grenades are not counted.
     pub fn compute_carried(&self, w: &WorldConfig, mod_: &Mod) -> Grams {

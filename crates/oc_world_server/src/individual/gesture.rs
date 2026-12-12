@@ -22,7 +22,7 @@ use oc_utils::{d2::Direction, let_some};
 use super::{Processor, situation::Situation};
 use crate::{
     runner::{self, update::ExplosionOrigin},
-    visibility::{fire_opacity, path_objects_at, target_modifier},
+    visibility::{fire_opacity, target_modifier},
 };
 
 /// Duration of each step (reload, aim) of grenade throwing
@@ -127,13 +127,8 @@ impl Processor<'_> {
                 weapon,
                 kind.clone(),
                 |weapon, ammunition, lag| {
-                    let plus_z = target_.gesture.body.target_z().pixels(&self.world.w);
-                    let target = WorldVec3::new(
-                        target_.position.x,
-                        target_.position.y,
-                        target_.position.z + plus_z,
-                    );
-                    let from = self.weapon_position(individual);
+                    let target = target_.aim_point(&self.world.w);
+                    let from = individual.weapon_point(&self.world.w);
                     let opacity = self.engage_fire_opacity(individual, target_, from, target);
                     let velocity = weapon.velocity();
                     let target = self.anticipate(individual, target_, from, target, velocity, lag);
@@ -162,12 +157,9 @@ impl Processor<'_> {
         target: WorldVec3,
     ) -> FireOpacity {
         let w = &self.world.w;
-        let mod_ = &self.world.mod_;
         // Shooter and target own vehicles (when embarked) don't block the view
         let ignore = [individual.embarked, target_.embarked].map(|e| e.map(|(vehicle, _)| vehicle));
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-            path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
-        };
+        let at = self.path_objects(&ignore);
         let target_embarked = target_.is_embarked();
         fire_opacity(
             w,
@@ -186,7 +178,6 @@ impl Processor<'_> {
         target: WorldVec2,
     ) -> (Gesture, Updates) {
         let w = &self.world.w;
-        let mod_ = &self.world.mod_;
         let reference = Vec2::new(individual.position.x, individual.position.y);
         let direction = Direction::from_points2d(reference, Vec2::new(target.x, target.y));
         // TODO: mechanism to cache (perf) ?
@@ -198,12 +189,10 @@ impl Processor<'_> {
         let tile_z = target_tile.z_pixels(w);
         // Individual own vehicle (when embarked) doesn't block the view
         let ignore = [individual.embarked.map(|(v, _)| v)];
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-            path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
-        };
+        let at = self.path_objects(&ignore);
         let target_ = target.extend(tile_z);
         let modifier = oc_lov::Modifier::Point;
-        let from = self.weapon_position(individual);
+        let from = individual.weapon_point(w);
         let opacity = fire_opacity(w, at, from, target_, modifier, false);
         tracing::trace!(name="individual-processor-suppress-gesture-opacity", i=?self.i, target=?target, tile_z=tile_z, opacity=?opacity);
 

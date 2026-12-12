@@ -266,6 +266,7 @@ fn by_region<T>(
     msg: impl Fn(WorldRegionIndex, Vec<T>) -> ToClient,
 ) -> Vec<(Listening, Vec<ToClient>)> {
     let mut grouped: FxHashMap<WorldRegionIndex, Vec<T>> = FxHashMap::default();
+
     for item in items {
         let region: WorldRegionIndex = tile_of(&item).into_(w);
         grouped.entry(region).or_default().push(item);

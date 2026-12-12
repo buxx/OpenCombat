@@ -12,10 +12,7 @@ use oc_utils::{
 };
 
 use super::{POSITION_TOLERANCE, Processor};
-use crate::{
-    runner,
-    visibility::{path_objects_at, visibility},
-};
+use crate::{runner, visibility::visibility};
 
 // When defending/hiding/engaging/suppress, formation positions must permit to fire at least this distance (meters)
 // in the order direction.
@@ -337,9 +334,7 @@ impl Processor<'_> {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
         let distance = FORMATION_MIN_FIRE;
-        let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-            path_objects_at(w, mod_, self.world, self.index, &[], xy, z, out)
-        };
+        let at = self.path_objects(&[]);
         let tile_px = w.geo_pixels_per_tile() as f32;
         let radius = w.formation_tiles_radius_placement() as i64;
         let fire = Vec2::from(direction).normalize_or_zero() * distance.pixels(w);
@@ -353,7 +348,7 @@ impl Processor<'_> {
             let from = WorldVec3::new(position.x, position.y, height);
             let to = WorldVec3::new(end.x, end.y, height);
             let modifier = oc_lov::Modifier::LikeStanding;
-            visibility(w, at, from, to, modifier).visible
+            visibility(w, &at, from, to, modifier).visible
         };
 
         // Cover (opacity, hiding opacity bonus and hiding save) of the tile under a position

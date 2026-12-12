@@ -1,6 +1,6 @@
+use oc_projectile::fire::fire_directions;
 use std::time::Duration;
 
-use glam::Vec3;
 use oc_individual::{Individual, IndividualIndex};
 use oc_mod::{
     vehicle::{VehicleWeaponIndex, VehicleWeaponKind},
@@ -12,7 +12,7 @@ use oc_root::{
     geo::{Direction3, WorldVec2, WorldVec3},
     utils::Progress,
 };
-use oc_utils::{index::AtIndex, random::aim_with_inaccuracy};
+use oc_utils::index::AtIndex;
 use oc_vehicle::{Ammo, Update as VehicleUpdate, Vehicle, WeaponState};
 
 use super::{OtherUpdates, Processor, VehicleUpdates};
@@ -204,7 +204,7 @@ impl Processor<'_> {
             return (None, 0);
         };
         let rounds = (shot.rounds() as u16).min(filled);
-        let from = self.vehicle_fire_position(vehicle);
+        let from = vehicle.gun_point(&self.world.w, &self.world.mod_);
         let position = self.gun_target_position(operator, weapon, from, target);
         let directions = self.gun_directions(operator, vehicle, weapon, from, position, rounds);
         tracing::debug!(name="individual-step-embarked-gun-fire", i=?self.i, from=?from, target=?target);
@@ -260,29 +260,18 @@ impl Processor<'_> {
         position: WorldVec3,
         rounds: u16,
     ) -> Vec<Direction3> {
-        let w = &self.world.w;
         let opacity = self.fire_opacity(from, position, None);
         // Opacity makes the operator aim at a perceived target (the same for the whole burst), it
         // doesn't change the fire spread around it
-        let (perceived, ground_z) = self.perceived_target(from, position, opacity);
-        let spread = w
-            .debug_inaccuracy_spread()
-            .unwrap_or_else(|| self.gun_inaccuracy(operator, vehicle, weapon));
-        let from_ = Vec3::from(from);
-
-        (0..rounds)
-            .map(|_| {
-                let aim = aim_with_inaccuracy(
-                    from_,
-                    perceived,
-                    ground_z,
-                    spread,
-                    w.inaccuracy_depth_factor(),
-                    w.inaccuracy_lateral_factor(),
-                );
-                Direction3::new(aim - from_)
-            })
-            .collect()
+        fire_directions(
+            &self.world.w,
+            from,
+            position,
+            opacity,
+            self.gun_inaccuracy(operator, vehicle, weapon),
+            rounds as usize,
+            |xy| self.ground_z(xy),
+        )
     }
 
     /// Gun fire inaccuracy (degrees): base inaccuracy plus operator experience, weapon and
@@ -295,9 +284,10 @@ impl Processor<'_> {
         weapon: &IndexedWeapon,
     ) -> f32 {
         let w = &self.world.w;
-        w.base_inaccuracy()
-            + operator.xp_inaccuracy(w)
-            + weapon.inaccuracy(w)
-            + self.vehicle_moving_inaccuracy(vehicle)
+        oc_root::inaccuracy::spread(&vehicle.inaccuracy_factors(
+            w,
+            operator.xp_inaccuracy(w),
+            weapon.inaccuracy(w),
+        ))
     }
 }
