@@ -24,6 +24,10 @@ use crate::physics;
 use crate::utils::d2::shape_from_tile;
 use oc_world::utils::oriented_rectangle_covered_tiles;
 
+/// Individual ticks during which an unreachable move target is not searched again (each search
+/// tries to unstuck the individual from many points around it, which is slow)
+const UNREACHABLE_TARGET_TICKS: u32 = 5;
+
 pub struct SizedIndex<T>(Vec<Vec<T>>);
 
 impl<T: std::clone::Clone> SizedIndex<T> {
@@ -63,6 +67,8 @@ pub struct Indexes {
     side_individuals: BySide<Vec<IndividualIndex>>,
     /// Squads formation places permitting to fire (see [`FormationPlacesKey`])
     formation_places: KeyedCache<SquadIndex, FormationPlacesKey, Vec<WorldVec2>>,
+    /// Individuals move target tiles recently found unreachable
+    unreachable_targets: KeyedCache<IndividualIndex, WorldTileIndex, ()>,
 }
 
 /// Formation places permitting to fire depend on leader tile, fire direction and members count.
@@ -174,7 +180,20 @@ impl Indexes {
             individuals_squad,
             side_individuals,
             formation_places: KeyedCache::new(FORMATION_PLACES_CACHE_TTL),
+            unreachable_targets: KeyedCache::new(
+                w.individual_tick().period().duration() * UNREACHABLE_TARGET_TICKS,
+            ),
         }
+    }
+
+    pub fn unreachable_targets(&self) -> &KeyedCache<IndividualIndex, WorldTileIndex, ()> {
+        &self.unreachable_targets
+    }
+
+    #[cfg(test)]
+    pub fn with_unreachable_targets_ttl(mut self, ttl: Duration) -> Self {
+        self.unreachable_targets = KeyedCache::new(ttl);
+        self
     }
 
     pub fn formation_places(&self) -> &KeyedCache<SquadIndex, FormationPlacesKey, Vec<WorldVec2>> {

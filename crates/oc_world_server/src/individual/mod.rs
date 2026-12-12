@@ -14,7 +14,7 @@ use crate::{
 mod accomplish;
 mod act;
 pub mod death;
-mod decide;
+pub mod decide;
 pub mod distribute;
 mod embarked;
 mod gesture;
