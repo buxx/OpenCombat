@@ -131,6 +131,37 @@ fn test_distribute_move() {
     )));
 }
 
+#[test]
+fn test_places_cached_when_leader_same_tile() {
+    // Given: a defending squad (formation places must permit to fire, which is expensive)
+    let w = WorldConfig::new(100, 100)
+        .with_formation_tiles_between_positions(2)
+        .with_geo_pixels_per_tile(5);
+    let order = Order::Defend(Direction::EST);
+    let world = two_individuals_world(
+        &w,
+        WorldVec3::new(100., 100., 0.),
+        WorldVec3::new(90., 110., 0.),
+        WorldVec2::new(100., 100.),
+        vec![order.clone()],
+    );
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+    let computations = crate::individual::distribute::fireable_computations;
+    let places = |x: f32| processor.order_formation_places(WorldVec3::new(x, 100., 0.), &order);
+    let before = computations();
+
+    // When / Then: computed once
+    let first = places(100.);
+    assert_eq!(computations(), before + 1);
+    // When / Then: leader moved 1 pixel, on the same tile: reused
+    assert_eq!(places(101.), first);
+    assert_eq!(computations(), before + 1);
+    // When / Then: leader moved to the next tile: recomputed
+    places(105.);
+    assert_eq!(computations(), before + 2);
+}
+
 // Test orders distribution when squad have no order and squad member not at correct place
 #[test]
 fn test_distribute_idle() {

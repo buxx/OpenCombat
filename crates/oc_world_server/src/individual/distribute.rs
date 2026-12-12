@@ -1,5 +1,9 @@
 use glam::Vec2;
-use oc_individual::{BodyGesture, IndividualIndex, Update, order::Order};
+use oc_individual::{
+    BodyGesture, Individual, IndividualIndex, Update,
+    order::Order,
+    squad::{Squad, SquadIndex},
+};
 use oc_root::WcfgFrom;
 use oc_root::{
     geo::{WorldVec2, WorldVec3},
@@ -12,7 +16,9 @@ use oc_utils::{
 };
 
 use super::{POSITION_TOLERANCE, Processor};
+use crate::index::FormationPlacesKey;
 use crate::{runner, visibility::visibility};
+use oc_geo::tile::WorldTileIndex;
 
 // When defending/hiding/engaging/suppress, formation positions must permit to fire at least this distance (meters)
 // in the order direction.
@@ -26,6 +32,17 @@ const FORMATION_HOLD_TOLERANCE: Meters = Meters(4.0);
 const SMOKE_THROWERS: usize = 2;
 // Distance between smokes of a squad smoke screen (perpendicular to the throw direction)
 const SMOKE_SCREEN_SPACING: Meters = Meters(10.0);
+
+#[cfg(test)]
+thread_local! {
+    static FIREABLE_COMPUTATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count of fireable positions computations (with their line of view rays) on this thread
+#[cfg(test)]
+pub fn fireable_computations() -> usize {
+    FIREABLE_COMPUTATIONS.with(|c| c.get())
+}
 
 impl Processor<'_> {
     /// Build updates to ensure each member of squad receive order according to situation.
@@ -54,8 +71,6 @@ impl Processor<'_> {
 
         let order = squad.orders.first();
         let mut updates = vec![];
-        let mut distribution: Vec<(IndividualIndex, Vec<Order>)> =
-            Vec::with_capacity(squad.members.len());
 
         let idle = Order::Idle;
         let order = order.unwrap_or(&idle);
@@ -67,122 +82,19 @@ impl Processor<'_> {
             updates.push(update);
         }
 
-        let count = squad.actives as usize;
-
         // Members receive orders according to this order when leader accept it.
-        match order {
-            Order::Idle => {
-                let places = self.formation_places(leader.position);
-                let_some!(places = places, return updates);
-
-                for (member, position) in places {
-                    let individual = self.world.individual(member);
-
-                    if !position.almost_equal(individual.position, POSITION_TOLERANCE) {
-                        distribution.push((member, vec![Order::MoveTo(position)]));
-                    }
-                }
-            }
+        let distribution = match order {
+            Order::Idle => self.idle_distribution(leader),
             Order::MoveTo(target) | Order::MoveFastTo(target) | Order::SneakTo(target) => {
-                let leader_position: Vec2 = leader.position.into();
-                let direction = order.direction(leader_position, |_| leader_position);
-                let_some!(direction = direction, return updates);
-                let angle = direction.angle(V::Server);
-                let places = self.places(
-                    squad_i,
-                    squad,
-                    (*target).into(),
-                    count,
-                    direction,
-                    angle,
-                    None,
-                );
-
-                for (member, position) in places {
-                    let individual = self.world.individual(member);
-
-                    if position.almost_equal(individual.position, POSITION_TOLERANCE) {
-                        tracing::trace!(name="individual-step-distribute-already-on-position", i=?self.i, squad_i=?squad_i, member=?member, position=?position);
-                        continue;
-                    }
-
-                    let order = order.clone().with_position(position);
-                    distribution.push((member, vec![order]));
-                }
+                self.move_distribution(squad_i, squad, leader, order, *target)
             }
-            // Smoke screen: leader and first members throw smokes aside of the target, others
-            // defend facing it
-            Order::Smoke(target) => {
-                let reference: Vec2 = leader.position.into();
-                let to: Vec2 = (*target).into();
-                let direction = Direction::from_points2d(reference, to);
-                let aside = (to - reference).normalize_or_zero().perp()
-                    * SMOKE_SCREEN_SPACING.pixels(&self.world.w);
-                let members = squad
-                    .members
-                    .iter()
-                    .filter(|m| **m != squad.leader())
-                    .filter(|m| self.world.individual(**m).status.is_target());
-
-                for (rank, member) in members.enumerate() {
-                    let orders = match rank < SMOKE_THROWERS {
-                        true => {
-                            let side = if rank % 2 == 0 { 1.0 } else { -1.0 };
-                            let shift = aside * side * (rank / 2 + 1) as f32;
-                            let p = to + shift;
-                            vec![Order::Smoke(WorldVec2::new(p.x, p.y))]
-                        }
-                        false => vec![Order::Defend(direction)],
-                    };
-                    // Keep throwing order (it is removed once thrown)
-                    let member_ = self.world.individual(*member);
-                    if rank < SMOKE_THROWERS && member_.orders.is_empty() {
-                        continue;
-                    }
-                    distribution.push((*member, orders));
-                }
-            }
-            // Members hold the same order as leader, after moving to their place if needed
+            Order::Smoke(target) => self.smoke_distribution(squad, leader, *target),
             Order::Defend(_)
             | Order::Hide(_)
             | Order::Engage(_)
             | Order::Suppress(_)
-            | Order::Grenade(_) => {
-                let places = self.formation_places(leader.position);
-                let_some!(places = places, return updates);
-                let hold = FORMATION_HOLD_TOLERANCE.pixels(&self.world.w);
-
-                for (member, position) in places {
-                    let member_ = self.world.individual(member);
-                    let near = |p: Vec2| p.distance(Vec2::from(position)) <= hold;
-                    // Holding a position (whatever the hold order is: squad may switch from hide to defend, etc.)
-                    let holding = member_.orders.first().is_some_and(Order::holds);
-                    let moving_near = match member_.orders.as_slice() {
-                        [Order::SneakTo(p) | Order::MoveFastTo(p), o] if o.holds() => {
-                            near((*p).into()).then_some(member_.orders[0].clone())
-                        }
-                        _ => None,
-                    };
-
-                    let orders = match position.almost_equal(member_.position, POSITION_TOLERANCE) {
-                        true => vec![order.clone()],
-                        // Already holding near its place: don't move for a small place change
-                        false if holding && near(member_.position.into()) => vec![order.clone()],
-                        // Already moving to a place near this one
-                        false if moving_near.is_some() => {
-                            vec![moving_near.expect("is some"), order.clone()]
-                        }
-                        // Under threat, soldiers crawl to their place instead of standing up
-                        false if self.threatened(member) => {
-                            vec![Order::SneakTo(position), order.clone()]
-                        }
-                        false => vec![Order::MoveFastTo(position), order.clone()],
-                    };
-
-                    distribution.push((member, orders));
-                }
-            }
-        }
+            | Order::Grenade(_) => self.hold_distribution(leader, order),
+        };
 
         for (member_i, orders) in distribution {
             let member = self.world.individual(member_i);
@@ -201,6 +113,138 @@ impl Processor<'_> {
         }
 
         updates
+    }
+
+    /// Members not on their formation place move to it
+    fn idle_distribution(&self, leader: &Individual) -> Vec<(IndividualIndex, Vec<Order>)> {
+        let_some!(
+            places = self.formation_places(leader.position),
+            return vec![]
+        );
+        places
+            .into_iter()
+            .filter(|(member, position)| {
+                let member = self.world.individual(*member);
+                !position.almost_equal(member.position, POSITION_TOLERANCE)
+            })
+            .map(|(member, position)| (member, vec![Order::MoveTo(position)]))
+            .collect()
+    }
+
+    /// Members move (like the leader `order`) to their formation place around `target`
+    fn move_distribution(
+        &self,
+        squad_i: SquadIndex,
+        squad: &Squad,
+        leader: &Individual,
+        order: &Order,
+        target: WorldVec2,
+    ) -> Vec<(IndividualIndex, Vec<Order>)> {
+        let leader_position: Vec2 = leader.position.into();
+        let direction = order.direction(leader_position, |_| leader_position);
+        let_some!(direction = direction, return vec![]);
+        let angle = direction.angle(V::Server);
+        let count = squad.actives as usize;
+        let places = self.places(squad_i, squad, target.into(), count, direction, angle, None);
+
+        places
+            .into_iter()
+            .filter(|(member, position)| {
+                let already = position
+                    .almost_equal(self.world.individual(*member).position, POSITION_TOLERANCE);
+                if already {
+                    tracing::trace!(name="individual-step-distribute-already-on-position", i=?self.i, squad_i=?squad_i, member=?member, position=?position);
+                }
+                !already
+            })
+            .map(|(member, position)| (member, vec![order.clone().with_position(position)]))
+            .collect()
+    }
+
+    /// Smoke screen: leader and first members throw smokes aside of the `target`, others defend
+    /// facing it
+    fn smoke_distribution(
+        &self,
+        squad: &Squad,
+        leader: &Individual,
+        target: WorldVec2,
+    ) -> Vec<(IndividualIndex, Vec<Order>)> {
+        let reference: Vec2 = leader.position.into();
+        let to: Vec2 = target.into();
+        let direction = Direction::from_points2d(reference, to);
+        let aside = (to - reference).normalize_or_zero().perp()
+            * SMOKE_SCREEN_SPACING.pixels(&self.world.w);
+        let members = squad
+            .members
+            .iter()
+            .filter(|m| **m != squad.leader())
+            .filter(|m| self.world.individual(**m).status.is_target());
+
+        let mut distribution = vec![];
+        for (rank, member) in members.enumerate() {
+            let thrower = rank < SMOKE_THROWERS;
+            // Keep throwing order (it is removed once thrown)
+            if thrower && self.world.individual(*member).orders.is_empty() {
+                continue;
+            }
+            let orders = match thrower {
+                true => {
+                    let side = if rank % 2 == 0 { 1.0 } else { -1.0 };
+                    let p = to + aside * side * (rank / 2 + 1) as f32;
+                    vec![Order::Smoke(WorldVec2::new(p.x, p.y))]
+                }
+                false => vec![Order::Defend(direction)],
+            };
+            distribution.push((*member, orders));
+        }
+        distribution
+    }
+
+    /// Members hold the same `order` as leader, after moving to their place if needed
+    fn hold_distribution(
+        &self,
+        leader: &Individual,
+        order: &Order,
+    ) -> Vec<(IndividualIndex, Vec<Order>)> {
+        let_some!(
+            places = self.formation_places(leader.position),
+            return vec![]
+        );
+        let hold = FORMATION_HOLD_TOLERANCE.pixels(&self.world.w);
+
+        places
+            .into_iter()
+            .map(|(member, position)| {
+                let member_ = self.world.individual(member);
+                let near = |p: Vec2| p.distance(Vec2::from(position)) <= hold;
+                // Holding a position (whatever the hold order is: squad may switch from hide to defend, etc.)
+                let holding = member_.orders.first().is_some_and(Order::holds);
+                let moving_near = match member_.orders.as_slice() {
+                    [moving @ (Order::SneakTo(p) | Order::MoveFastTo(p)), o]
+                        if o.holds() && near((*p).into()) =>
+                    {
+                        Some(moving.clone())
+                    }
+                    _ => None,
+                };
+
+                let orders = if position.almost_equal(member_.position, POSITION_TOLERANCE)
+                    // Already holding near its place: don't move for a small place change
+                    || (holding && near(member_.position.into()))
+                {
+                    vec![order.clone()]
+                } else if let Some(moving) = moving_near {
+                    // Already moving to a place near this one
+                    vec![moving, order.clone()]
+                } else if self.threatened(member) {
+                    // Under threat, soldiers crawl to their place instead of standing up
+                    vec![Order::SneakTo(position), order.clone()]
+                } else {
+                    vec![Order::MoveFastTo(position), order.clone()]
+                };
+                (member, orders)
+            })
+            .collect()
     }
 
     /// Formation places of squad members (leader excluded) when leader stands at `reference`, for
@@ -263,6 +307,7 @@ impl Processor<'_> {
                 })
     }
 
+    // FIXME BS NOW: refactor / split to better readability
     /// Find places according to formation and position. When `fire` (direction, height) is given,
     /// places individual which can't fire in this direction to the nearest tile which can.
     #[allow(clippy::too_many_arguments)]
@@ -285,7 +330,25 @@ impl Processor<'_> {
             .map(|p| WorldVec2::new(p.x, p.y))
             .collect();
         if let Some((fire, z)) = fire {
-            available = self.fireable_positions(z, available, fire);
+            let leader_tile = WorldTileIndex::try_from_pixels(
+                WorldVec2::new(reference.x, reference.y),
+                &self.world.w,
+            );
+            available = match leader_tile {
+                Some(leader_tile) => {
+                    let key = FormationPlacesKey {
+                        leader_tile,
+                        direction: fire.angle(V::Server).0.to_degrees().round() as i32,
+                        count,
+                    };
+                    self.index
+                        .formation_places()
+                        .get_or_insert_with(squad_i, key, || {
+                            self.fireable_positions(z, available, fire)
+                        })
+                }
+                None => self.fireable_positions(z, available, fire),
+            };
         }
         tracing::trace!(name="individual-step-distribute-formation", i=?self.i, squad_i=?squad_i, reference=?reference, direction=?direction, angle=?angle, available_positions=?available);
 
@@ -331,6 +394,8 @@ impl Processor<'_> {
         positions: Vec<WorldVec2>,
         direction: Direction,
     ) -> Vec<WorldVec2> {
+        #[cfg(test)]
+        FIREABLE_COMPUTATIONS.with(|c| c.set(c.get() + 1));
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
         let distance = FORMATION_MIN_FIRE;

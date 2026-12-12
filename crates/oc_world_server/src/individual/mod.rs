@@ -15,7 +15,7 @@ mod accomplish;
 mod act;
 pub mod death;
 mod decide;
-mod distribute;
+pub mod distribute;
 mod embarked;
 mod gesture;
 pub mod situation;

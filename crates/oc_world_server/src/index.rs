@@ -1,5 +1,8 @@
 use oc_utils::index::{AtIndex, IndexType};
 use std::ops::{Deref, DerefMut};
+use std::time::Duration;
+
+use crate::cache::KeyedCache;
 
 use oc_geo::region::Region;
 use oc_geo::tile::TileXy;
@@ -58,7 +61,24 @@ pub struct Indexes {
     tiles_wrecks: SizedIndex<WreckIndex>,
     individuals_squad: Vec<SquadIndex>,
     side_individuals: BySide<Vec<IndividualIndex>>,
+    /// Squads formation places permitting to fire (see [`FormationPlacesKey`])
+    formation_places: KeyedCache<SquadIndex, FormationPlacesKey, Vec<WorldVec2>>,
 }
+
+/// Formation places permitting to fire depend on leader tile, fire direction and members count.
+/// Leader moving inside its tile (or small direction changes) reuses them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FormationPlacesKey {
+    pub leader_tile: WorldTileIndex,
+    // FIXME BS NOW: use Degrees super type
+    /// Fire direction angle (degrees, rounded)
+    pub direction: i32,
+    pub count: usize,
+}
+
+/// Formation places are recomputed at least this often, to take into account world changes not
+/// part of [`FormationPlacesKey`] (like smoke or destroyed walls)
+const FORMATION_PLACES_CACHE_TTL: Duration = Duration::from_secs(5);
 
 impl Indexes {
     pub fn new(world: &World, w: &WorldConfig) -> Self {
@@ -153,7 +173,12 @@ impl Indexes {
             regions_vehicles,
             individuals_squad,
             side_individuals,
+            formation_places: KeyedCache::new(FORMATION_PLACES_CACHE_TTL),
         }
+    }
+
+    pub fn formation_places(&self) -> &KeyedCache<SquadIndex, FormationPlacesKey, Vec<WorldVec2>> {
+        &self.formation_places
     }
 
     /// `i` is the position of the crater in `World::craters`
