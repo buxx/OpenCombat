@@ -298,12 +298,10 @@ impl<'x, E: Client> Processor<'x, E> {
     {
         let mut index_effects = vec![];
         let mut region_changes = vec![];
+        let mut messages = Vec::with_capacity(effects.len());
 
         for (i, (region, effect), update) in effects {
-            // Broadcast the update
-            let filter = Listening::Regions(vec![region]);
-            let messages = vec![i.to_network_update(update)];
-            self.ctx.broadcast(filter, messages);
+            messages.push((region, i.to_network_update(update).into()));
 
             if let Some(effect) = effect {
                 if let Effect::Region { before, after } = effect {
@@ -311,6 +309,11 @@ impl<'x, E: Client> Processor<'x, E> {
                 }
                 index_effects.push(i.to_index_effect(effect));
             }
+        }
+
+        // Broadcast updates, one batch by region
+        for (filter, messages) in crate::routing::regions_messages(messages) {
+            self.ctx.broadcast(filter, messages);
         }
 
         // Update indexes with one write lock for the whole batch (perf)

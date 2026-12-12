@@ -116,6 +116,21 @@ impl<T: Clone + PartialEq + Hash + std::cmp::Eq> Listeners<T> {
     }
 }
 
+/// Messages grouped by region (keeping their order), to broadcast one batch to each region
+/// listeners (listeners are resolved once by region instead of once by message)
+pub fn regions_messages(
+    messages: impl IntoIterator<Item = (WorldRegionIndex, oc_network::ToClient)>,
+) -> Vec<(Listening, Vec<oc_network::ToClient>)> {
+    let mut grouped: FxHashMap<WorldRegionIndex, Vec<oc_network::ToClient>> = FxHashMap::default();
+    for (region, message) in messages {
+        grouped.entry(region).or_default().push(message);
+    }
+    grouped
+        .into_iter()
+        .map(|(region, messages)| (Listening::Regions(vec![region]), messages))
+        .collect()
+}
+
 #[derive(Debug, Clone)]
 pub enum Listening {
     Any,
@@ -139,5 +154,47 @@ impl Listening {
             | Listening::EnterBorder(_, _)
             | Listening::ExitBorder(_, _) => true,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oc_network::ToClient;
+
+    use super::*;
+
+    /// Smoke message whose first tile index identifies it
+    fn message(id: u64) -> ToClient {
+        ToClient::Smoke(
+            WorldRegionIndex(0),
+            vec![(
+                oc_geo::tile::WorldTileIndex(id),
+                oc_utils::percent::Percent::ZERO,
+            )],
+        )
+    }
+
+    fn id(message: &ToClient) -> u64 {
+        match message {
+            ToClient::Smoke(_, tiles) => tiles[0].0.0,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn test_regions_messages_one_batch_by_region() {
+        let (r1, r2) = (WorldRegionIndex(1), WorldRegionIndex(2));
+        let messages = vec![(r1, message(1)), (r2, message(2)), (r1, message(3))];
+
+        let mut batches: Vec<(Vec<WorldRegionIndex>, Vec<u64>)> = regions_messages(messages)
+            .into_iter()
+            .map(|(filter, messages)| match filter {
+                Listening::Regions(regions) => (regions, messages.iter().map(id).collect()),
+                _ => unreachable!(),
+            })
+            .collect();
+        batches.sort_by_key(|(regions, _)| regions[0].0);
+
+        assert_eq!(batches, vec![(vec![r1], vec![1, 3]), (vec![r2], vec![2])]);
     }
 }

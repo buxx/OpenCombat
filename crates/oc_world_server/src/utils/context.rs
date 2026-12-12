@@ -13,11 +13,14 @@ use oc_root::side::Side;
 use crate::tracker::Tracker;
 use crate::{routing::Listening, runner::Signal, state::State};
 
+/// Message for a client. Shared (not cloned) when broadcast to several clients.
+pub type Outgoing<E> = (E, Arc<ToClient>);
+
 #[derive(Clone)]
 pub struct Context<E: Client> {
     pub cpus: usize,
     pub state: Arc<State<E>>,
-    pub output: Sender<(E, ToClient)>,
+    pub output: Sender<Outgoing<E>>,
     #[cfg(feature = "tracker")]
     pub tracker: Tracker,
     #[cfg(feature = "debug")]
@@ -31,7 +34,7 @@ pub struct Context<E: Client> {
 impl<E: Client> Context<E> {
     pub fn new(
         state: Arc<State<E>>,
-        output: Sender<(E, ToClient)>,
+        output: Sender<Outgoing<E>>,
         #[cfg(feature = "tracker")] tracker: Tracker,
         #[cfg(feature = "debug")] direct: Option<(E, Side)>,
         stopped: Arc<AtomicBool>,
@@ -62,8 +65,13 @@ impl<E: Client> Context<E> {
 
     pub fn broadcast<T>(&self, filter: Listening, messages: Vec<T>)
     where
-        T: Clone + Into<ToClient>,
+        T: Into<ToClient>,
     {
+        let messages: Vec<Arc<ToClient>> = messages
+            .into_iter()
+            .map(|message| Arc::new(message.into()))
+            .collect();
+
         #[cfg(feature = "debug")]
         let direct = {
             // In cases like e2e tests, we want ensure gui receive all event. So, send all events
@@ -71,8 +79,7 @@ impl<E: Client> Context<E> {
                 && filter.match_side(*side)
             {
                 for message in &messages {
-                    let message = message.clone().into();
-                    self.output.send((direct.clone(), message)).unwrap() // TODO
+                    self.output.send((direct.clone(), message.clone())).unwrap() // TODO
                 }
             }
             self.direct.as_ref().map(|(direct, _)| direct)
@@ -81,17 +88,21 @@ impl<E: Client> Context<E> {
         #[cfg(not(feature = "debug"))]
         let direct: Option<&E> = None;
 
-        let listeners = self.state.listeners();
-
         // Direct endpoint already received messages, others (like a recorder) use their filters
-        for listener in listeners
+        let listeners: Vec<E> = self
+            .state
+            .listeners()
             .find(filter)
             .into_iter()
             .filter(|l| Some(l) != direct)
-        {
-            for message in &messages {
-                let pkg = (listener.clone(), message.clone().into());
-                self.output.send(pkg).unwrap() // TODO
+            .collect();
+
+        // Each message sent to all listeners in a row (network encodes it once for all of them)
+        for message in &messages {
+            for listener in &listeners {
+                self.output
+                    .send((listener.clone(), message.clone()))
+                    .unwrap() // TODO
             }
         }
     }

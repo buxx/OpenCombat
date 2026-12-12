@@ -51,7 +51,7 @@ pub enum Signal {
 pub struct Runner<E: Client> {
     config: ServerConfig,
     state: Arc<State<E>>,
-    output: Sender<(E, ToClient)>,
+    output: Sender<crate::utils::context::Outgoing<E>>,
     #[cfg(feature = "tracker")]
     tracker: Tracker,
     #[cfg(feature = "debug")]
@@ -70,7 +70,7 @@ impl<E: Client> Runner<E> {
     pub fn embedded(
         config: ServerConfig,
         state: Arc<State<E>>,
-        output: Sender<(E, ToClient)>,
+        output: Sender<crate::utils::context::Outgoing<E>>,
         #[cfg_attr(not(feature = "debug"), allow(unused_variables))] gui: E,
         #[cfg_attr(not(feature = "debug"), allow(unused_variables))] side: Side,
         end: EndPolicy,
@@ -90,7 +90,7 @@ impl<E: Client> Runner<E> {
     pub fn new(
         config: ServerConfig,
         state: Arc<State<E>>,
-        output: Sender<(E, ToClient)>,
+        output: Sender<crate::utils::context::Outgoing<E>>,
         #[cfg(feature = "tracker")] tracker: Tracker,
         #[cfg(feature = "debug")] direct: Option<(E, Side)>,
         end: EndPolicy,
@@ -419,7 +419,10 @@ impl<E: Client> Runner<E> {
                             persist_end,
                         );
                         output
-                            .send((endpoint.clone(), ToClient::GameConfig(Box::new(config))))
+                            .send((
+                                endpoint.clone(),
+                                std::sync::Arc::new(ToClient::GameConfig(Box::new(config))),
+                            ))
                             .unwrap(); // TODO
                     }
                     Event::Disconnected(endpoint) => state.listeners_mut().remove(&endpoint),
