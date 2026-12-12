@@ -23,12 +23,6 @@ oc_utils::index_type! {
     pub struct VehicleIndex(pub u64);
 }
 
-// FIXME BS NOW: probably not required now as Progress is f32: delete it ?
-/// A weapon is loaded when its reload progress reach this value
-pub const LOADED: Progress = Progress::DONE;
-// FIXME BS NOW: probably not required now as Progress is f32: delete it ?
-/// A weapon is aimed when its aim progress reach this value
-pub const AIMED: Progress = Progress::DONE;
 /// Tolerance (pixels) to consider the vehicle reached its destination
 pub const DESTINATION_TOLERANCE: f32 = 5.0;
 
@@ -98,14 +92,14 @@ impl WeaponState {
         };
 
         Self {
-            reload_progress: LOADED,
+            reload_progress: Progress::DONE,
             aim_progress: Progress::ZERO,
             ammo,
         }
     }
 
     pub fn loaded(&self) -> bool {
-        self.reload_progress >= LOADED
+        self.reload_progress.is_done()
     }
 }
 

@@ -13,7 +13,7 @@ use oc_root::{
     utils::Progress,
 };
 use oc_utils::{index::AtIndex, random::aim_with_inaccuracy};
-use oc_vehicle::{Ammo, LOADED, Update as VehicleUpdate, Vehicle, WeaponState};
+use oc_vehicle::{Ammo, Update as VehicleUpdate, Vehicle, WeaponState};
 
 use super::{OtherUpdates, Processor, VehicleUpdates};
 use crate::runner::update::Update as RunnerUpdate;
@@ -137,7 +137,7 @@ impl Processor<'_> {
         };
         let updates = vec![
             VehicleUpdate::SetAmmo(gun.i, ammo),
-            VehicleUpdate::SetReloadProgress(gun.i, LOADED),
+            VehicleUpdate::SetReloadProgress(gun.i, Progress::DONE),
         ];
         let sound = gun.weapon.reload_sound().map(|sound| {
             RunnerUpdate::PlaySoundWithGeo(
