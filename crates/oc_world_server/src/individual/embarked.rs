@@ -1753,7 +1753,7 @@ mod tests {
         assert!(
             updates.contains(&vehicle_update(oc_vehicle::Update::SetReloadProgress(
                 VehicleWeaponIndex(1),
-                oc_vehicle::LOADED
+                oc_root::utils::Progress::DONE
             )))
         );
         assert_eq!(bullets_fired(&updates), None);

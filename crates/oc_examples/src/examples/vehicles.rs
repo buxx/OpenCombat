@@ -160,7 +160,7 @@ impl TankSetup {
             chassis,
             turret,
             crew: vec![CrewRole::Driver],
-            reload_progress: oc_vehicle::LOADED,
+            reload_progress: oc_root::utils::Progress::DONE,
             shells: 0,
             ordered: true,
         }
