@@ -397,11 +397,19 @@ fn squad_covers(
         .iter()
         .filter(|p| near(p))
         .map(|p| (*p, CandidateKind::Interior));
-    let opens = grid(center, radius.pixels(&world.w), COVER_STEP.pixels(&world.w))
-        .into_iter()
-        .filter_map(|p| tile_center(world, p))
-        .filter(|p| near(p) && is_walkable(world, *p))
-        .map(|p| (p, CandidateKind::Open));
+    // Grid points are snapped to their tile center (moved by half a tile diagonal at most), then
+    // filtered by distance (`near`)
+    let half_tile_diagonal = world.w.geo_pixels_per_tile() as f32 * std::f32::consts::SQRT_2 / 2.;
+    let opens = grid(
+        center,
+        radius.pixels(&world.w),
+        COVER_STEP.pixels(&world.w),
+        half_tile_diagonal,
+    )
+    .into_iter()
+    .filter_map(|p| tile_center(world, p))
+    .filter(|p| near(p) && is_walkable(world, *p))
+    .map(|p| (p, CandidateKind::Open));
 
     interiors
         .chain(opens)
@@ -421,12 +429,14 @@ fn squad_covers(
         .collect()
 }
 
-/// Positions each `step` (pixels) in the circle of `radius` (pixels) around `center`
-fn grid(center: WorldVec2, radius: f32, step: f32) -> Vec<WorldVec2> {
+/// Positions each `step` (pixels) in the square of `radius` (pixels) around `center`, except the
+/// ones farther than `radius + margin` from it (out of the circle)
+fn grid(center: WorldVec2, radius: f32, step: f32, margin: f32) -> Vec<WorldVec2> {
     let count = (radius / step).floor() as i32;
+    let max = radius + margin;
     (-count..=count)
         .flat_map(|dy| (-count..=count).map(move |dx| (dx, dy)))
-        .filter(|(dx, dy)| ((dx * dx + dy * dy) as f32) * step * step <= radius * radius)
+        .filter(|(dx, dy)| ((dx * dx + dy * dy) as f32) * step * step <= max * max)
         .map(|(dx, dy)| WorldVec2::new(center.x + dx as f32 * step, center.y + dy as f32 * step))
         .collect()
 }
@@ -812,11 +822,23 @@ mod tests {
     #[test]
     fn grid_is_a_circle() {
         let center = p(50., 50.);
-        let points = grid(center, 10., 5.);
+        let points = grid(center, 10., 5., 0.);
 
         assert!(points.iter().all(|p| p.distance(center) <= 10.));
         // Center, 2 by axis direction, 4 diagonal neighbours
         assert_eq!(points.len(), 13);
+    }
+
+    /// Grid points are snapped to their tile center afterward: points just outside the circle
+    /// (within `margin`) are kept, their tile center may be inside it
+    #[test]
+    fn grid_circle_keeps_margin() {
+        let center = p(50., 50.);
+        let points = grid(center, 10., 5., 2.);
+
+        // At 11.18 pixels from center
+        assert!(points.contains(&p(60., 55.)));
+        assert!(points.iter().all(|p| p.distance(center) <= 12.));
     }
 
     #[test]
