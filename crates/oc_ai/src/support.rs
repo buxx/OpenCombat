@@ -148,7 +148,7 @@ mod tests {
 
     /// Second half of the battle. Squad at (0, 0), seen enemies: a group of 3 around (200, 0), a
     /// lone one at (100, 100)
-    fn perception() -> Perception {
+    fn perception() -> Perception<'static> {
         Perception {
             side: Side::A,
             pixels_per_meter: 1.0,
@@ -176,6 +176,7 @@ mod tests {
             enemy_spawns: vec![],
             candidates: vec![],
             covers: vec![],
+            lazy_covers: Default::default(),
         }
     }
 

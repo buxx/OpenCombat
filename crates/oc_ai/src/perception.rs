@@ -16,7 +16,7 @@ use oc_world::{
 /// would have (enemies are only those currently seen by an individual of the side), except
 /// [`FlagView::enemies`] (AI cheat).
 #[derive(Debug, Clone)]
-pub struct Perception {
+pub struct Perception<'a> {
     pub side: Side,
     /// World distance unit (pixels) for one meter
     pub pixels_per_meter: f32,
@@ -41,6 +41,49 @@ pub struct Perception {
     /// Cover positions of squads in contact with enemy or under fire, protecting them from their
     /// enemy (only during fight phase, see [`Perception::with_covers`])
     pub covers: Vec<(SquadIndex, Candidate)>,
+    /// Cover positions computed only when a decision needs them (see
+    /// [`Perception::with_lazy_covers`])
+    pub lazy_covers: LazyCovers<'a>,
+}
+
+/// Cover positions of squads, computed (once) the first time they are asked: computing them is
+/// expensive and most decisions don't need them
+#[derive(Clone, Default)]
+pub struct LazyCovers<'a> {
+    squads: std::collections::HashMap<SquadIndex, std::cell::OnceCell<Vec<Candidate>>>,
+    compute: Option<std::rc::Rc<dyn Fn(SquadIndex) -> Vec<Candidate> + 'a>>,
+}
+
+impl<'a> LazyCovers<'a> {
+    /// Covers of given `squads`, computed with `compute`
+    pub fn new(
+        squads: impl IntoIterator<Item = SquadIndex>,
+        compute: impl Fn(SquadIndex) -> Vec<Candidate> + 'a,
+    ) -> Self {
+        Self {
+            squads: squads
+                .into_iter()
+                .map(|squad| (squad, std::cell::OnceCell::new()))
+                .collect(),
+            compute: Some(std::rc::Rc::new(compute)),
+        }
+    }
+
+    /// Covers of `squad` (computed at first call), empty if squad has no cover to compute
+    pub fn of(&self, squad: SquadIndex) -> &[Candidate] {
+        match (self.squads.get(&squad), &self.compute) {
+            (Some(cell), Some(compute)) => cell.get_or_init(|| compute(squad)),
+            _ => &[],
+        }
+    }
+}
+
+impl std::fmt::Debug for LazyCovers<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LazyCovers")
+            .field("squads", &self.squads)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Position where a squad leader can be placed during deployment, or can take cover during fight
@@ -130,7 +173,7 @@ impl FlagView {
     }
 }
 
-impl Perception {
+impl<'w> Perception<'w> {
     /// What `side` knows about the battle from `world`. Deployment knowledge (placed squads,
     /// candidates) must be added with [`Perception::with_placed`] and
     /// [`Perception::with_candidates`].
@@ -148,6 +191,7 @@ impl Perception {
             enemy_spawns: enemy_spawns(world, side),
             candidates: vec![],
             covers: vec![],
+            lazy_covers: LazyCovers::default(),
         }
     }
 
@@ -211,6 +255,12 @@ impl Perception {
         self
     }
 
+    /// Set cover positions of squads computed when asked (see [`LazyCovers`])
+    pub fn with_lazy_covers(mut self, covers: LazyCovers<'w>) -> Self {
+        self.lazy_covers = covers;
+        self
+    }
+
     /// True if an enemy is seen by members of `squad`
     pub fn in_contact(&self, squad: SquadIndex) -> bool {
         self.enemies.iter().any(|e| e.seen_by.contains(&squad))
@@ -222,6 +272,7 @@ impl Perception {
             .iter()
             .filter(move |(s, _)| *s == squad)
             .map(|(_, c)| c)
+            .chain(self.lazy_covers.of(squad))
     }
 
     /// Distance between two positions

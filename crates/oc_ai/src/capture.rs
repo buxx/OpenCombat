@@ -55,7 +55,7 @@ fn spread(
 }
 
 /// Flags not controlled by the side
-fn flags_to_capture(perception: &Perception) -> Vec<&FlagView> {
+fn flags_to_capture<'p>(perception: &'p Perception) -> Vec<&'p FlagView> {
     perception
         .flags
         .iter()

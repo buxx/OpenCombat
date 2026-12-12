@@ -202,7 +202,7 @@ mod tests {
     use crate::perception::{Candidate, CandidateKind, EnemyView, FlagView};
     use crate::ratio::{BattleProgress, Cover, Losses, Morale};
 
-    fn perception(phase: BattlePhase) -> Perception {
+    fn perception(phase: BattlePhase) -> Perception<'static> {
         Perception {
             side: Side::B,
             pixels_per_meter: 1.0,
@@ -236,6 +236,7 @@ mod tests {
             enemy_spawns: vec![],
             candidates: vec![],
             covers: vec![],
+            lazy_covers: Default::default(),
         }
     }
 
@@ -337,7 +338,7 @@ mod tests {
     }
 
     /// Squad 3 at (0, 0) sees enemy 7 at (100, 0)
-    fn contact() -> Perception {
+    fn contact() -> Perception<'static> {
         let mut perception = perception(BattlePhase::Fight);
         perception.enemies = vec![EnemyView {
             index: IndividualIndex(7),
@@ -437,7 +438,7 @@ mod tests {
 
     /// Squad 3 at (0, 0) is shot at by an unseen enemy inside the flag at (10, 0) (enemy at
     /// (100, 0))
-    fn under_fire() -> Perception {
+    fn under_fire() -> Perception<'static> {
         let mut perception = perception(BattlePhase::Fight);
         perception.squads[0].under_fire = true;
         perception.flags[1].enemies = vec![WorldVec2::new(100.0, 0.0)];
@@ -502,7 +503,7 @@ mod tests {
 
     /// Squad 3 at (0, 0) attacks flag at (1000, 0), enemy 7 at (100, 20) is seen by another
     /// squad
-    fn enemy_known() -> Perception {
+    fn enemy_known() -> Perception<'static> {
         let mut perception = perception(BattlePhase::Fight);
         perception.enemies = vec![EnemyView {
             index: IndividualIndex(7),
@@ -709,7 +710,7 @@ mod tests {
 
     /// Squads 3 (at (0, 0)) and 4 (at (0, 20)) attack flag at (1000, 0), enemy 7 at (100, 0) is
     /// seen by another squad
-    fn two_squads_under_threat() -> Perception {
+    fn two_squads_under_threat() -> Perception<'static> {
         let mut perception = enemy_known();
         perception.enemies[0].position = WorldVec2::new(100.0, 0.0);
         let mut second = perception.squads[0].clone();

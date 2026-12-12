@@ -349,8 +349,12 @@ impl<E: Client> Runner<E> {
         let mut ai = crate::ai::Ai::from_config(config);
 
         spawn_ticker(self.context(), Kind::Ai, true, move |ctx| {
-            let perception = ai.perceive(&ctx.state.world(), &ctx.state.indexes());
-            let commands = ai.decide(&perception);
+            // World read while deciding: covers are computed only if the decision needs them
+            let commands = {
+                let (world, indexes) = (ctx.state.world(), ctx.state.indexes());
+                let perception = ai.perceive(&world, &indexes);
+                ai.decide(&perception)
+            };
             true_!(!commands.is_empty(), return);
             let updates = ai.updates(&ctx.state.world(), &ctx.state.indexes(), commands);
             update::update_all(ctx, updates);
