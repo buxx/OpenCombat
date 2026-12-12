@@ -34,7 +34,6 @@ use oc_world::morale::Morale;
 use oc_world::smoke::SmokeCloud;
 use oc_world::support::PendingSupport;
 use oc_world::tile::AlteredTile;
-use oc_world::visibility::Visibilities;
 use oc_world::visibility::Visibility;
 use rustc_hash::FxHashMap;
 
@@ -349,10 +348,10 @@ impl<E: Client> super::State<E> {
         let visibilities = {
             let mut world = self.world_mut();
             let count = world.individuals().len();
-            world.visibilities = Visibilities::empty(count);
+            world.visibilities.reset(count);
 
-            for (i1, i2, visibility) in individuals.clone() {
-                *world.visibilities.at_mut(i1).at_mut(i2) = visibility;
+            for (i1, i2, visibility) in &individuals {
+                *world.visibilities.at_mut(*i1).at_mut(*i2) = visibility.clone();
             }
             update_traces(&mut world, &individuals);
             individuals

@@ -734,14 +734,10 @@ impl Processor<'_> {
     ) -> FireOpacity {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
-        let ignore: Vec<_> = self
-            .world
-            .individual(self.i)
-            .embarked
-            .map(|(v, _)| v)
-            .into_iter()
-            .chain(target_vehicle)
-            .collect();
+        let ignore = [
+            self.world.individual(self.i).embarked.map(|(v, _)| v),
+            target_vehicle,
+        ];
         let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
             path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
         };

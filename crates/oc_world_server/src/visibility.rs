@@ -7,7 +7,6 @@ use oc_root::{
     WcfgFrom, WorldConfig,
     opacity::{CumulatedOpacity, FireOpacity},
 };
-use oc_utils::index::AtIndex;
 use oc_utils::{d2::Xy, polygon::Polygon};
 use oc_vehicle::VehicleIndex;
 use oc_world::{World, visibility::Visibility};
@@ -23,13 +22,28 @@ pub struct Processor<'a> {
 
 impl<'a> Processor<'a> {
     /// Visibilities of all opposite sides pairs
-    #[allow(dead_code)]
+    #[cfg(any(test, feature = "bench"))]
     pub fn compute(&self) -> Vec<(IndividualIndex, IndividualIndex, Visibility)> {
+        let cache = self.tick_cache();
         let a = self.index.side_individuals(Side::A);
         let b = self.index.side_individuals(Side::B);
-        let mut visibilities = self.compute_individuals_for(a, b);
-        visibilities.extend(self.compute_individuals_for(b, a));
+        let mut visibilities = self.compute_individuals_for(a, b, &cache);
+        visibilities.extend(self.compute_individuals_for(b, a, &cache));
         visibilities
+    }
+
+    /// Inputs shared by all pairs of a visibility tick, computed once
+    pub fn tick_cache(&self) -> VisibilityTickCache {
+        // FIXME BS NOW: BySide a-t-il du sens ? S on stock le Vec de tous les individuals (dans chaque Side) -> non
+        let occupied =
+            BySide::from_fn(|side| self.occupied_interiors(self.index.side_individuals(side)));
+        // FIXME BS NOW: BySide a-t-il du sens ? S on stock le Vec de tous les individuals (dans chaque Side) -> non
+        let hidden_by_interior =
+            BySide::from_fn(|side| self.world.hidden_by_interiors(side, &occupied[side]));
+        VisibilityTickCache {
+            hidden_by_interior,
+            vehicles_sights: self.vehicles_sights(),
+        }
     }
 
     /// For each world interior, tells if one of given individuals is inside it
@@ -52,11 +66,10 @@ impl<'a> Processor<'a> {
         &self,
         watchers: &[IndividualIndex],
         targets: &[IndividualIndex],
+        cache: &VisibilityTickCache,
     ) -> Vec<(IndividualIndex, IndividualIndex, Visibility)> {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
-        let occupied =
-            BySide::from_fn(|side| self.occupied_interiors(self.index.side_individuals(side)));
 
         let compute_pair = |i1: &IndividualIndex, i2: &IndividualIndex| {
             tracing::trace!(name = "visibility-processor-compute", i1=?i1, i2=?i2);
@@ -73,20 +86,7 @@ impl<'a> Processor<'a> {
                 return None;
             }
 
-            // Individuals inside an interior are hidden from opposite having nobody inside it,
-            // except when they stand on an altered tile.
-            let on_altered_tile = self.world.altered_tiles.at(individual2.tile).is_some();
-            let occupied = &occupied[individual1.side];
-            let hidden_by_interior = !on_altered_tile
-                && self
-                    .world
-                    .interiors
-                    .iter()
-                    .zip(occupied)
-                    .any(|(interior, occupied)| {
-                        !occupied && interior.contains(individual2.position.into())
-                    });
-            if hidden_by_interior {
+            if cache.hidden_by_interior(individual1.side, *i2) {
                 tracing::trace!(name="visibility-processor-compute-in-interior", i1=?i1, i2=?i2);
                 return Some((*i1, *i2, Visibility::default()));
             }
@@ -101,11 +101,7 @@ impl<'a> Processor<'a> {
             let modifier = target_modifier(individual2);
 
             // Watcher and target own vehicles (when embarked) don't block the view
-            let ignore: Vec<VehicleIndex> = [individual1.embarked, individual2.embarked]
-                .into_iter()
-                .flatten()
-                .map(|(vehicle, _)| vehicle)
-                .collect();
+            let ignore = embarked_vehicles([individual1, individual2]);
             let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
                 path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
             };
@@ -130,8 +126,9 @@ impl<'a> Processor<'a> {
     pub fn compute_vehicles_for(
         &self,
         watchers: &[IndividualIndex],
+        cache: &VisibilityTickCache,
     ) -> Vec<(IndividualIndex, VehicleIndex, Visibility)> {
-        let vehicles = self.vehicles_sights();
+        let vehicles = &cache.vehicles_sights;
         if vehicles.is_empty() {
             return vec![];
         }
@@ -139,7 +136,7 @@ impl<'a> Processor<'a> {
         // Watchers are independent: compute them in parallel, keeping order
         watchers
             .par_iter()
-            .flat_map_iter(|i1| self.watcher_vehicles_visibilities(*i1, &vehicles))
+            .flat_map_iter(|i1| self.watcher_vehicles_visibilities(*i1, vehicles))
             .collect::<Vec<_>>()
     }
 
@@ -177,12 +174,7 @@ impl<'a> Processor<'a> {
             .filter(|vehicle| vehicle.side != watcher.side)
             .map(|vehicle| {
                 // Watcher own vehicle (when embarked) and target vehicle don't block the view
-                let ignore: Vec<VehicleIndex> = watcher
-                    .embarked
-                    .map(|(vehicle, _)| vehicle)
-                    .into_iter()
-                    .chain([vehicle.i])
-                    .collect();
+                let ignore = [watcher.embarked.map(|(vehicle, _)| vehicle), Some(vehicle.i)];
                 let visibility = self.chassis_visibility(from, &vehicle.points, &ignore);
                 tracing::trace!(name = "visibility-processor-compute-vehicle", i1=?i1, i2=?vehicle.i, visible=visibility.visible);
                 (i1, vehicle.i, visibility)
@@ -195,7 +187,7 @@ impl<'a> Processor<'a> {
         &self,
         from: oc_root::geo::WorldVec3,
         points: &[oc_root::geo::WorldVec3],
-        ignore: &[VehicleIndex],
+        ignore: &[Option<VehicleIndex>],
     ) -> Visibility {
         let (w, mod_) = (&self.world.w, &self.world.mod_);
         let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
@@ -207,6 +199,30 @@ impl<'a> Processor<'a> {
             .min_by(|a, b| a.opacity.0.total_cmp(&b.opacity.0))
             .unwrap_or_default()
     }
+}
+
+/// Visibility tick inputs which depend only on the world state at tick start, not on pairs.
+/// Built once by tick (see [`Processor::tick_cache`]) and shared by all chunks: at most one tick
+/// stale, as chunked computation already is.
+pub struct VisibilityTickCache {
+    /// By watcher side, by individual index: hidden by an interior (see
+    /// [`Processor::hidden_by_interior`])
+    hidden_by_interior: BySide<Vec<bool>>,
+    vehicles_sights: Vec<VehicleSight>,
+}
+
+impl VisibilityTickCache {
+    pub fn hidden_by_interior(&self, watcher_side: Side, target: IndividualIndex) -> bool {
+        self.hidden_by_interior[watcher_side]
+            .get(target.0 as usize)
+            .copied()
+            .unwrap_or(false)
+    }
+}
+
+/// Vehicles of given individuals when embarked (they don't block the view between them)
+fn embarked_vehicles(individuals: [&Individual; 2]) -> [Option<VehicleIndex>; 2] {
+    individuals.map(|i| i.embarked.map(|(vehicle, _)| vehicle))
 }
 
 /// Vehicle points to test for its visibility
@@ -310,7 +326,7 @@ pub fn path_objects_at(
     mod_: &oc_mod::Mod,
     world: &World,
     indexes: &Indexes,
-    ignore: &[VehicleIndex],
+    ignore: &[Option<VehicleIndex>],
     at: Xy,
     z: f32,
     out: &mut Vec<oc_lov::Step>,
@@ -332,11 +348,9 @@ pub fn path_objects_at(
     }
 
     // Vehicle chassis blocks the view
-    if indexes
-        .tile_vehicles(i)
-        .iter()
-        .any(|vehicle| !ignore.contains(vehicle) && world.vehicle(*vehicle).occupies_z(z, w, mod_))
-    {
+    if indexes.tile_vehicles(i).iter().any(|vehicle| {
+        !ignore.contains(&Some(*vehicle)) && world.vehicle(*vehicle).occupies_z(z, w, mod_)
+    }) {
         out.push(oc_lov::Step::opaque());
     }
 
@@ -354,6 +368,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use oc_utils::index::AtIndex;
 
     const WATCHER: IndividualIndex = IndividualIndex(0);
     const TARGET: IndividualIndex = IndividualIndex(1);
@@ -373,6 +388,14 @@ mod tests {
             WorldVec2::new(center.x - 10., center.y + 10.),
         ];
         Interior::new(0, points[0], points, 0., 0., None)
+    }
+
+    fn watcher_on_target(
+        world: &World,
+        indexes: &Indexes,
+    ) -> Vec<(IndividualIndex, IndividualIndex, Visibility)> {
+        let processor = Processor::new(world, indexes);
+        processor.compute_individuals_for(&[WATCHER], &[TARGET], &processor.tick_cache())
     }
 
     /// Side A watcher at (10, 10) and side B target at (50, 50), plus given extra individuals.
@@ -426,8 +449,7 @@ mod tests {
         }
         let indexes = Indexes::new(&world, &w);
 
-        let visibilities =
-            Processor::new(&world, &indexes).compute_individuals_for(&[WATCHER], &[TARGET]);
+        let visibilities = watcher_on_target(&world, &indexes);
 
         let (_, _, visibility) = visibilities
             .into_iter()
@@ -462,8 +484,7 @@ mod tests {
             .for_each(|s| *s = oc_utils::percent::Percent::FULL);
         let indexes = Indexes::new(&world, &w);
 
-        let visibilities =
-            Processor::new(&world, &indexes).compute_individuals_for(&[WATCHER], &[TARGET]);
+        let visibilities = watcher_on_target(&world, &indexes);
 
         let (_, _, visibility) = visibilities.into_iter().next().expect("Pair computed");
         assert!(!visibility.visible);
@@ -496,8 +517,7 @@ mod tests {
             .for_each(|s| *s = oc_utils::percent::Percent::new(smoke as f32));
         let indexes = Indexes::new(&world, &w);
 
-        let visibilities =
-            Processor::new(&world, &indexes).compute_individuals_for(&[WATCHER], &[TARGET]);
+        let visibilities = watcher_on_target(&world, &indexes);
 
         let (_, _, visibility) = visibilities.into_iter().next().expect("Pair computed");
         visibility
@@ -557,8 +577,7 @@ mod tests {
             .make(&w);
         let indexes = Indexes::new(&world, &w);
 
-        let visibilities =
-            Processor::new(&world, &indexes).compute_individuals_for(&[WATCHER], &[TARGET]);
+        let visibilities = watcher_on_target(&world, &indexes);
 
         let (_, _, visibility) = visibilities.into_iter().next().expect("Pair computed");
         assert!(!visibility.visible);
@@ -599,8 +618,7 @@ mod tests {
             .make(&w);
         let indexes = Indexes::new(&world, &w);
 
-        let visibilities =
-            Processor::new(&world, &indexes).compute_individuals_for(&[WATCHER], &[TARGET]);
+        let visibilities = watcher_on_target(&world, &indexes);
 
         let (_, _, visibility) = visibilities.into_iter().next().expect("Pair computed");
         visibility.visible
@@ -692,6 +710,84 @@ mod tests {
             vec![(Side::B, WorldVec3::new(55., 55., 0.))],
             WorldVec3::new(10., 10., 0.)
         ));
+    }
+
+    /// Previous per (watcher, target) pair interior test, kept to pin the cached one
+    fn hidden_by_interior_uncached(world: &World, watcher_side: Side, target: &Individual) -> bool {
+        let occupied: Vec<bool> = world
+            .interiors
+            .iter()
+            .map(|interior| {
+                world.individuals().iter().any(|i| {
+                    i.side == watcher_side
+                        && i.status.can_step()
+                        && interior.contains(i.position.into())
+                })
+            })
+            .collect();
+        world.altered_tiles.at(target.tile).is_none()
+            && world
+                .interiors
+                .iter()
+                .zip(&occupied)
+                .any(|(interior, occupied)| !occupied && interior.contains(target.position.into()))
+    }
+
+    #[test]
+    fn test_visibility_same_with_cache() {
+        let w = world_config();
+        let positions = [
+            (Side::A, WorldVec3::new(10., 10., 0.)),
+            (Side::A, WorldVec3::new(55., 55., 0.)),
+            (Side::A, WorldVec3::new(85., 15., 0.)),
+            (Side::B, WorldVec3::new(50., 50., 0.)),
+            (Side::B, WorldVec3::new(12., 88., 0.)),
+            (Side::B, WorldVec3::new(80., 80., 0.)),
+            (Side::B, WorldVec3::new(30., 70., 0.)),
+        ];
+        let individuals = positions
+            .iter()
+            .map(|(side, position)| {
+                TestIndividual::builder()
+                    .side(*side)
+                    .position(*position)
+                    .build()
+                    .make(&w)
+            })
+            .collect();
+        let interiors = vec![
+            interior_around(WorldVec2::new(50., 50.)),
+            interior_around(WorldVec2::new(15., 85.)),
+            interior_around(WorldVec2::new(85., 15.)),
+        ];
+        let world = TestWorld::builder()
+            .individuals(individuals)
+            .interiors(interiors)
+            .build()
+            .make(&w);
+        let indexes = Indexes::new(&world, &w);
+        let processor = Processor::new(&world, &indexes);
+        let cache = processor.tick_cache();
+
+        for watcher_side in [Side::A, Side::B] {
+            for (i, target) in world.individuals().iter().enumerate() {
+                if target.side == watcher_side {
+                    continue;
+                }
+                assert_eq!(
+                    cache.hidden_by_interior(watcher_side, IndividualIndex(i as u64)),
+                    hidden_by_interior_uncached(&world, watcher_side, target),
+                    "watcher side {watcher_side:?}, target {i}"
+                );
+            }
+        }
+
+        // Whole computation stays the same with one cache for both sides
+        let a = indexes.side_individuals(Side::A);
+        let b = indexes.side_individuals(Side::B);
+        let mut expected = processor.compute_individuals_for(a, b, &cache);
+        expected.extend(processor.compute_individuals_for(b, a, &cache));
+        assert_eq!(processor.compute(), expected);
     }
 
     #[rstest]

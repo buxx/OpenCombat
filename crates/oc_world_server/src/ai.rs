@@ -404,11 +404,7 @@ fn can_fire(
 ) -> bool {
     let w = &world.w;
     // Enemy own vehicle (when embarked) doesn't block the view
-    let ignore: Vec<_> = enemy
-        .embarked
-        .map(|(vehicle, _)| vehicle)
-        .into_iter()
-        .collect();
+    let ignore = [enemy.embarked.map(|(vehicle, _)| vehicle)];
     let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
         path_objects_at(w, &world.mod_, world, indexes, &ignore, xy, z, out)
     };

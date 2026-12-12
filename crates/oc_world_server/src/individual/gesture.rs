@@ -164,11 +164,7 @@ impl Processor<'_> {
         let w = &self.world.w;
         let mod_ = &self.world.mod_;
         // Shooter and target own vehicles (when embarked) don't block the view
-        let ignore: Vec<_> = [individual.embarked, target_.embarked]
-            .into_iter()
-            .flatten()
-            .map(|(vehicle, _)| vehicle)
-            .collect();
+        let ignore = [individual.embarked, target_.embarked].map(|e| e.map(|(vehicle, _)| vehicle));
         let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
             path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
         };
@@ -201,7 +197,7 @@ impl Processor<'_> {
         );
         let tile_z = target_tile.z_pixels(w);
         // Individual own vehicle (when embarked) doesn't block the view
-        let ignore: Vec<_> = individual.embarked.map(|(v, _)| v).into_iter().collect();
+        let ignore = [individual.embarked.map(|(v, _)| v)];
         let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
             path_objects_at(w, mod_, self.world, self.index, &ignore, xy, z, out)
         };

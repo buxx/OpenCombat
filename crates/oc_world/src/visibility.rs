@@ -37,6 +37,18 @@ impl Visibilities {
         Self { values }
     }
 
+    /// Reset all visibilities to default for `count` individuals, reusing memory when the
+    /// individuals count didn't change
+    pub fn reset(&mut self, count: usize) {
+        if self.values.len() != count {
+            *self = Self::empty(count);
+            return;
+        }
+        self.values
+            .iter_mut()
+            .for_each(|row| row.fill(Visibility::default()));
+    }
+
     pub fn for_(&self, i: IndividualIndex) -> &Vec<Visibility> {
         self.values.at(i)
     }
@@ -44,5 +56,31 @@ impl Visibilities {
     #[cfg(feature = "tests")]
     pub fn values_mut(&mut self) -> &mut Vec<Vec<Visibility>> {
         &mut self.values
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_reset_clears_values_in_place() {
+        let mut visibilities = Visibilities::empty(2);
+        visibilities[0][1] = Visibility {
+            visible: true,
+            ..Default::default()
+        };
+
+        visibilities.reset(2);
+        assert!(
+            visibilities
+                .iter()
+                .flatten()
+                .all(|v| *v == Visibility::default())
+        );
+
+        visibilities.reset(3);
+        assert_eq!(visibilities.len(), 3);
+        assert!(visibilities.iter().all(|row| row.len() == 3));
     }
 }
