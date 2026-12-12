@@ -220,37 +220,17 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             vec![]
         }
         Update::RemoveDecor(tiles) => {
-            let mut by_region: FxHashMap<WorldRegionIndex, Vec<WorldTileIndex>> =
-                FxHashMap::default();
-
-            {
-                let mut world = state.world_mut();
-                for i in &tiles {
-                    let region: WorldRegionIndex = (*i).into_(&world.w);
-                    by_region.entry(region).or_default().push(*i);
-                }
-                world.remove_decor(&tiles);
-            }
-
-            by_region
-                .into_iter()
-                .map(|(region, tiles)| {
-                    let message = ToClient::RemovedDecor(region, tiles);
-                    (Listening::Regions(vec![region]), vec![message])
-                })
-                .collect()
+            state.world_mut().remove_decor(&tiles);
+            by_region(&state.w, tiles, |i| *i, ToClient::RemovedDecor)
         }
         Update::AlterTiles(altered) => {
-            let mut by_region: FxHashMap<WorldRegionIndex, Vec<AlteredTile>> = FxHashMap::default();
-
-            let walls = {
-                let mut world = state.world_mut();
-                for altered in &altered {
-                    let region: WorldRegionIndex = altered.i.into_(&world.w);
-                    by_region.entry(region).or_default().push(altered.clone());
-                }
-                world.alter_tiles(altered)
-            };
+            let messages = by_region(
+                &state.w,
+                altered.clone(),
+                |altered| altered.i,
+                ToClient::AlteredTiles,
+            );
+            let walls = state.world_mut().alter_tiles(altered);
 
             // Navmesh triangulation is slow: don't hold the world lock meanwhile
             if let Some(walls) = walls {
@@ -261,13 +241,7 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
                 tracing::debug!(name="navmesh-rebuilt", elapsed=?started.elapsed(), applied=applied);
             }
 
-            by_region
-                .into_iter()
-                .map(|(region, altered)| {
-                    let message = ToClient::AlteredTiles(region, altered);
-                    (Listening::Regions(vec![region]), vec![message])
-                })
-                .collect()
+            messages
         }
     } {
         tracing::trace!(name="runner-update-broadcast", filter=?filter, messages=?messages);
@@ -280,19 +254,26 @@ fn smoke_messages(
     w: &WorldConfig,
     smoke: Vec<(WorldTileIndex, Percent)>,
 ) -> Vec<(Listening, Vec<ToClient>)> {
-    let mut by_region: FxHashMap<WorldRegionIndex, Vec<(WorldTileIndex, Percent)>> =
-        FxHashMap::default();
-    for (i, opacity) in smoke {
-        let region: WorldRegionIndex = i.into_(w);
-        by_region.entry(region).or_default().push((i, opacity));
+    by_region(w, smoke, |(i, _)| *i, ToClient::Smoke)
+}
+
+/// Group `items` by region of their tile (`tile_of`), one `msg` message by region for listeners
+/// of this region
+fn by_region<T>(
+    w: &WorldConfig,
+    items: impl IntoIterator<Item = T>,
+    tile_of: impl Fn(&T) -> WorldTileIndex,
+    msg: impl Fn(WorldRegionIndex, Vec<T>) -> ToClient,
+) -> Vec<(Listening, Vec<ToClient>)> {
+    let mut grouped: FxHashMap<WorldRegionIndex, Vec<T>> = FxHashMap::default();
+    for item in items {
+        let region: WorldRegionIndex = tile_of(&item).into_(w);
+        grouped.entry(region).or_default().push(item);
     }
 
-    by_region
+    grouped
         .into_iter()
-        .map(|(region, smoke)| {
-            let message = ToClient::Smoke(region, smoke);
-            (Listening::Regions(vec![region]), vec![message])
-        })
+        .map(|(region, items)| (Listening::Regions(vec![region]), vec![msg(region, items)]))
         .collect()
 }
 
@@ -601,6 +582,43 @@ mod tests {
     use crate::state::State;
 
     const SHOOTER: IndividualIndex = IndividualIndex(0);
+
+    #[test]
+    fn test_by_region_groups() {
+        // Given: 2 tiles in first region, 1 in last region
+        let w = WorldConfig::new(100, 100)
+            .with_region_width(10)
+            .with_region_height(10);
+        let last = WorldTileIndex(w.tiles_count() - 1);
+        let tiles = vec![WorldTileIndex(0), last, WorldTileIndex(1)];
+        let (first_region, last_region): (WorldRegionIndex, WorldRegionIndex) =
+            (WorldTileIndex(0).into_(&w), last.into_(&w));
+        assert_ne!(first_region, last_region);
+
+        // When
+        let mut grouped: Vec<(WorldRegionIndex, Vec<WorldTileIndex>)> =
+            by_region(&w, tiles, |i| *i, ToClient::RemovedDecor)
+                .into_iter()
+                .map(|(filter, mut messages)| {
+                    assert_eq!(messages.len(), 1);
+                    let Some(ToClient::RemovedDecor(region, tiles)) = messages.pop() else {
+                        panic!("RemovedDecor message expected")
+                    };
+                    assert!(matches!(filter, Listening::Regions(r) if r == vec![region]));
+                    (region, tiles)
+                })
+                .collect();
+        grouped.sort_by_key(|(region, _)| region.0);
+
+        // Then
+        assert_eq!(
+            grouped,
+            vec![
+                (first_region, vec![WorldTileIndex(0), WorldTileIndex(1)]),
+                (last_region, vec![last]),
+            ]
+        );
+    }
 
     fn state() -> State<u64> {
         let w = WorldConfig::new(100, 100);
