@@ -6642,6 +6642,7 @@ dependencies = [
  "getset",
  "oc_ai",
  "oc_deployment",
+ "oc_mod",
  "oc_root",
  "oc_world",
  "serde",

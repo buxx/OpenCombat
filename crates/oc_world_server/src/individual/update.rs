@@ -24,7 +24,7 @@ pub fn write(
 
     let region = individual.region;
     let update = network::Individual::Update(i, update);
-    let update = ToClient::Individual(update);
+    let update = ToClient::Individual(Box::new(update));
     (
         vec![(Listening::Regions(vec![region]), vec![update])],
         effects,

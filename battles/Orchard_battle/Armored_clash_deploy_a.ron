@@ -203,5 +203,6 @@
     ),
     Preset(label: "Bazooka team", count: 2),
     Preset(label: "PIAT team", count: 1),
+    Preset(label: "M2 mortar team", count: 2),
   ],
 )

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use oc_root::physics::Meters;
 use oc_utils::let_some;
 
-use crate::ingame::lov::{DespawnLov, Lov, SpawnLov};
+use crate::ingame::lov::{DespawnLov, Lov, LovPalette, SpawnLov};
 
 #[derive(Debug, Event)]
 pub struct ToggleShowVisibility;
@@ -54,6 +54,7 @@ pub fn show_visibilities(
             sections,
             max: None,
             fade: false,
+            palette: LovPalette::Standard,
             opacity: Some(visibility.opacity),
         }));
     }

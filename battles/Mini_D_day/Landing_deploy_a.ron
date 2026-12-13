@@ -1,5 +1,6 @@
 (
   squads: [
     Preset(label: "Rifle section", count: 20),
+    Preset(label: "M2 mortar team", count: 2),
   ],
 )

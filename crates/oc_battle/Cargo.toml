@@ -22,3 +22,4 @@ getset.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+oc_mod = { path = "../oc_mod" }

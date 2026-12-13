@@ -194,4 +194,54 @@ mod tests {
         let test = Scenario::from_ron_file(battles.join("Test1/scenario_1.ron")).unwrap();
         assert_eq!(test.side(Side::A).ai, AiKind::Defensive);
     }
+
+    #[test]
+    fn scenarios_default_mortar_teams() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mod_ = oc_mod::Mod::load(&root.join("mods/std1"), None).unwrap();
+        let generator = oc_deployment::generator::Generator::new();
+
+        for (path, a_team, b_team) in [
+            (
+                "Dieppe/Dieppe1.ron",
+                "2-inch mortar team",
+                "Granatwerfer team",
+            ),
+            (
+                "Mini_D_day/Landing.ron",
+                "M2 mortar team",
+                "Granatwerfer team",
+            ),
+            (
+                "Mini_D_day/Take_the_town.ron",
+                "M2 mortar team",
+                "Granatwerfer team",
+            ),
+            (
+                "Orchard_battle/Allied_push.ron",
+                "M2 mortar team",
+                "Granatwerfer team",
+            ),
+            (
+                "Orchard_battle/Armored_clash.ron",
+                "M2 mortar team",
+                "Granatwerfer team",
+            ),
+        ] {
+            let scenario = Scenario::from_ron_file(root.join("battles").join(path)).unwrap();
+            for (side, team) in [(Side::A, a_team), (Side::B, b_team)] {
+                let side_ = scenario.side(side);
+                let defaults = &side_.default[..side_.squad_count.min(side_.default.len())];
+                assert!(defaults.iter().any(|l| l == team), "{path} {side:?}");
+                let deployment = generator.generate(&mod_, &side_.deploy).unwrap();
+                let squad = deployment.squads.iter().find(|s| s.label == team).unwrap();
+                assert!(
+                    squad
+                        .individuals
+                        .iter()
+                        .any(|i| i.weapons.support.is_some())
+                );
+            }
+        }
+    }
 }

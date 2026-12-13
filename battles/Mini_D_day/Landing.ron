@@ -4,8 +4,8 @@
   description: "Allied are landing !",
   deploy_a: "Landing_deploy_a.ron",
   deploy_b: "Landing_deploy_b.ron",
-  a_squad_count: 8,
-  b_squad_count: 5,
+  a_squad_count: 9,
+  b_squad_count: 6,
   a_start_spawn_zones: [
     "SouthBeach"
   ],
@@ -22,6 +22,7 @@
     "Rifle section",
     "Rifle section",
     "Rifle section",
+    "M2 mortar team",
   ],
   b_default: [
     "Rifle squad",
@@ -29,6 +30,7 @@
     "Rifle squad",
     "HMG squad",
     "HMG squad",
+    "Granatwerfer team",
   ],
   a_supports: [
     ("Naval bombard", 3),

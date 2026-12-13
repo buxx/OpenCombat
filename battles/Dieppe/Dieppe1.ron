@@ -4,8 +4,8 @@
   description: "todo",
   deploy_a: "Dieppe1_deploy_a.ron",
   deploy_b: "Dieppe1_deploy_b.ron",
-  a_squad_count: 11,
-  b_squad_count: 8,
+  a_squad_count: 12,
+  b_squad_count: 9,
   a_start_spawn_zones: [
     "SouthWestCorner",
     "SouthEstCorner",
@@ -35,6 +35,7 @@
     "LMG squad",
     "M4 Sherman",
     "M4 Sherman",
+    "2-inch mortar team",
   ],
   b_default: [
     "Rifle squad",
@@ -45,6 +46,7 @@
     "HMG squad",
     "HMG squad",
     "Tiger 2",
+    "Granatwerfer team",
   ],
   a_order: Defend,
   b_order: Defend,

@@ -102,7 +102,7 @@ pub fn on_to_client(
                 commands.trigger(UpdateSquadEvent(*i, update.clone()));
             }
         },
-        ToClient::Individual(message) => match message {
+        ToClient::Individual(message) => match message.as_ref() {
             Individual::Insert(i, individual) => {
                 commands.trigger(InsertIndividualEvent(*i, individual.clone()));
             }
