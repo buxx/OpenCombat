@@ -20,5 +20,7 @@ oc_physics = { path = "../oc_physics" }
 oc_individual = { path = "../oc_individual" }
 derive_more = { workspace = true, features = ["constructor", "deref"] }
 rkyv.workspace = true
+glam.workspace = true
+fastrand.workspace = true
 serde.workspace = true
 serde_json.workspace = true

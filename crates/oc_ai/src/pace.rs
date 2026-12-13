@@ -68,7 +68,7 @@ mod tests {
     use super::*;
 
     /// Perception of a side having lost `losses` at `progress` of the battle
-    fn perception(losses: f32, progress: f32) -> Perception {
+    fn perception(losses: f32, progress: f32) -> Perception<'static> {
         Perception {
             side: Side::A,
             pixels_per_meter: 1.0,
@@ -82,6 +82,7 @@ mod tests {
             enemy_spawns: vec![],
             candidates: vec![],
             covers: vec![],
+            lazy_covers: Default::default(),
         }
     }
 

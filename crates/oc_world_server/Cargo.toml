@@ -12,6 +12,8 @@ debug = ["oc_network/debug", "oc_projectile/debug", "oc_world/debug", "oc_root/d
 debug_locks = ["oc_utils/debug"]
 perfs = []
 tracker = []
+# Expose bench only entry points (like whole visibility computation)
+bench = []
 battle_instrument = ["oc_ai/battle_instrument"]
 
 [dependencies]
@@ -62,3 +64,4 @@ gungraun = "0.19"
 [[bench]]
 name = "server"
 harness = false
+required-features = ["bench"]

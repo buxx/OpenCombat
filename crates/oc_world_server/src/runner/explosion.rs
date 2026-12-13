@@ -12,7 +12,7 @@ use oc_physics::fx;
 use oc_root::alter::Alter;
 use oc_root::explosion::Explosion;
 use oc_root::geo::{WorldVec2, WorldVec3};
-use oc_root::physics::Meters;
+use oc_root::physics::{Meters, Seconds};
 use oc_root::{Client, TILE_SALT_INTERIOR_DESTRUCTION, WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::let_some;
 use oc_utils::polygon::Polygon;
@@ -24,6 +24,7 @@ use oc_world::tile::AlteredTile;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::update::{ExplosionOrigin, Update};
+use crate::index::Indexes;
 use crate::individual::death::die;
 use crate::routing::Listening;
 use oc_network::ToClient;
@@ -55,78 +56,35 @@ const VEHICLE_CHASSIS_HIT_TOLERANCE: Meters = Meters(0.5);
 const CRATER_SPRITES_COUNT: usize = 5;
 
 impl<E: Client> super::State<E> {
-    // TODO: split in multiple functions
     pub fn spawn_explosion(
         &self,
         explosion: Explosion,
         position: WorldVec2,
         origin: ExplosionOrigin,
     ) -> Vec<(Listening, Vec<ToClient>)> {
-        let (updates, region, debug_fx, sound, largest_rayon, smoke_fx) = {
+        let (updates, region, messages) = {
             let world = self.world();
             let indexes = self.indexes();
             let w = &world.w;
             let mod_ = world.mod_();
 
-            let kill_rayon = explosion.kill_rayon.pixels(w);
-            let stunned_rayon = explosion.stunned_rayon.pixels(w);
-            let shrapnel_rayon = explosion.shrapnel_rayon.pixels(w);
-            let suppress_rayon = explosion.suppress_rayon.pixels(w);
-            let largest_rayon = kill_rayon
-                .max(stunned_rayon)
-                .max(shrapnel_rayon)
-                .max(suppress_rayon);
-            let largest_visual_rayon = explosion.largest_rayon();
-            let is_smoke = origin.is_smoke(mod_);
-            let mut smoke_fx = None;
-
-            // Tiles concerned by largest rayon
             let_some!(
                 tile = WorldTileIndex::try_from_pixels(position, w),
                 return vec![]
             );
             let_some!(tile_ = world.tile(tile), return vec![]);
             let region: WorldRegionIndex = tile.into_(w);
-            let tiles_rayon = (largest_rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
-            let tiles = crate::utils::d2::shape_from_tile(tile, tiles_rayon, w);
+            let start = WorldVec3::new(position.x, position.y, tile_.z_pixels(w));
+            tracing::trace!(name="runner-explosion", position=?position);
 
-            tracing::trace!(name="runner-explosion", position=?position, largest_rayon=largest_rayon);
-
-            // Not dead individuals in these tiles
-            let mut seen = FxHashSet::default();
-            let individuals: Vec<IndividualIndex> = tiles
-                .into_iter()
-                .flat_map(|tile| indexes.tile_individuals(tile).iter().copied())
-                .filter(|i| seen.insert(*i))
-                .filter(|i| !matches!(world.individual(*i).status, Status::Dead))
-                .collect();
-
-            let distance =
-                |i: IndividualIndex| world.individual(i).position.to_vec2().distance(position);
-
-            let mut killed = FxHashSet::default();
+            let individuals = individuals_around(&world, &indexes, &explosion, tile);
             let mut updates = vec![];
 
             // Crew of vehicles hit by a shell (explosion on their chassis): killed if the shell
             // penetrates the chassis, else stunned.
             let hit = vehicles_hit(&world, mod_, &explosion, position, origin);
             let crew = vehicles_crew(&world, &hit);
-            for (i, penetrated) in &crew {
-                match penetrated {
-                    true => {
-                        killed.insert(*i);
-                        #[cfg(feature = "battle_instrument")]
-                        crate::battle_log::kill(&world, *i, crate::battle_log::Cause::Explosion);
-                        updates.extend(die(&world, mod_, *i));
-                    }
-                    false => updates.push(Update::UpdateIndividual(
-                        *i,
-                        IndividualUpdate::SetStatus(Status::Stunned(
-                            w.vehicle_crew_stunned_value(),
-                        )),
-                    )),
-                }
-            }
+            let mut killed = crew_updates(&world, mod_, &crew, &mut updates);
 
             // Vehicles penetrated by the shell are destroyed
             for (i, penetrated) in &hit {
@@ -142,146 +100,41 @@ impl<E: Client> super::State<E> {
                 .into_iter()
                 .filter(|i| !crew.contains_key(i))
                 .collect();
+            killed.extend(blast_updates(
+                &world,
+                mod_,
+                &explosion,
+                position,
+                &individuals,
+                &mut updates,
+            ));
 
-            // Individuals in kill rayon die, unless protected by an interior or their tile nature
-            for i in &individuals {
-                let individual_position = world.individual(*i).position.into();
-                if distance(*i) <= kill_rayon
-                    && !protected_by_interior(
-                        &world,
-                        mod_,
-                        &explosion,
-                        individual_position,
-                        position,
-                    )
-                    && !protected_by_nature(&world, mod_, &explosion, individual_position, position)
-                {
-                    killed.insert(*i);
-                    #[cfg(feature = "battle_instrument")]
-                    crate::battle_log::kill(&world, *i, crate::battle_log::Cause::Explosion);
-                    updates.extend(die(&world, mod_, *i));
-                }
-            }
-
-            // Survivors in stunned rayon are stunned
-            let stunned_value = w.explosion_stunned_value();
-            for i in &individuals {
-                if !killed.contains(i) && distance(*i) <= stunned_rayon {
-                    updates.push(Update::UpdateIndividual(
-                        *i,
-                        IndividualUpdate::SetStatus(Status::Stunned(stunned_value)),
-                    ));
-                }
-            }
-
-            // Survivors in suppress rayon are suppressed (except in vehicle, which protects them)
-            for i in &individuals {
-                if !killed.contains(i) && distance(*i) <= suppress_rayon && !world.is_embarked(*i) {
-                    let suppress = world.individual(*i).suppress;
-                    updates.push(Update::UpdateIndividual(
-                        *i,
-                        IndividualUpdate::SetSuppress(
-                            suppress.increase(EXPLOSION_SUPPRESS_INCREASE),
-                        ),
-                    ));
-                }
-            }
-
-            // Destructed tiles
             let destructed = destructed_tiles(&world, mod_, &explosion, position);
             if !destructed.is_empty() {
                 updates.push(Update::AlterTiles(destructed));
             }
-
-            // Destructed decor
             let removed_decor = destructed_decor(&world, &explosion, position);
             if !removed_decor.is_empty() {
                 updates.push(Update::RemoveDecor(removed_decor));
             }
-
-            // Craters
-            let crater_size = explosion.destruction_rayon.pixels(w);
-            let in_interior = world.interiors.iter().any(|i| i.contains(position));
-            let crater_type = tile_nature(&world, tile)
-                .filter(|_| !in_interior)
-                .and_then(|n| mod_.nature(n).crater);
-            if let (true, Some(crater_type)) = (crater_size > 0., crater_type) {
-                let sprite = fastrand::usize(0..CRATER_SPRITES_COUNT);
-                updates.push(Update::AddCrater(Crater::new(
-                    position,
-                    crater_type,
-                    sprite,
-                    crater_size,
-                )));
-            }
-
-            if let (true, ExplosionOrigin::Grenade(grenade)) = (is_smoke, origin) {
-                let grenade = mod_.grenade(grenade);
-                // Durations are in game time: shorter in real time when speed is higher
-                let speed = w.speed();
-                let hold = grenade.smoke_duration / speed;
-                let fade = grenade.smoke_fade_duration / speed;
-                smoke_fx = Some((hold, fade));
-                let tiles = smoke_tiles(&world, position);
-                if !tiles.is_empty() {
-                    updates.push(Update::AddSmokeCloud(SmokeCloud::new(
-                        Instant::now(),
-                        hold.duration(),
-                        fade.duration(),
-                        tiles,
-                    )));
-                }
-            }
+            updates.extend(crater_update(&world, &explosion, position, tile));
+            let (smoke_update, smoke_fx) = smoke_update(&world, origin, position);
+            updates.extend(smoke_update);
 
             // Shrapnels
-            let start = WorldVec3::new(position.x, position.y, tile_.z_pixels(w));
             let candidates: Vec<IndividualIndex> = individuals
                 .iter()
                 .copied()
                 .filter(|i| !killed.contains(i))
                 .collect();
-            let (shrapnel_killed, _shrapnel_lines) =
+            let (shrapnel_killed, shrapnel_lines) =
                 shrapnels(&world, mod_, &explosion, start, &candidates);
             for i in shrapnel_killed {
-                #[cfg(feature = "battle_instrument")]
-                crate::battle_log::kill(&world, i, crate::battle_log::Cause::Shrapnel);
-                updates.extend(die(&world, mod_, i));
+                kill(&world, mod_, i, KillCause::Shrapnel, &mut updates);
             }
 
-            #[cfg(feature = "debug")]
-            let debug_fx = fx::Fx::Visual(fx::Visual::ExplosionDebug(fx::ExplosionDebug {
-                position,
-                kill_rayon: explosion.kill_rayon,
-                stunned_rayon: explosion.stunned_rayon,
-                shrapnel_rayon: explosion.shrapnel_rayon,
-                destruction_rayon: explosion.destruction_rayon,
-                shrapnels: _shrapnel_lines,
-            }));
-            #[cfg(not(feature = "debug"))]
-            let debug_fx = None::<fx::Fx>;
-
-            // Smoke grenade makes no explosion (no sound, sprite nor flash)
-            let sound = match origin {
-                _ if is_smoke => None,
-                ExplosionOrigin::Shell(shell) => mod_.shell(shell).pick_sound(),
-                ExplosionOrigin::Grenade(grenade) => mod_.grenade(grenade).pick_sound(),
-            }
-            .map(|sound| {
-                fx::Fx::Audio(fx::Audio::PlayWithGeo(
-                    sound,
-                    start,
-                    fx::SoundBus::Explosion,
-                ))
-            });
-
-            (
-                updates,
-                region,
-                debug_fx,
-                sound,
-                Meters(largest_visual_rayon),
-                smoke_fx,
-            )
+            let messages = fx_messages(mod_, &explosion, origin, start, smoke_fx, shrapnel_lines);
+            (updates, region, messages)
         };
 
         let now = Instant::now();
@@ -289,26 +142,243 @@ impl<E: Client> super::State<E> {
             self.schedule(now, update);
         }
 
-        let mut messages = match smoke_fx {
-            Some((hold, fade)) => vec![ToClient::Fx(fx::Fx::Visual(fx::Visual::Smoke(
-                position, hold, fade,
-            )))],
-            None => vec![
-                ToClient::Fx(fx::Fx::Visual(fx::Visual::Explosion(
-                    position,
-                    explosion.stunned_rayon,
-                ))),
-                ToClient::Fx(fx::Fx::Visual(fx::Visual::Flash(position, largest_rayon))),
-            ],
-        };
-        messages.extend(sound.map(ToClient::Fx));
-        #[cfg(feature = "debug")]
-        messages.push(ToClient::Fx(debug_fx));
-        #[cfg(not(feature = "debug"))]
-        let _ = debug_fx;
-
         vec![(Listening::Regions(vec![region]), messages)]
     }
+}
+
+/// Not dead individuals on tiles around explosion `tile` (in its largest rayon)
+fn individuals_around(
+    world: &World,
+    indexes: &Indexes,
+    explosion: &Explosion,
+    tile: WorldTileIndex,
+) -> Vec<IndividualIndex> {
+    let w = &world.w;
+    let largest_rayon = [
+        explosion.kill_rayon,
+        explosion.stunned_rayon,
+        explosion.shrapnel_rayon,
+        explosion.suppress_rayon,
+    ]
+    .map(|rayon| rayon.pixels(w))
+    .into_iter()
+    .fold(0., f32::max);
+    let tiles_rayon = (largest_rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
+
+    let mut seen = FxHashSet::default();
+    crate::utils::d2::shape_from_tile(tile, tiles_rayon, w)
+        .into_iter()
+        .flat_map(|tile| indexes.tile_individuals(tile).iter().copied())
+        .filter(|i| seen.insert(*i))
+        .filter(|i| !matches!(world.individual(*i).status, Status::Dead))
+        .collect()
+}
+
+/// What killed an individual (for battle log when instrumented)
+#[derive(Clone, Copy)]
+enum KillCause {
+    /// Explosion kill rayon (or penetrated vehicle crew)
+    Explosion,
+    Shrapnel,
+}
+
+/// Kill individual `i`
+fn kill(
+    world: &World,
+    mod_: &Mod,
+    i: IndividualIndex,
+    _cause: KillCause,
+    updates: &mut Vec<Update>,
+) {
+    #[cfg(feature = "battle_instrument")]
+    crate::battle_log::kill(
+        world,
+        i,
+        match _cause {
+            KillCause::Explosion => crate::battle_log::Cause::Explosion,
+            KillCause::Shrapnel => crate::battle_log::Cause::Shrapnel,
+        },
+    );
+    updates.extend(die(world, mod_, i));
+}
+
+/// Hit vehicles `crew` is killed when its vehicle is penetrated, else stunned. Returns killed.
+fn crew_updates(
+    world: &World,
+    mod_: &Mod,
+    crew: &FxHashMap<IndividualIndex, bool>,
+    updates: &mut Vec<Update>,
+) -> FxHashSet<IndividualIndex> {
+    let mut killed = FxHashSet::default();
+    for (i, penetrated) in crew {
+        match penetrated {
+            true => {
+                killed.insert(*i);
+                kill(world, mod_, *i, KillCause::Explosion, updates);
+            }
+            false => updates.push(Update::UpdateIndividual(
+                *i,
+                IndividualUpdate::SetStatus(Status::Stunned(world.w.vehicle_crew_stunned_value())),
+            )),
+        }
+    }
+    killed
+}
+
+/// Blast effects on `individuals`: in kill rayon they die (unless protected by an interior or
+/// their tile nature), survivors in stunned rayon are stunned, survivors in suppress rayon are
+/// suppressed (except in vehicle, which protects them). Returns killed.
+fn blast_updates(
+    world: &World,
+    mod_: &Mod,
+    explosion: &Explosion,
+    position: WorldVec2,
+    individuals: &[IndividualIndex],
+    updates: &mut Vec<Update>,
+) -> FxHashSet<IndividualIndex> {
+    let w = &world.w;
+    let kill_rayon = explosion.kill_rayon.pixels(w);
+    let stunned_rayon = explosion.stunned_rayon.pixels(w);
+    let suppress_rayon = explosion.suppress_rayon.pixels(w);
+    let mut killed = FxHashSet::default();
+
+    for i in individuals {
+        let individual = world.individual(*i);
+        let individual_position: WorldVec2 = individual.position.into();
+        let distance = individual_position.distance(position);
+
+        if distance <= kill_rayon
+            && !protected_by_interior(world, mod_, explosion, individual_position, position)
+            && !protected_by_nature(world, mod_, explosion, individual_position, position)
+        {
+            killed.insert(*i);
+            kill(world, mod_, *i, KillCause::Explosion, updates);
+            continue;
+        }
+
+        if distance <= stunned_rayon {
+            updates.push(Update::UpdateIndividual(
+                *i,
+                IndividualUpdate::SetStatus(Status::Stunned(w.explosion_stunned_value())),
+            ));
+        }
+        if distance <= suppress_rayon && !world.is_embarked(*i) {
+            updates.push(Update::UpdateIndividual(
+                *i,
+                IndividualUpdate::SetSuppress(
+                    individual.suppress.increase(EXPLOSION_SUPPRESS_INCREASE),
+                ),
+            ));
+        }
+    }
+
+    killed
+}
+
+/// Crater left by the explosion on explosion `tile` nature (none in interiors)
+fn crater_update(
+    world: &World,
+    explosion: &Explosion,
+    position: WorldVec2,
+    tile: WorldTileIndex,
+) -> Option<Update> {
+    let crater_size = explosion.destruction_rayon.pixels(&world.w);
+    if crater_size <= 0. || world.interiors.iter().any(|i| i.contains(position)) {
+        return None;
+    }
+    let crater_type = tile_nature(world, tile).and_then(|n| world.mod_().nature(n).crater)?;
+    let sprite = fastrand::usize(0..CRATER_SPRITES_COUNT);
+    Some(Update::AddCrater(Crater::new(
+        position,
+        crater_type,
+        sprite,
+        crater_size,
+    )))
+}
+
+/// Smoke cloud made by a smoke grenade, with its (hold, fade) real time durations for the fx
+fn smoke_update(
+    world: &World,
+    origin: ExplosionOrigin,
+    position: WorldVec2,
+) -> (Option<Update>, Option<(Seconds, Seconds)>) {
+    let ExplosionOrigin::Grenade(grenade) = origin else {
+        return (None, None);
+    };
+    if !origin.is_smoke(world.mod_()) {
+        return (None, None);
+    }
+    let w = &world.w;
+    let grenade = world.mod_().grenade(grenade);
+    // Durations are in game time: shorter in real time when speed is higher
+    let hold = grenade.smoke_duration / w.speed();
+    let fade = grenade.smoke_fade_duration / w.speed();
+    let tiles = smoke_tiles(world, position);
+    let update = (!tiles.is_empty()).then(|| {
+        Update::AddSmokeCloud(SmokeCloud::new(
+            Instant::now(),
+            hold.duration(),
+            fade.duration(),
+            tiles,
+        ))
+    });
+    (update, Some((hold, fade)))
+}
+
+/// Messages for clients: smoke (`smoke_fx`) or explosion visuals, explosion sound, and debug
+/// visual (with `shrapnel_lines`) when debug feature enabled
+fn fx_messages(
+    mod_: &Mod,
+    explosion: &Explosion,
+    origin: ExplosionOrigin,
+    start: WorldVec3,
+    smoke_fx: Option<(Seconds, Seconds)>,
+    _shrapnel_lines: Vec<(WorldVec2, WorldVec2)>,
+) -> Vec<ToClient> {
+    let position = start.to_vec2();
+    let mut messages = match smoke_fx {
+        Some((hold, fade)) => vec![ToClient::Fx(fx::Fx::Visual(fx::Visual::Smoke(
+            position, hold, fade,
+        )))],
+        None => vec![
+            ToClient::Fx(fx::Fx::Visual(fx::Visual::Explosion(
+                position,
+                explosion.stunned_rayon,
+            ))),
+            ToClient::Fx(fx::Fx::Visual(fx::Visual::Flash(
+                position,
+                Meters(explosion.largest_rayon()),
+            ))),
+        ],
+    };
+
+    // Smoke grenade makes no explosion (no sound, sprite nor flash)
+    let sound = match origin {
+        _ if smoke_fx.is_some() => None,
+        ExplosionOrigin::Shell(shell) => mod_.shell(shell).pick_sound(),
+        ExplosionOrigin::Grenade(grenade) => mod_.grenade(grenade).pick_sound(),
+    };
+    messages.extend(sound.map(|sound| {
+        ToClient::Fx(fx::Fx::Audio(fx::Audio::PlayWithGeo(
+            sound,
+            start,
+            fx::SoundBus::Explosion,
+        )))
+    }));
+
+    #[cfg(feature = "debug")]
+    messages.push(ToClient::Fx(fx::Fx::Visual(fx::Visual::ExplosionDebug(
+        fx::ExplosionDebug {
+            position,
+            kill_rayon: explosion.kill_rayon,
+            stunned_rayon: explosion.stunned_rayon,
+            shrapnel_rayon: explosion.shrapnel_rayon,
+            destruction_rayon: explosion.destruction_rayon,
+            shrapnels: _shrapnel_lines,
+        },
+    ))));
+
+    messages
 }
 
 /// Vehicles on which `explosion` (a shell one) is, with whether the shell penetrates them
@@ -747,6 +817,71 @@ fn shrapnel_stop_chance(world: &World, mod_: &Mod, start: WorldVec3, i: WorldTil
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Explosion with only kill, stunned and suppress rayons
+    fn blast(kill: f32, stunned: f32, suppress: f32) -> Explosion {
+        Explosion {
+            kill_rayon: Meters(kill),
+            stunned_rayon: Meters(stunned),
+            shrapnel_rayon: Meters(0.),
+            suppress_rayon: Meters(suppress),
+            destruction_rayon: Meters(0.),
+            destruction_force: 0.,
+            shrapnel_quantity: 0,
+            penetration_force: 0.,
+        }
+    }
+
+    fn is_stun(update: &Update, i: IndividualIndex) -> bool {
+        matches!(update, Update::UpdateIndividual(i_, IndividualUpdate::SetStatus(Status::Stunned(_))) if *i_ == i)
+    }
+
+    fn is_suppress(update: &Update, i: IndividualIndex) -> bool {
+        matches!(update, Update::UpdateIndividual(i_, IndividualUpdate::SetSuppress(_)) if *i_ == i)
+    }
+
+    #[test]
+    fn test_kill_not_also_stunned() {
+        // Given: individual 0 in kill rayon, individual 1 only in stunned rayon
+        let w = WorldConfig::new(100, 100);
+        let position = WorldVec2::new(250., 250.);
+        let individuals = [250., 255. + Meters(3.).pixels(&w)]
+            .map(|x| {
+                ::tests::individual::TestIndividual::builder()
+                    .position(WorldVec3::new(x, 250., 0.))
+                    .build()
+                    .make(&w)
+            })
+            .to_vec();
+        let world = ::tests::world::TestWorld::builder()
+            .individuals(individuals)
+            .build()
+            .make(&w);
+        let (killer, stunned) = (IndividualIndex(0), IndividualIndex(1));
+
+        // When
+        let mut updates = vec![];
+        let killed = blast_updates(
+            &world,
+            world.mod_(),
+            &blast(2., 10., 20.),
+            position,
+            &[killer, stunned],
+            &mut updates,
+        );
+
+        // Then
+        assert!(killed.contains(&killer));
+        assert!(
+            !updates
+                .iter()
+                .any(|u| is_stun(u, killer) || is_suppress(u, killer))
+        );
+        assert!(!killed.contains(&stunned));
+        assert!(updates.iter().any(|u| is_stun(u, stunned)));
+        // Stunned survivors are suppressed too
+        assert!(updates.iter().any(|u| is_suppress(u, stunned)));
+    }
 
     #[test]
     fn test_shrapnels_spare_individuals_in_vehicle() {

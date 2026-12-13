@@ -83,7 +83,7 @@ impl Embedded {
 
 /// Adapt server channels to gui ones (and to recorder, if any)
 fn bridge(
-    server_rx: Receiver<(Peer, ToClient)>,
+    server_rx: Receiver<(Peer, std::sync::Arc<ToClient>)>,
     server_tx: Sender<Event<Peer>>,
     recorder: Option<Recorder>,
 ) -> (Sender<ToServer>, Receiver<NetworkMessage>) {
@@ -107,7 +107,7 @@ fn forward_gui_messages(server_tx: Sender<Event<Peer>>) -> Sender<ToServer> {
 
 /// Dispatch server messages to gui or recorder
 fn dispatch_server_messages(
-    server_rx: Receiver<(Peer, ToClient)>,
+    server_rx: Receiver<(Peer, std::sync::Arc<ToClient>)>,
     mut recorder: Option<RecorderPeer>,
 ) -> Receiver<NetworkMessage> {
     let (gui_tx, gui_rx) = channel::<NetworkMessage>();
@@ -116,6 +116,7 @@ fn dispatch_server_messages(
         loop {
             match server_rx.recv_timeout(RECEIVE_TIMEOUT) {
                 Ok((Peer::Gui, message)) => {
+                    let message = std::sync::Arc::unwrap_or_clone(message);
                     let _ = gui_tx.send(NetworkMessage::Message(Box::new(message)));
                 }
                 Ok((Peer::Recorder, message)) => {

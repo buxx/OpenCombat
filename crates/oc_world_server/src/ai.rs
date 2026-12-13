@@ -4,7 +4,7 @@
 use glam::Vec2;
 use oc_ai::{
     AiKind, Command, Commander, Perception, combat,
-    perception::{Candidate, CandidateKind, EnemyView, centroid},
+    perception::{Candidate, CandidateKind, EnemyView, LazyCovers, centroid},
     ratio::Cover,
 };
 use oc_deployment::deployment::Deployments as Deployment;
@@ -22,15 +22,16 @@ use oc_root::{
 use oc_utils::d2::bounding_box;
 use oc_utils::{d2::Angle, polygon::Polygon};
 use oc_world::World;
-use std::{collections::HashMap, f32::consts::FRAC_PI_2};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use crate::{
+    cache::KeyedCache,
     index::Indexes,
     runner::{
         input::{request_support, set_leader_position},
         update::Update,
     },
-    visibility::{path_objects_at, visibility},
+    visibility::{path_objects, visibility},
 };
 
 /// Distance (meters) between two open deployment candidates
@@ -53,6 +54,9 @@ const COVER_MIN: Cover = Cover(0.25);
 const UNDER_FIRE_TICKS: u64 = 8;
 /// AI ticks during which an enemy not seen anymore is remembered (at its last seen position)
 const ENEMY_MEMORY_TICKS: u64 = 30;
+/// AI ticks during which squads covers are reused (when their leader and threat stay on the same
+/// tiles, see [`CoversKey`])
+const COVERS_CACHE_TICKS: u64 = 3;
 /// Fight ticks between two battle logs of squads state (see `crate::battle_log`)
 #[cfg(feature = "battle_instrument")]
 const BATTLE_LOG_TICKS: u64 = 10;
@@ -74,7 +78,9 @@ pub struct Ai {
     /// Computed once, at first deployment tick (squads and map don't change during deployment)
     deployment: Option<DeploymentKnowledge>,
     /// Interior wall positions (cover candidates during fight), computed at first fight tick
-    walls: Option<Vec<WorldVec2>>,
+    walls: Option<Arc<Vec<WorldVec2>>>,
+    /// Squads cover positions (see [`CoversKey`])
+    covers: Arc<KeyedCache<SquadIndex, CoversKey, Vec<Candidate>>>,
     /// Fight ticks counter
     fight_ticks: u64,
     /// For each squad: active members count at last fight tick and last tick it was shot at
@@ -99,6 +105,7 @@ impl Ai {
             placed: vec![],
             deployment: None,
             walls: None,
+            covers: Arc::new(KeyedCache::new(Duration::MAX)),
             fight_ticks: 0,
             fire: HashMap::new(),
             seen: HashMap::new(),
@@ -117,7 +124,7 @@ impl Ai {
 
     /// What AI side knows about `world` (with deployment knowledge during deployment phase, cover
     /// positions during fight phase)
-    pub fn perceive(&mut self, world: &World, indexes: &Indexes) -> Perception {
+    pub fn perceive<'w>(&mut self, world: &'w World, indexes: &'w Indexes) -> Perception<'w> {
         let perception = Perception::from_world(world, self.side);
         match world.phase {
             BattlePhase::Deployment => self.deployment_perceive(world, perception),
@@ -128,12 +135,12 @@ impl Ai {
 
     /// Add squads under fire, enemies seen recently and cover positions of squads in contact,
     /// under fire or near a known enemy to perception
-    fn fight_perceive(
+    fn fight_perceive<'w>(
         &mut self,
-        world: &World,
-        indexes: &Indexes,
-        perception: Perception,
-    ) -> Perception {
+        world: &'w World,
+        indexes: &'w Indexes,
+        perception: Perception<'w>,
+    ) -> Perception<'w> {
         let tick = self.fight_ticks;
         self.fight_ticks += 1;
         #[cfg(feature = "battle_instrument")]
@@ -150,9 +157,19 @@ impl Ai {
         let perception = perception
             .with_under_fire(&under_fire)
             .with_remembered(remembered);
-        let walls = self.walls.get_or_insert_with(|| wall_positions(world));
-        let covers = covers(world, indexes, &perception, walls);
-        perception.with_covers(covers)
+        let walls = self
+            .walls
+            .get_or_insert_with(|| Arc::new(wall_positions(world)))
+            .clone();
+        let covers = lazy_covers(
+            world,
+            indexes,
+            &perception,
+            walls,
+            self.covers.clone(),
+            tick / COVERS_CACHE_TICKS,
+        );
+        perception.with_lazy_covers(covers)
     }
 
     /// Squads which had a member shot at (suppressed) or lost during last [`UNDER_FIRE_TICKS`]
@@ -197,7 +214,11 @@ impl Ai {
     }
 
     /// Add deployment knowledge (computed at first call) to perception
-    fn deployment_perceive(&mut self, world: &World, perception: Perception) -> Perception {
+    fn deployment_perceive<'w>(
+        &mut self,
+        world: &World,
+        perception: Perception<'w>,
+    ) -> Perception<'w> {
         let (side, placed) = (self.side, &self.placed);
         let deployment = self.deployment.get_or_insert_with(|| DeploymentKnowledge {
             placed: placed_squads(world, side, placed),
@@ -271,16 +292,57 @@ fn suppressed(world: &World, squad: SquadIndex) -> bool {
     })
 }
 
-/// Cover positions of squads in contact with enemy (protecting from nearest seen enemy and from
-/// which it can be fired), under fire (protecting from the threat, see [`Perception::threat`]) or
-/// near a known enemy (protecting from it, see [`Perception::known_threat`]). See
-/// [`squad_covers`].
-fn covers(
-    world: &World,
-    indexes: &Indexes,
+/// Squad covers depend on squad leader and threat tiles, and on the enemy it must be able to fire on.
+/// They are recomputed at least each [`COVERS_CACHE_TICKS`] AI ticks (tick bucket), to take into
+/// account world changes (like smoke or visibility).
+type CoversKey = (
+    WorldTileIndex,
+    Option<WorldTileIndex>,
+    Option<IndividualIndex>,
+    u64,
+);
+
+/// Cover positions (computed when asked, see [`LazyCovers`]) of squads in contact with enemy
+/// (protecting from nearest seen enemy and from which it can be fired), under fire (protecting
+/// from the threat, see [`Perception::threat`]) or near a known enemy (protecting from it, see
+/// [`Perception::known_threat`]). See [`squad_covers`].
+fn lazy_covers<'w>(
+    world: &'w World,
+    indexes: &'w Indexes,
     perception: &Perception,
-    walls: &[WorldVec2],
-) -> Vec<(SquadIndex, Candidate)> {
+    walls: Arc<Vec<WorldVec2>>,
+    cache: Arc<KeyedCache<SquadIndex, CoversKey, Vec<Candidate>>>,
+    tick_bucket: u64,
+) -> LazyCovers<'w> {
+    let threats = threats(perception);
+    let squads: Vec<SquadIndex> = threats.iter().map(|(squad, _, _)| *squad).collect();
+    let pixels_per_meter = perception.pixels_per_meter;
+
+    LazyCovers::new(squads, move |squad| {
+        let Some((_, threat, enemy)) = threats.iter().find(|(s, _, _)| *s == squad) else {
+            return vec![];
+        };
+        let leader_tile = world.individual(world.squad(squad).leader()).tile;
+        let threat_tile = WorldTileIndex::try_from_pixels(*threat, &world.w);
+        let key = (leader_tile, threat_tile, *enemy, tick_bucket);
+        cache.get_or_insert_with(squad, key, || {
+            let enemy = enemy.map(|i| world.individual(i));
+            squad_covers(
+                world,
+                indexes,
+                pixels_per_meter,
+                squad,
+                *threat,
+                enemy,
+                &walls,
+            )
+        })
+    })
+}
+
+/// Squads which need covers, with what they must be protected from: nearest seen enemy (and
+/// this enemy, to fire on it), else (when under fire) the threat, else nearest known enemy
+fn threats(perception: &Perception) -> Vec<(SquadIndex, WorldVec2, Option<IndividualIndex>)> {
     perception
         .squads
         .iter()
@@ -290,26 +352,27 @@ fn covers(
                 .iter()
                 .filter(|e| e.seen_by.contains(&squad.index));
             let (threat, enemy) = match perception.nearest(squad.position, seen, |e| e.position) {
-                Some(enemy) => (enemy.position, Some(world.individual(enemy.index))),
+                Some(enemy) => (enemy.position, Some(enemy.index)),
                 None if squad.under_fire => (perception.threat(squad.position)?, None),
                 None => (
                     perception.known_threat(squad.position, combat::THREAT_DISTANCE)?,
                     None,
                 ),
             };
-            let covers = squad_covers(
-                world,
-                indexes,
-                perception,
-                squad.index,
-                threat,
-                enemy,
-                walls,
-            );
-            Some(covers.into_iter().map(|c| (squad.index, c)))
+            Some((squad.index, threat, enemy))
         })
-        .flatten()
         .collect()
+}
+
+#[cfg(test)]
+thread_local! {
+    static SQUAD_COVERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count of squad covers computations on this thread
+#[cfg(test)]
+fn squad_covers_computations() -> usize {
+    SQUAD_COVERS.with(|c| c.get())
 }
 
 /// Positions around squad (interior walls and a grid each [`COVER_STEP`] meters) protected from
@@ -317,26 +380,36 @@ fn covers(
 fn squad_covers(
     world: &World,
     indexes: &Indexes,
-    perception: &Perception,
+    pixels_per_meter: f32,
     squad: SquadIndex,
     threat: WorldVec2,
     enemy: Option<&Individual>,
     walls: &[WorldVec2],
 ) -> Vec<Candidate> {
+    #[cfg(test)]
+    SQUAD_COVERS.with(|c| c.set(c.get() + 1));
     let radius = combat::COVER_SEARCH_DISTANCE;
     let leader = world.individual(world.squad(squad).leader());
     let center = leader.position.to_vec2();
-    let near = |p: &WorldVec2| perception.meters(center, *p) <= radius;
+    let near = |p: &WorldVec2| Meters(center.distance(*p) / pixels_per_meter) <= radius;
 
     let interiors = walls
         .iter()
         .filter(|p| near(p))
         .map(|p| (*p, CandidateKind::Interior));
-    let opens = grid(center, radius.pixels(&world.w), COVER_STEP.pixels(&world.w))
-        .into_iter()
-        .filter_map(|p| tile_center(world, p))
-        .filter(|p| near(p) && is_walkable(world, *p))
-        .map(|p| (p, CandidateKind::Open));
+    // Grid points are snapped to their tile center (moved by half a tile diagonal at most), then
+    // filtered by distance (`near`)
+    let half_tile_diagonal = world.w.geo_pixels_per_tile() as f32 * std::f32::consts::SQRT_2 / 2.;
+    let opens = grid(
+        center,
+        radius.pixels(&world.w),
+        COVER_STEP.pixels(&world.w),
+        half_tile_diagonal,
+    )
+    .into_iter()
+    .filter_map(|p| tile_center(world, p))
+    .filter(|p| near(p) && is_walkable(world, *p))
+    .map(|p| (p, CandidateKind::Open));
 
     interiors
         .chain(opens)
@@ -356,11 +429,14 @@ fn squad_covers(
         .collect()
 }
 
-/// Positions each `step` (pixels) in the square of `radius` (pixels) around `center`
-fn grid(center: WorldVec2, radius: f32, step: f32) -> Vec<WorldVec2> {
+/// Positions each `step` (pixels) in the square of `radius` (pixels) around `center`, except the
+/// ones farther than `radius + margin` from it (out of the circle)
+fn grid(center: WorldVec2, radius: f32, step: f32, margin: f32) -> Vec<WorldVec2> {
     let count = (radius / step).floor() as i32;
+    let max = radius + margin;
     (-count..=count)
         .flat_map(|dy| (-count..=count).map(move |dx| (dx, dy)))
+        .filter(|(dx, dy)| ((dx * dx + dy * dy) as f32) * step * step <= max * max)
         .map(|(dx, dy)| WorldVec2::new(center.x + dx as f32 * step, center.y + dy as f32 * step))
         .collect()
 }
@@ -404,24 +480,13 @@ fn can_fire(
 ) -> bool {
     let w = &world.w;
     // Enemy own vehicle (when embarked) doesn't block the view
-    let ignore: Vec<_> = enemy
-        .embarked
-        .map(|(vehicle, _)| vehicle)
-        .into_iter()
-        .collect();
-    let at = |xy, z, out: &mut Vec<oc_lov::Step>| {
-        path_objects_at(w, &world.mod_, world, indexes, &ignore, xy, z, out)
-    };
+    let ignore = [enemy.embarked.map(|(vehicle, _)| vehicle)];
+    let at = path_objects(world, indexes, &ignore);
     let weapon_z = BodyGesture::Crawling(Default::default())
         .weapon_z()
         .pixels(w);
-    let target_z = enemy.gesture.body.target_z().pixels(w);
     let from = WorldVec3::new(position.x, position.y, z + weapon_z);
-    let to = WorldVec3::new(
-        enemy.position.x,
-        enemy.position.y,
-        enemy.position.z + target_z,
-    );
+    let to = enemy.aim_point(w);
     visibility(w, at, from, to, oc_lov::Modifier::LikeStanding).visible
 }
 
@@ -498,8 +563,7 @@ fn facing_angle(position: WorldVec2, front: Option<WorldVec2>) -> Angle {
     let Some(front) = front else {
         return Angle::zero();
     };
-    let toward = Vec2::from(front) - Vec2::from(position);
-    Angle(toward.y.atan2(toward.x) + FRAC_PI_2)
+    Angle::from_points(&Vec2::from(front), &Vec2::from(position))
 }
 
 /// Positions on interior walls facing `front` (all walls if no front). Individuals inside an
@@ -679,6 +743,42 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn test_covers_not_computed_when_unused() {
+        // Given: side A individual sees a near side B individual (squads in contact)
+        let w = oc_root::WorldConfig::new(100, 100);
+        let individuals = [(Side::A, 50.), (Side::B, 80.)]
+            .map(|(side, x)| {
+                ::tests::individual::TestIndividual::builder()
+                    .side(side)
+                    .position(WorldVec3::new(x, 50., 0.))
+                    .build()
+                    .make(&w)
+            })
+            .to_vec();
+        let mut world = ::tests::world::TestWorld::builder()
+            .individuals(individuals)
+            .build()
+            .make(&w);
+        world.visibilities = oc_world::visibility::Visibilities::empty(2);
+        world.visibilities.values_mut()[0][1].visible = true;
+        let indexes = Indexes::new(&world, &w);
+        let mut ai = Ai::new(Side::A, oc_ai::AiKind::Defensive.commander());
+        let before = squad_covers_computations();
+
+        // When: perception made, but covers not asked
+        let perception = ai.perceive(&world, &indexes);
+
+        // Then
+        assert!(perception.in_contact(SquadIndex(0)));
+        assert_eq!(squad_covers_computations(), before);
+
+        // When / Then: computed once when asked
+        let _ = perception.covers_of(SquadIndex(0)).count();
+        let _ = perception.covers_of(SquadIndex(0)).count();
+        assert_eq!(squad_covers_computations(), before + 1);
+    }
+
     fn p(x: f32, y: f32) -> WorldVec2 {
         WorldVec2::new(x, y)
     }
@@ -717,6 +817,28 @@ mod tests {
         assert_eq!(edge_angle(p(10., 0.), p(10., 10.)), Angle(FRAC_PI_2));
         assert_eq!(edge_angle(p(0., 10.), p(0., 0.)), Angle(-FRAC_PI_2));
         assert_eq!(edge_angle(p(10., 10.), p(0., 10.)), Angle(PI));
+    }
+
+    #[test]
+    fn grid_is_a_circle() {
+        let center = p(50., 50.);
+        let points = grid(center, 10., 5., 0.);
+
+        assert!(points.iter().all(|p| p.distance(center) <= 10.));
+        // Center, 2 by axis direction, 4 diagonal neighbours
+        assert_eq!(points.len(), 13);
+    }
+
+    /// Grid points are snapped to their tile center afterward: points just outside the circle
+    /// (within `margin`) are kept, their tile center may be inside it
+    #[test]
+    fn grid_circle_keeps_margin() {
+        let center = p(50., 50.);
+        let points = grid(center, 10., 5., 2.);
+
+        // At 11.18 pixels from center
+        assert!(points.contains(&p(60., 55.)));
+        assert!(points.iter().all(|p| p.distance(center) <= 12.));
     }
 
     #[test]

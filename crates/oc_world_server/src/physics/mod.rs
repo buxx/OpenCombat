@@ -14,7 +14,6 @@ use oc_physics::{Event, Force, Physic, TickProgress, UpdatePhysic, update::Updat
 use oc_projectile::Projectile;
 use oc_projectile::ProjectileId;
 use oc_root::{Client, WcfgInto, WorldConfig, geo::WorldVec3};
-use oc_utils::collections::WithIds;
 use oc_world::World;
 use rustc_hash::FxHashMap;
 
@@ -42,13 +41,34 @@ impl<'x, E: Client> Processor<'x, E> {
     pub fn step(&self, i: usize) -> Vec<crate::runner::update::Update> {
         tracing::trace!(name = "physics-step", i = i);
 
-        let (subject_upds, subject_events) = self.step_for(i, |w| w.individuals().with_ids());
+        let (subject_upds, subject_events) = self.step_for(
+            i,
+            |w| w.individuals().len(),
+            |w, range| {
+                w.individuals()[range.clone()]
+                    .iter()
+                    .zip(range)
+                    .map(|(individual, k)| (IndividualIndex::from(k), individual))
+                    .collect()
+            },
+        );
         let subject_effects = self.write(subject_upds);
 
         #[cfg(feature = "tracker")]
         self.track_subject_effects(&subject_effects);
 
-        let (projectile_upds, projectile_events) = self.step_for(i, |w| w.projectiles().with_ids());
+        let (projectile_upds, projectile_events) = self.step_for(
+            i,
+            |w| w.projectiles.len(),
+            |w, range| {
+                w.projectiles
+                    .iter()
+                    .skip(range.start)
+                    .take(range.len())
+                    .map(|(id, projectile)| (*id, projectile))
+                    .collect()
+            },
+        );
         let stepped_projectiles: Vec<ProjectileId> =
             projectile_upds.iter().map(|(id, _)| *id).collect();
         let projectile_effects = self.write(projectile_upds);
@@ -106,13 +126,17 @@ impl<'x, E: Client> Processor<'x, E> {
         let state = &self.ctx.state;
         let world = state.world();
         let indexes = state.indexes();
-        let all = world.vehicles().with_ids();
-        let Some(chunk) = chunk(&all, self.ctx.cpus, i) else {
+        let Some(range) = chunk_range(world.vehicles().len(), self.ctx.cpus, i) else {
             return vec![];
         };
+        let chunk: Vec<_> = world.vehicles()[range.clone()]
+            .iter()
+            .zip(range)
+            .map(|(vehicle, k)| (oc_vehicle::VehicleIndex(k as u64), vehicle))
+            .collect();
         let delta = (state.w.physics_tick().period() * state.w.speed()).0;
 
-        crate::vehicle::step(&world, &indexes, chunk, &state.w, &state._mod, delta)
+        crate::vehicle::step(&world, &indexes, &chunk, &state.w, &state._mod, delta)
     }
 
     #[cfg(feature = "tracker")]
@@ -128,18 +152,30 @@ impl<'x, E: Client> Processor<'x, E> {
         }
     }
 
-    fn step_for<F, I, T>(&self, i: usize, all: F) -> StepForResult<I>
+    /// Physics of the `i`th chunk of subjects (`count` subjects in world, `chunk` gives subjects
+    /// of a range)
+    ///
+    /// `count` and `chunk` are closures because:
+    /// - world read lock is taken here, so subjects can only be borrowed from inside this function
+    ///   (returned refs live as long as the lock guard, see `for<'a>`),
+    /// - only the subjects of this chunk are collected: collecting all of them (then slicing)
+    ///   was done by each of the `cpus` parallel steps, for nothing,
+    /// - each kind of subject is stored differently (individuals in a `Vec` indexed by
+    ///   `IndividualIndex`, projectiles in a map keyed by `ProjectileId`), so the caller knows how
+    ///   to pick a range of them and build their ids.
+    fn step_for<C, F, I, T>(&self, i: usize, count: C, chunk: F) -> StepForResult<I>
     where
-        for<'a> F: Fn(&'a World) -> Vec<(I, &'a T)>,
+        C: Fn(&World) -> usize,
+        for<'a> F: Fn(&'a World, std::ops::Range<usize>) -> Vec<(I, &'a T)>,
         I: Copy + Into<ObjectId> + std::fmt::Debug,
         T: Physic + Geo + Region,
     {
         let world = self.ctx.state.world();
         let indexes = self.ctx.state.indexes();
-        let all = all(&world);
-        let Some(chunk) = chunk(&all, self.ctx.cpus, i) else {
+        let Some(range) = chunk_range(count(&world), self.ctx.cpus, i) else {
             return (vec![], vec![]);
         };
+        let chunk = chunk(&world, range);
 
         // Move code (which must take world and indexes as ref because RwReadLockGuard lifetime)
         let collision_objects = |xy| {
@@ -262,19 +298,22 @@ impl<'x, E: Client> Processor<'x, E> {
     {
         let mut index_effects = vec![];
         let mut region_changes = vec![];
+        let mut messages = Vec::with_capacity(effects.len());
 
         for (i, (region, effect), update) in effects {
-            // Broadcast the update
-            let filter = Listening::Regions(vec![region]);
-            let messages = vec![i.to_network_update(update)];
-            self.ctx.broadcast(filter, messages);
+            messages.push((region, i.to_network_update(update).into()));
 
             if let Some(effect) = effect {
-                index_effects.push(i.to_index_effect(effect.clone()));
                 if let Effect::Region { before, after } = effect {
                     region_changes.push((i, before, after));
                 }
+                index_effects.push(i.to_index_effect(effect));
             }
+        }
+
+        // Broadcast updates, one batch by region
+        for (filter, messages) in crate::routing::regions_messages(messages) {
+            self.ctx.broadcast(filter, messages);
         }
 
         // Update indexes with one write lock for the whole batch (perf)
@@ -480,12 +519,11 @@ impl<'x, E: Client> Processor<'x, E> {
     }
 }
 
-fn chunk<T>(all: &[T], cpus: usize, i: usize) -> Option<&[T]> {
-    let size = all.len().div_ceil(cpus);
-    if size == 0 {
-        return None;
-    }
-    all.chunks(size).nth(i)
+/// Range of the `i`th of `cpus` chunks of `len` items (`None` if this chunk is empty)
+fn chunk_range(len: usize, cpus: usize, i: usize) -> Option<std::ops::Range<usize>> {
+    let size = len.div_ceil(cpus);
+    let start = i.checked_mul(size)?;
+    (size > 0 && start < len).then(|| start..len.min(start + size))
 }
 
 pub fn changes<I, T>(
@@ -541,7 +579,6 @@ pub fn write<T>(update: &Update, subject: &mut T) -> (WorldRegionIndex, Option<E
 where
     T: Clone + Physic + UpdatePhysic + Geo + UpdateGeo + Region,
 {
-    let tile = subject.tile();
     let region = subject.region();
 
     let effect = match update {
@@ -554,10 +591,7 @@ where
         }
         Update::SetTile(tile_) => {
             subject.set_tile(*tile_);
-            Some(Effect::Tile {
-                _before: tile,
-                _after: *tile_,
-            })
+            None
         }
         Update::SetRegion(region_) => {
             subject.set_region(*region_);
@@ -581,14 +615,12 @@ where
 
 impl IntoIndexEffect<Effect> for IndividualIndex {
     fn to_index_effect(&self, effect: Effect) -> index::Effect {
-        let effect = index::IndividualEffect::Physic(effect.clone());
         index::Effect::Individual(*self, effect)
     }
 }
 
 impl IntoIndexEffect<Effect> for ProjectileId {
     fn to_index_effect(&self, effect: Effect) -> index::Effect {
-        let effect = index::ProjectileEffect::Physic(effect.clone());
         index::Effect::Projectile(*self, effect)
     }
 }
@@ -612,5 +644,27 @@ fn delay_sound(update: Update_, lag: Duration) -> Update_ {
             Update_::Schedule(Instant::now() + lag, Box::new(update))
         }
         update => update,
+    }
+}
+
+#[cfg(test)]
+mod chunk_tests {
+    use super::*;
+
+    #[test]
+    fn test_chunk_range_matches_slice_chunks() {
+        for len in 0..20 {
+            let all: Vec<usize> = (0..len).collect();
+            for cpus in 1..6 {
+                for i in 0..7 {
+                    let size = len.div_ceil(cpus);
+                    let expected = match size {
+                        0 => None,
+                        _ => all.chunks(size).nth(i).map(|c| c[0]..c[0] + c.len()),
+                    };
+                    assert_eq!(chunk_range(len, cpus, i), expected, "{len} {cpus} {i}");
+                }
+            }
+        }
     }
 }

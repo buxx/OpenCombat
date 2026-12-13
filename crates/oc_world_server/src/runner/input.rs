@@ -30,7 +30,7 @@ use crate::{
 pub struct Dealer<'a, E: Client> {
     state: &'a Arc<State<E>>,
     _mod: &'a Mod,
-    output: &'a Sender<(E, ToClient)>,
+    output: &'a Sender<crate::utils::context::Outgoing<E>>,
     endpoint: E,
 }
 
@@ -120,7 +120,7 @@ impl<'a, E: Client> Dealer<'a, E> {
         let world = self.state.world();
         let resume = world.resume(&identity);
         let message = ToClient::WorldResume(resume);
-        let message = (self.endpoint.clone(), message);
+        let message = (self.endpoint.clone(), Arc::new(message));
 
         self.output.send(message).ok_or_log();
 
@@ -182,7 +182,7 @@ impl<'a, E: Client> Dealer<'a, E> {
                 continue; // TODO: Possible ?
             };
             let subject = subject.to_network_insert(i.clone());
-            let message = (self.endpoint.clone(), subject.into());
+            let message = (self.endpoint.clone(), Arc::new(subject.into()));
             self.output.send(message).ok_or_log();
         }
     }
@@ -191,41 +191,41 @@ impl<'a, E: Client> Dealer<'a, E> {
         let world = self.state.world();
         let tiles = region.to_tiles(&world);
         let tiles = ToClient::Tiles(region, tiles);
-        let message = (self.endpoint.clone(), tiles);
+        let message = (self.endpoint.clone(), Arc::new(tiles));
         self.output.send(message).ok_or_log();
 
         let altered_tiles = world.region_altered_tiles(region);
         if !altered_tiles.is_empty() {
             let altered_tiles = ToClient::AlteredTiles(region, altered_tiles);
-            let message = (self.endpoint.clone(), altered_tiles);
+            let message = (self.endpoint.clone(), Arc::new(altered_tiles));
             self.output.send(message).ok_or_log();
         }
 
         let decor = world.region_decor(region);
         if !decor.is_empty() {
             let decor = ToClient::Decor(region, decor);
-            let message = (self.endpoint.clone(), decor);
+            let message = (self.endpoint.clone(), Arc::new(decor));
             self.output.send(message).ok_or_log();
         }
 
         let smoke = world.region_smoke(region);
         if !smoke.is_empty() {
             let smoke = ToClient::Smoke(region, smoke);
-            let message = (self.endpoint.clone(), smoke);
+            let message = (self.endpoint.clone(), Arc::new(smoke));
             self.output.send(message).ok_or_log();
         }
 
         let craters: Vec<_> = craters.iter().map(|i| world.craters[*i].clone()).collect();
         if !craters.is_empty() {
             let craters = ToClient::Craters(region, craters);
-            let message = (self.endpoint.clone(), craters);
+            let message = (self.endpoint.clone(), Arc::new(craters));
             self.output.send(message).ok_or_log();
         }
 
         let wrecks = world.region_wrecks(region);
         if !wrecks.is_empty() {
             let wrecks = ToClient::Wrecks(region, wrecks);
-            let message = (self.endpoint.clone(), wrecks);
+            let message = (self.endpoint.clone(), Arc::new(wrecks));
             self.output.send(message).ok_or_log();
         }
     }

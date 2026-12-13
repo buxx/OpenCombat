@@ -1,5 +1,6 @@
 use oc_root::format::{decode, encode};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use message_io::network::{Endpoint, NetEvent, Transport};
@@ -10,15 +11,14 @@ use oc_projectile::ProjectileId;
 use oc_vehicle::VehicleIndex;
 
 use crate::bridge::Event;
+use crate::utils::context::Outgoing;
 
 #[derive(Debug, Clone)]
 pub struct NetworkConfig {
     pub host: SocketAddr,
-    // pub static_: SocketAddr,
-    // pub cache: PathBuf,
 }
 
-pub fn listen(config: NetworkConfig) -> (Receiver<Event<Endpoint>>, Sender<(Endpoint, ToClient)>) {
+pub fn listen(config: NetworkConfig) -> (Receiver<Event<Endpoint>>, Sender<Outgoing<Endpoint>>) {
     let (input_tx, input_rx) = channel();
     let (output_tx, output_rx) = channel();
 
@@ -27,11 +27,7 @@ pub fn listen(config: NetworkConfig) -> (Receiver<Event<Endpoint>>, Sender<(Endp
     (input_rx, output_tx)
 }
 
-fn listen_(
-    host: SocketAddr,
-    input: Sender<Event<Endpoint>>,
-    output: Receiver<(Endpoint, ToClient)>,
-) {
+fn listen_(host: SocketAddr, input: Sender<Event<Endpoint>>, output: Receiver<Outgoing<Endpoint>>) {
     tracing::info!("Start listening on {}", host);
     let (handler, listener) = node::split::<()>();
 
@@ -59,13 +55,34 @@ fn listen_(
         });
     });
 
+    let mut cache = EncodeCache::default();
     while let Ok((endpoint, message)) = output.recv() {
         tracing::trace!(name="network-message-send", endpoint = ?endpoint, message = ?message);
-        let bytes = encode(&message).unwrap(); // TODO
+        let bytes = cache.encode(&message);
         handler.network().send(endpoint, &bytes);
     }
 
     tracing::debug!("Exit from listening");
+}
+
+/// Last encoded message: a message broadcast to several listeners is sent once by listener in a
+/// row (see [`crate::utils::context::Context::broadcast`]), it is encoded only once
+#[derive(Default)]
+struct EncodeCache {
+    last: Option<(Arc<ToClient>, Arc<[u8]>)>,
+}
+
+impl EncodeCache {
+    fn encode(&mut self, message: &Arc<ToClient>) -> Arc<[u8]> {
+        if let Some((last, bytes)) = &self.last
+            && Arc::ptr_eq(last, message)
+        {
+            return bytes.clone();
+        }
+        let bytes: Arc<[u8]> = Arc::from(encode(message.as_ref()).unwrap().as_slice()); // TODO
+        self.last = Some((message.clone(), bytes.clone()));
+        bytes
+    }
 }
 
 pub trait IntoNetworkUpdate {
@@ -131,5 +148,30 @@ impl IntoNetworkInsert<VehicleIndex> for oc_vehicle::Vehicle {
 impl IntoNetworkForgot<VehicleIndex> for oc_vehicle::Vehicle {
     fn to_network_forgot(&self, i: VehicleIndex) -> impl Clone + Into<ToClient> {
         oc_vehicle::network::Vehicle::Forgot(i)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    fn message() -> Arc<ToClient> {
+        Arc::new(ToClient::Smoke(oc_geo::region::WorldRegionIndex(0), vec![]))
+    }
+
+    #[test]
+    fn test_message_encoded_once_for_all_listeners() {
+        let mut cache = EncodeCache::default();
+        let (m1, m2) = (message(), message());
+
+        let first = cache.encode(&m1);
+        // Same message sent to another listener: same bytes
+        assert!(Arc::ptr_eq(&first, &cache.encode(&m1.clone())));
+        // Another message (even equal): encoded again
+        let second = cache.encode(&m2);
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(first, second);
     }
 }

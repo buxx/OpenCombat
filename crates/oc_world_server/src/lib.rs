@@ -6,6 +6,7 @@ pub mod args;
 #[cfg(feature = "battle_instrument")]
 pub mod battle_log;
 pub mod bridge;
+pub mod cache;
 pub mod config;
 pub mod end;
 pub mod generate;

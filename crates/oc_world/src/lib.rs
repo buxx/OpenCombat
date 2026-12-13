@@ -23,7 +23,7 @@ use oc_root::{
     side::{BySide, Side},
     uuids::Uuids,
 };
-use oc_utils::{d2::Xy, let_some};
+use oc_utils::{d2::Xy, let_some, polygon::Polygon};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use rustc_hash::FxHashMap;
 
@@ -120,6 +120,32 @@ pub struct World {
 }
 
 impl World {
+    /// For each individual, tells if it is hidden by an interior from `side` watchers
+    /// (`occupied`: for each interior, if a `side` individual is inside it)
+    /// Without interiors, nobody is hidden and returned vec is empty (missing values mean not
+    /// hidden).
+    pub fn hidden_by_interiors(&self, side: Side, occupied: &[bool]) -> Vec<bool> {
+        if self.interiors.is_empty() {
+            return vec![];
+        }
+
+        self.individuals()
+            .iter()
+            .map(|target| target.side != side && self.hidden_by_interior(occupied, target))
+            .collect()
+    }
+
+    /// Individuals inside an interior are hidden from opposite having nobody inside it
+    /// (`occupied`), except when they stand on an altered tile.
+    pub fn hidden_by_interior(&self, occupied: &[bool], target: &Individual) -> bool {
+        self.altered_tiles.at(target.tile).is_none()
+            && self
+                .interiors
+                .iter()
+                .zip(occupied)
+                .any(|(interior, occupied)| !occupied && interior.contains(target.position.into()))
+    }
+
     /// Spawn zones owned by given side
     pub fn spawn_zones(&self, side: Side) -> &[crate::spawn::SpawnZone] {
         &self.side_spawn_zones[side]

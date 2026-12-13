@@ -1,4 +1,5 @@
 use glam::Vec2;
+use oc_geo::tile::WorldTileIndex;
 use oc_individual::{
     Individual, IndividualIndex,
     behavior::{Intent, MovePath, THROW_MAX_DISTANCE},
@@ -34,6 +35,17 @@ const ROUTE_SUPPRESSED_COVER_FACTOR: f32 = 2.0;
 const ROUTE_ENEMIES_COVER_FACTOR: f32 = 1.5;
 
 type MoveIntent = fn(WorldVec2, MovePath) -> Intent;
+
+#[cfg(test)]
+thread_local! {
+    static ROUTE_SEARCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count of route searches (see [`oc_world::World::route`]) made by processors on this thread
+#[cfg(test)]
+pub fn route_searches() -> usize {
+    ROUTE_SEARCHES.with(|c| c.get())
+}
 
 impl Processor<'_> {
     /// Decide the individual's intent for this tick. Will be influenced by situation.
@@ -406,6 +418,13 @@ impl Processor<'_> {
         intent(target)
     }
 
+    /// [`World::route`] (counted in tests)
+    fn route(&self, from: WorldVec2, to: WorldVec2, profile: &RouteProfile) -> Option<MovePath> {
+        #[cfg(test)]
+        ROUTE_SEARCHES.with(|c| c.set(c.get() + 1));
+        self.world.route(from, to, profile)
+    }
+
     /// Compute path to target (see [`oc_world::route`]), or reuse current if already known path
     fn resolve_path(
         &self,
@@ -420,12 +439,37 @@ impl Processor<'_> {
             return Some(current_path.clone());
         }
 
-        let from = (individual.position.x, individual.position.y);
-        if let Some(path) = self
-            .world
-            .route(individual.position.into(), target, profile)
+        // Target recently found unreachable: don't search again yet
+        let target_tile = WorldTileIndex::try_from_pixels(target, &self.world.w);
+        let unreachable = self.index.unreachable_targets();
+        if let Some(tile) = target_tile
+            && unreachable.get(&self.i, &tile).is_some()
         {
+            return None;
+        }
+
+        let path = self.route_or_unstuck(individual, target, profile);
+        if let (None, Some(tile)) = (&path, target_tile) {
+            unreachable.insert(self.i, tile, ());
+        }
+        path
+    }
+
+    /// Path to target from individual position, or from a nearby point when individual is stuck
+    fn route_or_unstuck(
+        &self,
+        individual: &Individual,
+        target: WorldVec2,
+        profile: &RouteProfile,
+    ) -> Option<MovePath> {
+        let from = (individual.position.x, individual.position.y);
+        if let Some(path) = self.route(individual.position.into(), target, profile) {
             return Some(path);
+        }
+
+        // Target out of navmesh: no path from anywhere
+        if !self.world.navmesh.point_in_mesh((target.x, target.y)) {
+            return None;
         }
 
         // AI generated (maybe found another solution)
@@ -435,7 +479,7 @@ impl Processor<'_> {
         for radius in 1..=PATH_UNSTUCK_MAX_RADIUS {
             for (dx, dy) in PATH_UNSTUCK_DIRECTIONS {
                 let from = (from.0 + dx * radius as f32, from.1 + dy * radius as f32);
-                if let Some(path) = self.world.route(from.into(), target, profile) {
+                if let Some(path) = self.route(from.into(), target, profile) {
                     tracing::trace!(name="individual-resolve-path-unstuck", i=?self.i, from=?from);
                     return Some(path);
                 }

@@ -28,6 +28,7 @@ macro_rules! each {
 // une balle tiré en l'air avancera vers le ciel indéfiniement
 // ou alors on calcule la chute et le ralentissement ...
 pub mod bullet;
+pub mod fire;
 pub mod network;
 pub mod shell;
 pub mod spawn;

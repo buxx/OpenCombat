@@ -51,7 +51,7 @@ pub enum Signal {
 pub struct Runner<E: Client> {
     config: ServerConfig,
     state: Arc<State<E>>,
-    output: Sender<(E, ToClient)>,
+    output: Sender<crate::utils::context::Outgoing<E>>,
     #[cfg(feature = "tracker")]
     tracker: Tracker,
     #[cfg(feature = "debug")]
@@ -70,7 +70,7 @@ impl<E: Client> Runner<E> {
     pub fn embedded(
         config: ServerConfig,
         state: Arc<State<E>>,
-        output: Sender<(E, ToClient)>,
+        output: Sender<crate::utils::context::Outgoing<E>>,
         #[cfg_attr(not(feature = "debug"), allow(unused_variables))] gui: E,
         #[cfg_attr(not(feature = "debug"), allow(unused_variables))] side: Side,
         end: EndPolicy,
@@ -90,7 +90,7 @@ impl<E: Client> Runner<E> {
     pub fn new(
         config: ServerConfig,
         state: Arc<State<E>>,
-        output: Sender<(E, ToClient)>,
+        output: Sender<crate::utils::context::Outgoing<E>>,
         #[cfg(feature = "tracker")] tracker: Tracker,
         #[cfg(feature = "debug")] direct: Option<(E, Side)>,
         end: EndPolicy,
@@ -290,7 +290,7 @@ impl<E: Client> Runner<E> {
 
         Some(spawn_ticker(ctx, Kind::Visibilities, false, |ctx| {
             let visibilities = {
-                // Short lock to start: sides individuals
+                // Short lock to start: sides individuals and inputs shared by all pairs
                 let sides = {
                     let world = &ctx.state.world();
                     let indexes = &ctx.state.indexes();
@@ -300,27 +300,15 @@ impl<E: Client> Runner<E> {
                         (
                             indexes.side_individuals(Side::A).to_vec(),
                             indexes.side_individuals(Side::B).to_vec(),
+                            crate::visibility::Processor::new(world, indexes).tick_cache(),
                         )
                     })
                 };
-                let Some((side_a, side_b)) = sides else {
+                let Some((side_a, side_b, cache)) = sides else {
                     return;
                 };
 
-                // Then compute by chunks of watchers, releasing locks between chunks to let
-                // writers (individuals, physics, ...) go through
-                let mut individuals = vec![];
-                let mut vehicles = vec![];
-                for (watchers, targets) in [(&side_a, &side_b), (&side_b, &side_a)] {
-                    for chunk in watchers.chunks(VISIBILITIES_CHUNK) {
-                        let world = &ctx.state.world();
-                        let indexes = &ctx.state.indexes();
-                        let processor = crate::visibility::Processor::new(world, indexes);
-                        individuals.extend(processor.compute_individuals_for(chunk, targets));
-                        vehicles.extend(processor.compute_vehicles_for(chunk));
-                    }
-                }
-                (individuals, vehicles)
+                compute_visibilities(ctx, side_a, side_b, cache)
             };
 
             let (individuals, vehicles) = visibilities;
@@ -361,8 +349,12 @@ impl<E: Client> Runner<E> {
         let mut ai = crate::ai::Ai::from_config(config);
 
         spawn_ticker(self.context(), Kind::Ai, true, move |ctx| {
-            let perception = ai.perceive(&ctx.state.world(), &ctx.state.indexes());
-            let commands = ai.decide(&perception);
+            // World read while deciding: covers are computed only if the decision needs them
+            let commands = {
+                let (world, indexes) = (ctx.state.world(), ctx.state.indexes());
+                let perception = ai.perceive(&world, &indexes);
+                ai.decide(&perception)
+            };
             true_!(!commands.is_empty(), return);
             let updates = ai.updates(&ctx.state.world(), &ctx.state.indexes(), commands);
             update::update_all(ctx, updates);
@@ -427,7 +419,10 @@ impl<E: Client> Runner<E> {
                             persist_end,
                         );
                         output
-                            .send((endpoint.clone(), ToClient::GameConfig(Box::new(config))))
+                            .send((
+                                endpoint.clone(),
+                                std::sync::Arc::new(ToClient::GameConfig(Box::new(config))),
+                            ))
                             .unwrap(); // TODO
                     }
                     Event::Disconnected(endpoint) => state.listeners_mut().remove(&endpoint),
@@ -465,6 +460,59 @@ impl<E: Client> Runner<E> {
             }
         })
     }
+}
+
+type IndividualVisibilities = Vec<(
+    IndividualIndex,
+    IndividualIndex,
+    oc_world::visibility::Visibility,
+)>;
+type VehicleVisibilities = Vec<(
+    IndividualIndex,
+    oc_vehicle::VehicleIndex,
+    oc_world::visibility::Visibility,
+)>;
+
+fn compute_visibilities<E: Client>(
+    ctx: &Context<E>,
+    side_a: Vec<IndividualIndex>,
+    side_b: Vec<IndividualIndex>,
+    cache: crate::visibility::VisibilityTickCache,
+) -> (IndividualVisibilities, VehicleVisibilities) {
+    // Then compute by chunks of watchers, releasing locks between chunks to let
+    // writers (individuals, physics, ...) go through
+    let mut individuals = vec![];
+    let mut vehicles = vec![];
+    for (watchers, targets) in [(&side_a, &side_b), (&side_b, &side_a)] {
+        for chunk in watchers.chunks(VISIBILITIES_CHUNK) {
+            compute_visibilities_chunk(
+                ctx,
+                &cache,
+                &mut individuals,
+                &mut vehicles,
+                targets,
+                chunk,
+            );
+        }
+    }
+    (individuals, vehicles)
+}
+
+fn compute_visibilities_chunk<E: Client>(
+    ctx: &Context<E>,
+    cache: &crate::visibility::VisibilityTickCache,
+    individuals: &mut IndividualVisibilities,
+    vehicles: &mut VehicleVisibilities,
+    targets: &[IndividualIndex],
+    chunk: &[IndividualIndex],
+) {
+    let world = &ctx.state.world();
+    let indexes = &ctx.state.indexes();
+    let processor = crate::visibility::Processor::new(world, indexes);
+    let v = processor.compute_individuals_for(chunk, targets, cache);
+    individuals.extend(v);
+    let v = processor.compute_vehicles_for(chunk, cache);
+    vehicles.extend(v);
 }
 
 /// Client messages which don't alter the world

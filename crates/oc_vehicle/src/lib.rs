@@ -407,7 +407,38 @@ impl Vehicle {
         z >= self.position.z && z <= self.position.z + mod_.vehicle(self.type_).height.pixels(w)
     }
 
-    // WARNING: AI generated
+    /// Position from where vehicle weapons fire (on top of the chassis)
+    pub fn gun_point(&self, w: &WorldConfig, mod_: &Mod) -> WorldVec3 {
+        let height = mod_.vehicle(self.type_).height.pixels(w);
+        WorldVec3::new(self.position.x, self.position.y, self.position.z + height)
+    }
+
+    /// Inaccuracy (degrees) added to vehicle weapons fire when the vehicle moves
+    pub fn moving_inaccuracy(&self, w: &WorldConfig) -> f32 {
+        match self.forces.is_empty() {
+            true => 0.,
+            false => w.vehicle_moving_inaccuracy(),
+        }
+    }
+
+    /// Fire spread factors of a vehicle weapon (`weapon_inaccuracy`) used by an operator with
+    /// `operator_xp_inaccuracy`. Operator suppression is not part of it (vehicle protects its
+    /// crew).
+    pub fn inaccuracy_factors(
+        &self,
+        w: &WorldConfig,
+        operator_xp_inaccuracy: f32,
+        weapon_inaccuracy: f32,
+    ) -> Vec<(oc_root::inaccuracy::FactorKind, f32)> {
+        use oc_root::inaccuracy::FactorKind;
+        vec![
+            (FactorKind::Base, w.base_inaccuracy()),
+            (FactorKind::Experience, operator_xp_inaccuracy),
+            (FactorKind::Weapon, weapon_inaccuracy),
+            (FactorKind::Moving, self.moving_inaccuracy(w)),
+        ]
+    }
+
     /// Chassis points an opposite individual can see: chassis center and corners (considering
     /// chassis orientation). Seeing one of them is seeing the vehicle.
     pub fn chassis_sight_points(&self, w: &WorldConfig, mod_: &Mod) -> Vec<WorldVec3> {
@@ -522,6 +553,7 @@ impl Material for Vehicle {
 
 #[cfg(test)]
 mod tests {
+    use oc_root::inaccuracy::FactorKind;
     use oc_root::physics::{DegreesPerSeconds, Meters, MetersSeconds};
 
     use super::*;
@@ -767,5 +799,44 @@ mod tests {
         // When / Then: stops on destination
         vehicle.destination = Some(WorldVec2::new(10., 11.));
         assert_eq!(vehicle.translate(&w, 1.), WorldVec3::new(10., 11., 0.));
+    }
+
+    #[test]
+    fn gun_point_is_on_top_of_chassis() {
+        let w = WorldConfig::new(100, 100);
+        let mod_ = mod_();
+        let vehicle = vehicle_of(&mod_, "Tank1");
+        let height = mod_.vehicle(vehicle.type_).height.pixels(&w);
+
+        assert_eq!(
+            vehicle.gun_point(&w, &mod_),
+            WorldVec3::new(10., 10., height)
+        );
+    }
+
+    #[test]
+    fn inaccuracy_factors_with_moving_vehicle() {
+        let w = WorldConfig::new(100, 100);
+        let mut vehicle = vehicle();
+        let factors = |vehicle: &Vehicle| vehicle.inaccuracy_factors(&w, 0.5, 2.0);
+        let spread = |factors: Vec<(FactorKind, f32)>| factors.iter().map(|(_, f)| f).sum::<f32>();
+
+        assert_eq!(
+            factors(&vehicle),
+            vec![
+                (FactorKind::Base, w.base_inaccuracy()),
+                (FactorKind::Experience, 0.5),
+                (FactorKind::Weapon, 2.0),
+                (FactorKind::Moving, 0.0),
+            ]
+        );
+        vehicle.forces = vec![Force::Translation(
+            WorldVec3::new(0., 1., 0.),
+            MetersSeconds(2.),
+        )];
+        assert_eq!(
+            spread(factors(&vehicle)),
+            w.base_inaccuracy() + 0.5 + 2.0 + w.vehicle_moving_inaccuracy()
+        );
     }
 }

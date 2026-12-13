@@ -1,3 +1,4 @@
+use oc_projectile::fire::fire_directions;
 use std::time::Duration;
 
 use glam::Vec3;
@@ -8,14 +9,11 @@ use oc_physics::Force;
 use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::{
     WcfgFrom,
-    geo::{Direction3, WorldVec2, WorldVec3},
+    geo::{WorldVec2, WorldVec3},
     opacity::FireOpacity,
     physics::{Meters, MetersSeconds},
 };
-use oc_utils::{
-    if_true, let_some,
-    random::{aim_with_inaccuracy, perceived_target},
-};
+use oc_utils::{if_true, let_some};
 
 use super::Processor;
 use crate::runner;
@@ -225,32 +223,22 @@ impl Processor<'_> {
             return vec![set_weapons];
         }
 
-        let from = self.weapon_position(individual);
+        let from = individual.weapon_point(&self.world.w);
 
         let distance = Meters::from_pixels(from.distance(target), &self.world.w);
         // Opacity makes the shooter aim at a perceived target (the same for the whole burst), it
         // doesn't change the fire spread around it
-        let (perceived, ground_z) = self.perceived_target(from, target, opacity);
-        let spread = self
-            .world
-            .w
-            .debug_inaccuracy_spread()
-            .unwrap_or_else(|| self.inaccuracy(individual, weapon));
-        let directions = (0..rounds)
-            .map(|_| {
-                let aim = aim_with_inaccuracy(
-                    Vec3::from(from),
-                    perceived,
-                    ground_z,
-                    spread,
-                    self.world.w.inaccuracy_depth_factor(),
-                    self.world.w.inaccuracy_lateral_factor(),
-                );
-                Direction3::new(aim - Vec3::from(from))
-            })
-            .collect::<Vec<_>>();
+        let directions = fire_directions(
+            &self.world.w,
+            from,
+            target,
+            opacity,
+            self.inaccuracy(individual, weapon),
+            rounds as usize,
+            |xy| self.ground_z(xy),
+        );
         tracing::trace!(name="individual-processor-spawn-projectiles-aim", i=?self.i,
-            opacity=?opacity, distance=distance.0, target=?target, perceived=?perceived);
+            opacity=?opacity, distance=distance.0, target=?target);
 
         let spawn = SpawnProjectiles {
             weapon: weapon.index(),
@@ -274,61 +262,13 @@ impl Processor<'_> {
         self.world.tile_z(w, WorldTileIndex::from_(xy, w))
     }
 
-    /// Target perceived by the shooter from `from`, depending on the fire `opacity` (see
-    /// [`oc_root::opacity::FireOpacity::aim_error`]), and ground altitude (pixels) under it
-    pub fn perceived_target(
-        &self,
-        from: WorldVec3,
-        target: WorldVec3,
-        opacity: FireOpacity,
-    ) -> (Vec3, f32) {
-        let w = &self.world.w;
-        let radius = opacity.aim_error(w).pixels(w);
-        let target_ground_z = self.ground_z(target.to_vec2());
-        let perceived = perceived_target(
-            Vec3::from(from),
-            Vec3::from(target),
-            target_ground_z,
-            radius,
-            w.inaccuracy_lateral_factor(),
-        );
-        let ground_z = self.ground_z(WorldVec2::new(perceived.x, perceived.y));
-        (perceived, ground_z)
-    }
-
-    /// Position from where the individual weapon fires
-    pub fn weapon_position(&self, individual: &Individual) -> WorldVec3 {
-        let plus_z = individual.gesture.body.weapon_z().pixels(&self.world.w);
-        WorldVec3 {
-            x: individual.position.x,
-            y: individual.position.y,
-            z: individual.position.z + plus_z,
-        }
-    }
-
-    // TODO: introduce inaccuracy with recoil ?
     /// Fire spread (degrees). Target opacity is not part of it: it makes an aim error instead (see
-    /// [`Self::perceived_target`]).
+    /// [`oc_projectile::fire::perceived_target`]).
     fn inaccuracy(&self, individual: &Individual, weapon: &oc_mod::weapons::IndexedWeapon) -> f32 {
         // TODO: Add time to aim factor ?
-        let w = &self.world.w;
-        let individual_xp_inaccuracy = individual.xp_inaccuracy(w);
-        let individual_gesture_inaccuracy = individual.gesture.inaccuracy(w);
-        let weapon_inaccuracy = weapon.inaccuracy(w);
-        let individual_suppress_inaccuracy = individual.suppress_inaccuracy(w);
-
-        tracing::trace!(name="individual-processor-inaccuracy", i=?self.i,
-            individual_xp_inaccuracy=individual_xp_inaccuracy,
-            individual_gesture_inaccuracy=individual_gesture_inaccuracy,
-            weapon_inaccuracy=weapon_inaccuracy,
-            individual_suppress_inaccuracy=individual_suppress_inaccuracy,
-        );
-
-        w.base_inaccuracy()
-            + individual_xp_inaccuracy
-            + individual_gesture_inaccuracy
-            + weapon_inaccuracy
-            + individual_suppress_inaccuracy
+        let factors = individual.inaccuracy_factors(&self.world.w, weapon);
+        tracing::trace!(name="individual-processor-inaccuracy", i=?self.i, factors=?factors);
+        oc_root::inaccuracy::spread(&factors)
     }
 
     /// Weapon adapted to `target`: anti-tank weapon against an individual embarked in a vehicle,
@@ -413,6 +353,43 @@ fn anticipated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oc_root::{WorldConfig, inaccuracy::FactorKind};
+
+    #[test]
+    fn individual_fire_points_and_factors() {
+        let w = WorldConfig::new(100, 100);
+        let individual = ::tests::individual::TestIndividual::builder()
+            .position(WorldVec3::new(50., 50., 3.))
+            .build()
+            .make(&w);
+        let mod_ = ::tests::world::mod_();
+        let weapon = mod_.weapon(oc_mod::weapons::WeaponIndex(0));
+        let body = &individual.gesture.body;
+
+        assert_eq!(
+            individual.weapon_point(&w),
+            WorldVec3::new(50., 50., 3. + body.weapon_z().pixels(&w))
+        );
+        assert_eq!(
+            individual.aim_point(&w),
+            WorldVec3::new(50., 50., 3. + body.target_z().pixels(&w))
+        );
+        let kinds: Vec<FactorKind> = individual
+            .inaccuracy_factors(&w, weapon)
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                FactorKind::Base,
+                FactorKind::Experience,
+                FactorKind::Gesture,
+                FactorKind::Weapon,
+                FactorKind::Suppression,
+            ]
+        );
+    }
 
     #[test]
     fn anticipated_static_target_is_target() {

@@ -468,7 +468,7 @@ mod tests {
     }
 
     /// Side B owns a flag at (0, 0), enemy comes from north (negative y)
-    fn perception(phase: BattlePhase) -> Perception {
+    fn perception(phase: BattlePhase) -> Perception<'static> {
         Perception {
             side: Side::B,
             pixels_per_meter: 1.0,
@@ -493,6 +493,7 @@ mod tests {
             enemy_spawns: vec![WorldVec2::new(0.0, -1000.0)],
             candidates: vec![],
             covers: vec![],
+            lazy_covers: Default::default(),
         }
     }
 

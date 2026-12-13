@@ -28,6 +28,7 @@ pub mod format;
 pub mod geo;
 pub mod identity;
 pub mod ids;
+pub mod inaccuracy;
 pub mod live;
 pub mod material;
 pub mod opacity;
@@ -166,7 +167,7 @@ pub struct WorldConfig {
     vehicle_moving_inaccuracy: f32,
     /// Aim error radius (meters) per opaque meter on the line of fire: a shooter who doesn't see
     /// its target well aims at a perceived target, chosen around the real one (see
-    /// `oc_utils::random::perceived_target`). Opaque meters are accumulated by line of fire
+    /// `oc_projectile::fire::perceived_target`). Opaque meters are accumulated by line of fire
     /// section (`section length * section cumulated opacity`, see
     /// [`opacity::FireOpacity`]): an obstacle near the shooter hides more than one near the
     /// target. It does not change the fire spread (dispersion).
@@ -174,11 +175,11 @@ pub struct WorldConfig {
     opacity_aim_error: f32,
     /// When a deviated shot is aimed under the ground at target, it is aimed at the ground around
     /// the target, at a depth (along the line of fire) up to this factor of the deviation radius
-    /// (see `oc_utils::random::aim_with_inaccuracy`)
+    /// (see `oc_projectile::fire::aim_with_inaccuracy`)
     #[getset(set_with = "pub")]
     inaccuracy_depth_factor: f32,
     /// Factor applied to the width (lateral part) of fire deviation discs, fire spread and aim
-    /// error (see `oc_utils::random::deviated_aim`): > 1.0 makes them wider than high, < 1.0
+    /// error (see `oc_projectile::fire::deviated_aim`): > 1.0 makes them wider than high, < 1.0
     /// higher than wide. The height is not changed.
     #[getset(set_with = "pub")]
     inaccuracy_lateral_factor: f32,
