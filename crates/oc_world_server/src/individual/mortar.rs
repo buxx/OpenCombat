@@ -20,6 +20,8 @@ use crate::{
 pub const MORTAR_ASSISTANT_DISTANCE: Meters = Meters(3.0);
 /// Distance behind the gunner where its assistant takes place
 pub const MORTAR_ASSISTANT_BEHIND: Meters = Meters(2.0);
+/// Assistant moving to a target nearer than this of its place keeps its order
+pub const MORTAR_ASSISTANT_PLACE_TOLERANCE: Meters = Meters(1.0);
 /// Scatter radius added by 1.0 of opacity between the observer (squad leader) and the target
 pub const MORTAR_SCATTER_OPACITY_METERS: Meters = Meters(10.0);
 /// Duration of the incoming whistle sound (see `scripts/generate_mortar_sounds.py`)
@@ -506,6 +508,7 @@ impl Processor<'_> {
         threatened: impl Fn(IndividualIndex) -> bool,
     ) -> Vec<(IndividualIndex, Vec<Order>)> {
         let max = MORTAR_ASSISTANT_DISTANCE.pixels(&self.world.w);
+        let tolerance = MORTAR_ASSISTANT_PLACE_TOLERANCE.pixels(&self.world.w);
         members
             .iter()
             .filter_map(|gunner_i| {
@@ -514,10 +517,21 @@ impl Processor<'_> {
                     return None;
                 }
                 let (assistant, distance) = self.mortar_assistant_candidate(*gunner_i, gunner)?;
+                let place = self.mortar_assistant_place(gunner);
+                // Already moving near enough of its place: keep the order (no new path each
+                // time the gunner direction slightly changes)
+                let assistant_ = self.world.individual(assistant);
+                if distance > max
+                    && let Some(Order::MoveTo(target) | Order::SneakTo(target)) =
+                        assistant_.orders.first()
+                    && target.distance(place) <= tolerance
+                {
+                    return Some((assistant, assistant_.orders.clone()));
+                }
                 let order = match (distance <= max, threatened(assistant)) {
                     (true, _) => Order::Defend(gunner.gesture.direction()),
-                    (false, true) => Order::SneakTo(self.mortar_assistant_place(gunner)),
-                    (false, false) => Order::MoveTo(self.mortar_assistant_place(gunner)),
+                    (false, true) => Order::SneakTo(place),
+                    (false, false) => Order::MoveTo(place),
                 };
                 Some((assistant, vec![order]))
             })
@@ -1099,5 +1113,18 @@ pub(super) mod tests {
 
         let support = set_weapons(&updates).unwrap().support.clone().unwrap();
         assert_eq!(support.setup, Progress::ZERO);
+    }
+
+    #[test]
+    fn test_distribute_assistant_keeps_order_to_near_place() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 20.0, 1, vec![]);
+        deploy(&mut world);
+        let place = place(&world, &w);
+        // Gunner direction slightly changed since the assistant received its order
+        let near = oc_root::geo::WorldVec2::new(place.x + Meters(0.5).pixels(&w), place.y);
+        world.individual_mut(ASSISTANT).orders = vec![Order::MoveTo(near)];
+
+        assert_eq!(assistant_orders(&world, &w), None);
     }
 }
