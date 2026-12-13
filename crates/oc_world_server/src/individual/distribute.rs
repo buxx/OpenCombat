@@ -143,9 +143,7 @@ impl Processor<'_> {
         let leader_position: Vec2 = leader.position.into();
         let direction = order.direction(leader_position, |_| leader_position);
         let_some!(direction = direction, return vec![]);
-        let angle = direction.angle(V::Server);
-        let count = squad.actives as usize;
-        let places = self.places(squad_i, squad, target.into(), count, direction, angle, None);
+        let places = self.places(squad_i, squad, target.into(), direction, None);
 
         places
             .into_iter()
@@ -268,22 +266,18 @@ impl Processor<'_> {
         let squad_i = self.index.individual_squad(self.i);
         let squad = self.world.squad(squad_i);
         let leader = self.world.individual(squad.leader());
-        let count = squad.actives as usize;
         let xy: Vec2 = reference.into();
         let individual_position = |i| self.world.individual(i).position.into();
 
         match order {
             Order::Idle => {
                 let direction = leader.gesture.direction();
-                let angle = direction.angle(V::Server);
-                Some(self.places(squad_i, squad, xy, count, direction, angle, None))
+                Some(self.places(squad_i, squad, xy, direction, None))
             }
             order if order.holds() => {
                 let direction = order.direction(xy, individual_position)?;
                 // Formation faces the order direction instead leader gesture (turns a lot when firing)
-                let angle = direction.angle(V::Server);
-                let fire = Some((direction, reference.z));
-                Some(self.places(squad_i, squad, xy, count, direction, angle, fire))
+                Some(self.places(squad_i, squad, xy, direction, Some(reference.z)))
             }
             _ => None,
         }
@@ -307,69 +301,98 @@ impl Processor<'_> {
                 })
     }
 
-    // FIXME BS NOW: refactor / split to better readability
-    /// Find places according to formation and position. When `fire` (direction, height) is given,
-    /// places individual which can't fire in this direction to the nearest tile which can.
-    #[allow(clippy::too_many_arguments)]
+    /// Places of squad members (leader excluded) in formation around `reference`, facing
+    /// `direction`. When `fire_z` (leader height) is given, places which can't fire in `direction`
+    /// are moved to the nearest tile which can.
     fn places(
         &self,
-        squad_i: oc_individual::squad::SquadIndex,
-        squad: &oc_individual::squad::Squad,
+        squad_i: SquadIndex,
+        squad: &Squad,
         reference: Vec2,
-        count: usize,
         direction: Direction,
-        angle: oc_utils::d2::Angle,
-        fire: Option<(Direction, f32)>,
+        fire_z: Option<f32>,
     ) -> Vec<(IndividualIndex, WorldVec2)> {
-        let mut available: Vec<WorldVec2> = squad
+        let count = squad.actives as usize;
+        let mut places = self.formation_slots(squad, reference, direction, count);
+        if let Some(z) = fire_z {
+            places =
+                self.cached_fireable_positions(squad_i, reference, direction, count, z, places);
+        }
+        tracing::trace!(name="individual-step-distribute-formation", i=?self.i, squad_i=?squad_i, reference=?reference, direction=?direction, available_positions=?places);
+
+        let members = squad
+            .members
+            .iter()
+            .skip(1) // leader
+            .take(count.saturating_sub(1))
+            .copied()
+            .collect();
+        self.assign_nearest(members, places)
+    }
+
+    /// Formation slots around `reference` facing `direction`, leader's own slot excluded
+    fn formation_slots(
+        &self,
+        squad: &Squad,
+        reference: Vec2,
+        direction: Direction,
+        count: usize,
+    ) -> Vec<WorldVec2> {
+        let angle = direction.angle(V::Server);
+        squad
             .formation
             // List one more position to prevent position in in opposite place
             .positions(&self.world.w, V::Server, reference, angle, count + 1)
             .into_iter()
-            .skip(1) // drop leader's own slot
+            .skip(1) // leader's own slot
             .map(|p| WorldVec2::new(p.x, p.y))
-            .collect();
-        if let Some((fire, z)) = fire {
-            let leader_tile = WorldTileIndex::try_from_pixels(
-                WorldVec2::new(reference.x, reference.y),
-                &self.world.w,
-            );
-            available = match leader_tile {
-                Some(leader_tile) => {
-                    let key = FormationPlacesKey {
-                        leader_tile,
-                        direction: fire.angle(V::Server).0.to_degrees().round() as i32,
-                        count,
-                    };
-                    self.index
-                        .formation_places()
-                        .get_or_insert_with(squad_i, key, || {
-                            self.fireable_positions(z, available, fire)
-                        })
-                }
-                None => self.fireable_positions(z, available, fire),
-            };
-        }
-        tracing::trace!(name="individual-step-distribute-formation", i=?self.i, squad_i=?squad_i, reference=?reference, direction=?direction, angle=?angle, available_positions=?available);
+            .collect()
+    }
 
-        let mut remaining_members: Vec<IndividualIndex> = squad
-            .members
-            .iter()
-            .skip(1)
-            .take(count.saturating_sub(1))
-            .copied()
-            .collect();
+    /// `fireable_positions`, cached per squad by leader tile, fire direction and members count
+    fn cached_fireable_positions(
+        &self,
+        squad_i: SquadIndex,
+        reference: Vec2,
+        direction: Direction,
+        count: usize,
+        z: f32,
+        positions: Vec<WorldVec2>,
+    ) -> Vec<WorldVec2> {
+        let leader_tile = WorldTileIndex::try_from_pixels(
+            WorldVec2::new(reference.x, reference.y),
+            &self.world.w,
+        );
+        let_some!(
+            leader_tile = leader_tile,
+            return self.fireable_positions(z, positions, direction)
+        );
+        let key = FormationPlacesKey {
+            leader_tile,
+            direction: direction.angle(V::Server).0.to_degrees().round() as i32,
+            count,
+        };
+        self.index
+            .formation_places()
+            .get_or_insert_with(squad_i, key, || {
+                self.fireable_positions(z, positions, direction)
+            })
+    }
 
-        let mut assignments: Vec<(IndividualIndex, WorldVec2)> =
-            Vec::with_capacity(remaining_members.len());
+    /// Greedily assign `members` to `positions`: the nearest (member, position) pair first, until
+    /// members or positions run out
+    fn assign_nearest(
+        &self,
+        mut members: Vec<IndividualIndex>,
+        mut positions: Vec<WorldVec2>,
+    ) -> Vec<(IndividualIndex, WorldVec2)> {
+        let mut assignments = Vec::with_capacity(members.len());
 
-        while !remaining_members.is_empty() && !available.is_empty() {
+        while !members.is_empty() && !positions.is_empty() {
             let mut best: Option<(usize, usize, f32)> = None;
-
-            for (mi, member_i) in remaining_members.iter().enumerate() {
-                let member_position = self.world.individual(*member_i).position;
-                let member_xy = Vec2::new(member_position.x, member_position.y);
-                for (pi, position) in available.iter().enumerate() {
+            for (mi, member) in members.iter().enumerate() {
+                let member_xy: Vec2 = self.world.individual(*member).position.into();
+                for (pi, position) in positions.iter().enumerate() {
                     let distance = member_xy.distance(Vec2::from(*position));
                     if best.is_none_or(|(_, _, best_distance)| distance < best_distance) {
                         best = Some((mi, pi, distance));
@@ -377,17 +400,16 @@ impl Processor<'_> {
                 }
             }
 
-            let (mi, pi, _) = best.expect("remaining_members and available_positions non-empty");
-            let member = remaining_members.remove(mi);
-            let position = available.remove(pi);
-
-            assignments.push((member, position));
+            let (mi, pi, _) = best.expect("members and positions non-empty");
+            assignments.push((members.remove(mi), positions.remove(pi)));
         }
+
         assignments
     }
 
-    // Warning: AI generated
-    /// Positions which don't permit to fire in direction to the nearest ones which do.
+    /// Move `positions` which don't permit to fire (from `start_z` height) in `direction` to the
+    /// nearest best covered tile which does. Positions are processed in order and never placed on
+    /// a tile already taken by another one.
     fn fireable_positions(
         &self,
         start_z: f32,
@@ -397,64 +419,36 @@ impl Processor<'_> {
         #[cfg(test)]
         FIREABLE_COMPUTATIONS.with(|c| c.set(c.get() + 1));
         let w = &self.world.w;
-        let mod_ = &self.world.mod_;
-        let distance = FORMATION_MIN_FIRE;
-        let at = self.path_objects(&[]);
         let tile_px = w.geo_pixels_per_tile() as f32;
-        let radius = w.formation_tiles_radius_placement() as i64;
-        let fire = Vec2::from(direction).normalize_or_zero() * distance.pixels(w);
-        let weapon_z = BodyGesture::Crawling(Default::default())
-            .weapon_z()
-            .pixels(w);
+        let offsets = tile_offsets_by_distance(w.formation_tiles_radius_placement() as i64);
+        let can_fire = self.can_fire_check(start_z, direction);
 
-        let height = start_z + weapon_z;
-        let can_fire = |position: Vec2| -> bool {
-            let end = position + fire;
-            let from = WorldVec3::new(position.x, position.y, height);
-            let to = WorldVec3::new(end.x, end.y, height);
-            let modifier = oc_lov::Modifier::LikeStanding;
-            visibility(w, &at, from, to, modifier).visible
-        };
-
-        // Cover (opacity, hiding opacity bonus and hiding save) of the tile under a position
-        let cover_at = |position: Vec2| -> f32 {
-            let xy = oc_geo::tile::TileXy::from_([position.x, position.y], w);
-            let index = oc_geo::tile::WorldTileIndex::from_(xy, w);
-            self.world
-                .tile(index)
-                .map(|t| mod_.nature(t.nature).hiding_cover())
-                .unwrap_or(0.0)
-        };
-
-        // offsets to list tiles where test fire
-        let mut offsets: Vec<(i64, i64)> = (-radius..=radius)
-            .flat_map(|dx| (-radius..=radius).map(move |dy| (dx, dy)))
-            .collect();
-        offsets.sort_by_key(|(dx, dy)| dx * dx + dy * dy);
-
-        // Starts with original positions; each one is replaced by its chosen position in turn.
+        // Starts with original positions; each one is replaced by its chosen position in turn
         let mut occupied: Vec<Vec2> = positions.iter().map(|p| Vec2::from(*p)).collect();
 
         for index in 0..occupied.len() {
             let original = occupied[index];
-            // Best cover first, then nearest (offsets are sorted by distance)
+            let is_free = |candidate: Vec2| {
+                candidate == original
+                    || occupied
+                        .iter()
+                        .enumerate()
+                        .all(|(i, o)| i == index || o.distance(candidate) >= tile_px)
+            };
+
+            // Best cover first, then nearest (offsets are sorted by distance, sort is stable)
             let mut candidates: Vec<(f32, Vec2)> = offsets
                 .iter()
                 .map(|(dx, dy)| original + Vec2::new(*dx as f32, *dy as f32) * tile_px)
-                .filter(|c| {
-                    *c == original
-                        || occupied
-                            .iter()
-                            .enumerate()
-                            .all(|(i, o)| i == index || o.distance(*c) >= tile_px)
-                })
-                .map(|c| (cover_at(c), c))
+                .filter(|c| is_free(*c))
+                .map(|c| (self.tile_cover(c), c))
                 .collect();
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+
             occupied[index] = candidates
                 .into_iter()
-                .find(|(_, c)| can_fire(*c))
                 .map(|(_, c)| c)
+                .find(|c| can_fire(*c))
                 .unwrap_or(original);
         }
 
@@ -463,4 +457,43 @@ impl Processor<'_> {
             .map(|p| WorldVec2::new(p.x, p.y))
             .collect()
     }
+
+    /// Check if a crawling soldier at a position (ground at `start_z` height) can fire
+    /// `FORMATION_MIN_FIRE` far in `direction`
+    fn can_fire_check(&self, start_z: f32, direction: Direction) -> impl Fn(Vec2) -> bool {
+        let w = &self.world.w;
+        let at = self.path_objects(&[]);
+        let fire = Vec2::from(direction).normalize_or_zero() * FORMATION_MIN_FIRE.pixels(w);
+        let weapon_z = BodyGesture::Crawling(Default::default())
+            .weapon_z()
+            .pixels(w);
+        let height = start_z + weapon_z;
+
+        move |position: Vec2| {
+            let end = position + fire;
+            let from = WorldVec3::new(position.x, position.y, height);
+            let to = WorldVec3::new(end.x, end.y, height);
+            visibility(w, &at, from, to, oc_lov::Modifier::LikeStanding).visible
+        }
+    }
+
+    /// Cover (opacity, hiding opacity bonus and hiding save) of the tile under `position`
+    fn tile_cover(&self, position: Vec2) -> f32 {
+        let w = &self.world.w;
+        let xy = oc_geo::tile::TileXy::from_([position.x, position.y], w);
+        let index = WorldTileIndex::from_(xy, w);
+        self.world
+            .tile(index)
+            .map(|t| self.world.mod_.nature(t.nature).hiding_cover())
+            .unwrap_or(0.0)
+    }
+}
+
+/// Tile offsets in a square of `radius` tiles, nearest first
+fn tile_offsets_by_distance(radius: i64) -> Vec<(i64, i64)> {
+    let mut offsets: Vec<(i64, i64)> = (-radius..=radius)
+        .flat_map(|dx| (-radius..=radius).map(move |dy| (dx, dy)))
+        .collect();
+    offsets.sort_by_key(|(dx, dy)| dx * dx + dy * dy);
+    offsets
 }
