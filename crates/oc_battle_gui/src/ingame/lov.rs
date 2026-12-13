@@ -59,6 +59,28 @@ pub struct SpawnLovProfile {
     pub max: Option<Meters>,
     /// When true (and `max` is set), color fades to black until `max`
     pub fade: bool,
+    pub palette: LovPalette,
+}
+
+/// Colors of a lov according to opacity
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LovPalette {
+    /// Green (clear) to red (opaque)
+    #[default]
+    Standard,
+    /// Indirect fire (mortar): orange while opacity is under 1.0, then red (less accurate)
+    Mortar,
+}
+
+/// Color of a lov section with cumulated `opacity`
+pub fn lov_color(palette: LovPalette, opacity: f32) -> Color {
+    match palette {
+        LovPalette::Standard => Color::srgb(0.0 + opacity, 1.0 - opacity, 0.0),
+        LovPalette::Mortar => match opacity < 1.0 {
+            true => Color::srgb(1.0, 0.5, 0.0),
+            false => Color::srgb(1.0, 0.0, 0.0),
+        },
+    }
 }
 
 /// Lov section: start, stop, start color and stop color (gradient)
@@ -74,6 +96,7 @@ pub struct Lov {
     pub max: Option<Meters>,
     /// When true (and `max` is set), color fades to black until `max`
     pub fade: bool,
+    pub palette: LovPalette,
     /// Cumulated opacity at the end of the path (`None` until path is computed)
     pub opacity: Option<CumulatedOpacity>,
 }
@@ -140,6 +163,7 @@ fn on_spawn_beginning_lov(
         sections: vec![],
         max: spawn.max,
         fade: spawn.fade,
+        palette: spawn.palette,
         opacity: None,
     });
 }
@@ -166,6 +190,7 @@ fn on_set_beginning_lovs(
                 lov.stop_plus_z = profile.stop_plus_z;
                 lov.max = profile.max;
                 lov.fade = profile.fade;
+                lov.palette = profile.palette;
             }
             None => {
                 commands.spawn(Lov {
@@ -175,6 +200,7 @@ fn on_set_beginning_lovs(
                     sections: vec![],
                     max: profile.max,
                     fade: profile.fade,
+                    palette: profile.palette,
                     opacity: None,
                 });
             }
@@ -258,7 +284,7 @@ fn on_update_lov_for(
         .sections
         .iter()
         .flat_map(|section| {
-            let color = Color::srgb(0.0 + section.opacity.0, 1.0 - section.opacity.0, 0.0);
+            let color = lov_color(lov.palette, section.opacity.0);
             let (start, stop) = (section.start.into(), section.stop.into());
             tracing::trace!(name = "on-update-lov-for-section", start=?start, stop=?stop, color=?color);
             clip_section(start, stop, color, origin, max_distance, lov.fade)
@@ -386,6 +412,34 @@ mod tests {
                 (50., 100., half, Color::BLACK),
                 (100., 150., Color::BLACK, Color::BLACK)
             ]
+        );
+    }
+
+    #[test]
+    fn lov_color_mortar_orange_below_one() {
+        assert_eq!(
+            lov_color(LovPalette::Mortar, 0.6),
+            Color::srgb(1.0, 0.5, 0.0)
+        );
+    }
+
+    #[test]
+    fn lov_color_mortar_red_from_one() {
+        assert_eq!(
+            lov_color(LovPalette::Mortar, 1.0),
+            Color::srgb(1.0, 0.0, 0.0)
+        );
+        assert_eq!(
+            lov_color(LovPalette::Mortar, 1.4),
+            Color::srgb(1.0, 0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn lov_color_standard_unchanged() {
+        assert_eq!(
+            lov_color(LovPalette::Standard, 0.3),
+            Color::srgb(0.3, 0.7, 0.0)
         );
     }
 }

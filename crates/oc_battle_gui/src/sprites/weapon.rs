@@ -27,6 +27,7 @@ pub struct WeaponAnimations {
     rocket_launcher: Sprite,
     spigot_mortar: Sprite,
     recoilless_launcher: Sprite,
+    mortar: Sprite,
     flash: Sprite,
 }
 
@@ -44,6 +45,7 @@ impl WeaponAnimations {
             rocket_launcher: load("weapon_rocket_launcher.png"),
             spigot_mortar: load("weapon_spigot_mortar.png"),
             recoilless_launcher: load("weapon_recoilless_launcher.png"),
+            mortar: load("weapon_mortar.png"),
             flash: Sprite::from_image(assets.load(sprites.join("muzzle_flash.png"))),
         }
     }
@@ -55,8 +57,7 @@ impl WeaponAnimations {
             WeaponType::RocketLauncher => self.rocket_launcher.clone(),
             WeaponType::SpigotMortar => self.spigot_mortar.clone(),
             WeaponType::RecoillessLauncher => self.recoilless_launcher.clone(),
-            // TODO(mortars task 7): dedicated sprite
-            WeaponType::Mortar => self.spigot_mortar.clone(),
+            WeaponType::Mortar => self.mortar.clone(),
         }
     }
 
@@ -140,8 +141,9 @@ pub fn sync_individual_weapons(
     }
 }
 
-/// Weapon in the individual hands: the anti-tank one when firing on an individual embarked in a
-/// vehicle (as the server does, see `oc_world_server` individual `weapon`), else the primary one.
+/// Weapon in the individual hands: the mortar when serving it, the anti-tank one when firing on an
+/// individual embarked in a vehicle (as the server does, see `oc_world_server` individual
+/// `weapon`), else the primary one.
 fn displayed_weapon<'a>(
     world: &World,
     i: oc_individual::IndividualIndex,
@@ -153,9 +155,23 @@ fn displayed_weapon<'a>(
         .and_then(|target| world.individual(target))
         .is_some_and(|target| target.is_embarked());
 
+    let on_mortar = world.individual(i).is_some_and(|individual| {
+        matches!(
+            individual.behavior,
+            oc_individual::behavior::Behavior::Mortar(_)
+        )
+    });
+    if on_mortar && let Some(support) = &weapons.support {
+        return Some(support);
+    }
+
     match (on_vehicle, &weapons.anti_tank) {
         (true, Some(anti_tank)) => Some(anti_tank),
-        _ => weapons.primary.as_ref().or(weapons.anti_tank.as_ref()),
+        _ => weapons
+            .primary
+            .as_ref()
+            .or(weapons.anti_tank.as_ref())
+            .or(weapons.support.as_ref()),
     }
 }
 

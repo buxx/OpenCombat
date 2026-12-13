@@ -5,7 +5,7 @@ use oc_utils::{let_some, return_if};
 
 use crate::ingame::input::left_click::{LeftClick, LeftClickMode, SetLeftClick};
 use crate::ingame::lov::{
-    DespawnLov, LovClickMode, SpawnBeginningLov, SpawnLovConfig, SpawnLovProfile,
+    DespawnLov, LovClickMode, LovPalette, SpawnBeginningLov, SpawnLovConfig, SpawnLovProfile,
 };
 use crate::{cursor_to, ingame};
 
@@ -52,6 +52,7 @@ pub fn show(
                     stop_plus_z: profile.stop_plus_z,
                     max: None,
                     fade: false,
+                    palette: LovPalette::Standard,
                 }));
             }
 

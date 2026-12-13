@@ -28,6 +28,7 @@ use crate::ingame::input::left_click::LeftClick;
 use crate::ingame::input::left_click::LeftClickMode;
 use crate::ingame::input::left_click::SetLeftClick;
 use crate::ingame::lov::DespawnLov;
+use crate::ingame::lov::LovPalette;
 use crate::ingame::lov::SetBeginningLovs;
 use crate::ingame::lov::SpawnLovProfile;
 use crate::ingame::path::ComputeDisplayPaths;
@@ -86,6 +87,7 @@ pub fn system(
     // TODO: maybe too CPU consumer (compute it not at each frames ?)
     show(
         w,
+        &g.mod_,
         anti_tank,
         point,
         order,
@@ -102,6 +104,7 @@ pub fn system(
 #[allow(clippy::too_many_arguments)]
 fn show(
     w: &WorldConfig,
+    mod_: &oc_mod::Mod,
     anti_tank: Option<&oc_mod::Mod>,
     point: WorldVec2,
     order: &OrderType,
@@ -124,12 +127,20 @@ fn show(
             commands.trigger(ComputeDisplayPaths(spawns));
         }
         OrderType::Engage | OrderType::Suppress => {
-            let spawns = lov_profiles(ingame, world, drag, position_markers, None, anti_tank);
+            let spawns = lov_profiles(
+                ingame,
+                world,
+                drag,
+                position_markers,
+                None,
+                anti_tank,
+                Some(mod_),
+            );
             commands.trigger(SetBeginningLovs(spawns));
         }
         OrderType::Grenade | OrderType::Smoke => {
             let max = Some(oc_individual::behavior::THROW_MAX_DISTANCE);
-            let spawns = lov_profiles(ingame, world, drag, position_markers, max, None);
+            let spawns = lov_profiles(ingame, world, drag, position_markers, max, None, None);
             commands.trigger(SetBeginningLovs(spawns));
         }
     }
@@ -150,7 +161,8 @@ fn rotate_direction_markers(
 
 /// Lov profiles of selected (or dragged) squads. When `anti_tank` is given (cursor is over an
 /// opposite vehicle), lov start from squad members owning an anti-tank weapon and fade to black
-/// until its range (from leader if there is none).
+/// until its range (from leader if there is none). When `mortar` is given, squads with a mortar have an
+/// orange/red lov (see [`LovPalette::Mortar`]) from their leader until mortar range.
 fn lov_profiles(
     state: &crate::ingame::state::State,
     world: &crate::world::World,
@@ -158,6 +170,7 @@ fn lov_profiles(
     markers: &Query<&PositionSquadOrder>,
     max_distance: Option<Meters>,
     anti_tank: Option<&oc_mod::Mod>,
+    mortar: Option<&oc_mod::Mod>,
 ) -> Vec<SpawnLovProfile> {
     let mut profiles = vec![];
 
@@ -165,14 +178,26 @@ fn lov_profiles(
     for squad in state.selected_squads().iter().filter(|_| drag.is_empty()) {
         tracing::trace!(name = "ingame-input-left-click-lov-selected-squads-squad", squad=?squad);
         let_some!(squad = world.squad(*squad), continue);
-        profiles.extend(squad_lov_profiles(world, squad, max_distance, anti_tank));
+        profiles.extend(squad_lov_profiles(
+            world,
+            squad,
+            max_distance,
+            anti_tank,
+            mortar,
+        ));
     }
 
     for dragged in drag {
         let_ok!(marker = markers.get(dragged.0), continue);
         let PositionSquadOrder(squad, _) = marker;
         let_some!(squad = world.squad(*squad), continue);
-        profiles.extend(squad_lov_profiles(world, squad, max_distance, anti_tank));
+        profiles.extend(squad_lov_profiles(
+            world,
+            squad,
+            max_distance,
+            anti_tank,
+            mortar,
+        ));
     }
 
     profiles
@@ -183,13 +208,15 @@ fn squad_lov_profiles(
     squad: &oc_individual::squad::Squad,
     max_distance: Option<Meters>,
     anti_tank: Option<&oc_mod::Mod>,
+    mortar: Option<&oc_mod::Mod>,
 ) -> Vec<SpawnLovProfile> {
-    let profile = |individual: &oc_individual::Individual, max, fade| SpawnLovProfile {
+    let profile = |individual: &oc_individual::Individual, max, fade, palette| SpawnLovProfile {
         start: individual.position.into(),
         start_plus_z: individual.gesture.body.weapon_z(),
         stop_plus_z: BodyGesture::Prone(Direction::NORTH).target_z(),
         max,
         fade,
+        palette,
     };
 
     if let Some(mod_) = anti_tank {
@@ -201,7 +228,12 @@ fn squad_lov_profiles(
             .filter_map(|individual| {
                 let weapon = individual.weapons.anti_tank.as_ref()?;
                 let range = mod_.weapon(weapon.i).range();
-                Some(profile(individual, range, range.is_some()))
+                Some(profile(
+                    individual,
+                    range,
+                    range.is_some(),
+                    LovPalette::Standard,
+                ))
             })
             .collect();
         if !profiles.is_empty() {
@@ -210,7 +242,15 @@ fn squad_lov_profiles(
     }
 
     let_some!(leader = world.individual(squad.leader()), return vec![]);
-    vec![profile(leader, max_distance, false)]
+
+    // Squad with a mortar: lov from its leader (observer) until the mortar range
+    if let Some(mod_) = mortar
+        && let Some(mortar) = squad_mortar(mod_, world, squad)
+    {
+        return vec![profile(leader, mortar.range(), false, LovPalette::Mortar)];
+    }
+
+    vec![profile(leader, max_distance, false, LovPalette::Standard)]
 }
 
 fn path_profiles(
@@ -669,4 +709,20 @@ pub fn despawn_cursor_sprite(mut commands: Commands, cursors: Query<Entity, With
     for entity in &cursors {
         commands.entity(entity).despawn();
     }
+}
+
+/// Mortar (mod weapon) of a squad member able to act, if any
+fn squad_mortar<'a>(
+    mod_: &'a oc_mod::Mod,
+    world: &crate::world::World,
+    squad: &oc_individual::squad::Squad,
+) -> Option<&'a oc_mod::weapons::IndexedWeapon> {
+    squad
+        .members
+        .iter()
+        .filter_map(|i| world.individual(*i))
+        .filter(|individual| individual.can_act())
+        .filter_map(|individual| individual.weapons.support.as_ref())
+        .map(|weapon| mod_.weapon(weapon.i))
+        .find(|weapon| weapon.is_mortar())
 }

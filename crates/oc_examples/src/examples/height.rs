@@ -20,6 +20,7 @@ use clap::{Parser, ValueEnum};
 #[cfg(feature = "test")]
 use oc_battle_gui::entity::individual::IndividualIndex;
 use oc_battle_gui::ingame::GameConfigReceived;
+use oc_battle_gui::ingame::lov::LovPalette;
 use oc_battle_gui::ingame::lov::{Lov, UpdateLovFor};
 use oc_battle_gui::world::InsertedTiles;
 use oc_individual::order::Order;
@@ -170,6 +171,7 @@ fn on_setup_lovs(_: On<SetupLovs>, _: Res<Wcfg>, mut commands: Commands) {
             sections: vec![],
             max: None,
             fade: false,
+            palette: LovPalette::Standard,
             opacity: None,
         };
         let entity = commands.spawn(lov);

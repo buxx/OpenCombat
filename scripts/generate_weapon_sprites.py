@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate anti-tank weapon overlay sprite sheets from `weapon_rifle.png`.
+"""Generate anti-tank and mortar weapon overlay sprite sheets from `weapon_rifle.png`.
 
 Weapon sheets overlay `soldiers.png` (same 512x768 size, 64x64 cells). In each cell, the rifle is
 a vertical line pointing north: its top pixel is the muzzle, its height follows the animation
@@ -88,10 +88,31 @@ def recoilless_launcher(px, x, y, length):
     px(x + 2, y + 5, BLACK)
 
 
+def mortar(px, x, y, length):
+    """Short and thick tube (infantry mortar) on a square baseplate, with a bipod at its front"""
+    # Muzzle
+    px(x, y, BLACK)
+    px(x + 1, y, BLACK)
+    # Tube
+    for yy in range(y + 1, y + length):
+        px(x, yy, STEEL_DARK)
+        px(x + 1, yy, STEEL)
+    # Bipod legs, spread from the upper third of the tube
+    joint = y + length // 3
+    for d in range(1, 4):
+        px(x - d, joint + d, OLIVE_DARK)
+        px(x + 1 + d, joint + d, OLIVE_DARK)
+    # Baseplate
+    for xx in range(x - 2, x + 4):
+        px(xx, y + length, OLIVE)
+        px(xx, y + length + 1, OLIVE_DARK)
+
+
 WEAPONS = {
     "weapon_rocket_launcher.png": rocket_launcher,
     "weapon_spigot_mortar.png": spigot_mortar,
     "weapon_recoilless_launcher.png": recoilless_launcher,
+    "weapon_mortar.png": mortar,
 }
 
 
