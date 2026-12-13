@@ -2,7 +2,7 @@ use glam::Vec2;
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{
     Individual, IndividualIndex,
-    behavior::{Intent, MovePath, THROW_MAX_DISTANCE},
+    behavior::{Intent, MortarTarget, MovePath, THROW_MAX_DISTANCE},
     order::Order,
 };
 use oc_mod::grenade::GrenadeNature;
@@ -124,6 +124,10 @@ impl Processor<'_> {
             return intent;
         }
 
+        if let Some(intent) = self.auto_mortar_intent(individual) {
+            return intent;
+        }
+
         // FIXME: introduce suppressed, etc (refactored way!)
         match &individual.intent {
             // If already engaging, continue try to engage this target
@@ -183,6 +187,10 @@ impl Processor<'_> {
             return intent;
         }
 
+        if let Some(intent) = self.auto_mortar_intent(individual) {
+            return intent;
+        }
+
         // FIXME: introduce suppressed, etc (refactored way!)
         match &individual.intent {
             // If already engaging, continue only if target is visible and not dead
@@ -213,6 +221,10 @@ impl Processor<'_> {
         }
 
         if let Some(intent) = self.grenade_on_near_enemy(individual, situation) {
+            return intent;
+        }
+
+        if let Some(intent) = self.auto_mortar_intent(individual) {
             return intent;
         }
 
@@ -295,6 +307,12 @@ impl Processor<'_> {
             return intent;
         }
 
+        if let Some(intent) =
+            self.ordered_mortar_intent(individual, MortarTarget::Individual(target))
+        {
+            return intent;
+        }
+
         // Target is visible, engage it
         if situation.visible(target).is_some() && self.world.individual(target).status.is_target() {
             return Intent::Engage(target);
@@ -333,9 +351,17 @@ impl Processor<'_> {
     }
 
     fn squad_visible_target(&self, individual: &Individual) -> Option<IndividualIndex> {
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        self.squad_visibles(individual)
+            .into_iter()
+            .map(|(target, _)| target)
+            .find(|target| self.can_target(individual, self.world.individual(*target)))
+    }
 
-        squad
+    /// Targets (alive enemies) visible by at least one squad member, with their distance
+    /// (pixels) from `individual`, nearest first
+    pub fn squad_visibles(&self, individual: &Individual) -> Vec<(IndividualIndex, f32)> {
+        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let mut targets: Vec<IndividualIndex> = squad
             .members
             .iter()
             .flat_map(|member| {
@@ -347,16 +373,20 @@ impl Processor<'_> {
                     .filter(|&(_, v)| v.visible)
                     .map(|(i, _)| IndividualIndex::from(i))
             })
-            .filter(|target| {
-                let target = self.world.individual(*target);
-                target.status.is_target() && self.can_target(individual, target)
-            })
+            .filter(|target| self.world.individual(*target).status.is_target())
+            .collect();
+        targets.sort_unstable_by_key(|t| t.0);
+        targets.dedup();
+
+        let mut targets: Vec<_> = targets
+            .into_iter()
             .map(|target| {
                 let target_ = self.world.individual(target);
                 (target, individual.position.distance(target_.position))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(target, _)| target)
+            .collect();
+        targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+        targets
     }
 
     /// Nearest (from individual) trace of lost opposite individual which can be targeted (by
@@ -383,6 +413,11 @@ impl Processor<'_> {
         tracing::trace!(name="individual-processor-resolve-suppress-order", i=?self.i);
 
         if let Some(intent) = self.suppressed_hide(individual) {
+            return intent;
+        }
+
+        if let Some(intent) = self.ordered_mortar_intent(individual, MortarTarget::Position(target))
+        {
             return intent;
         }
 
