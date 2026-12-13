@@ -76,7 +76,6 @@ pub struct Indexes {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FormationPlacesKey {
     pub leader_tile: WorldTileIndex,
-    // FIXME BS NOW: use Degrees super type
     /// Fire direction angle (degrees, rounded)
     pub direction: i32,
     pub count: usize,

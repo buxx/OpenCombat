@@ -34,10 +34,8 @@ impl<'a> Processor<'a> {
 
     /// Inputs shared by all pairs of a visibility tick, computed once
     pub fn tick_cache(&self) -> VisibilityTickCache {
-        // FIXME BS NOW: BySide a-t-il du sens ? S on stock le Vec de tous les individuals (dans chaque Side) -> non
         let occupied =
             BySide::from_fn(|side| self.occupied_interiors(self.index.side_individuals(side)));
-        // FIXME BS NOW: BySide a-t-il du sens ? S on stock le Vec de tous les individuals (dans chaque Side) -> non
         let hidden_by_interior =
             BySide::from_fn(|side| self.world.hidden_by_interiors(side, &occupied[side]));
         VisibilityTickCache {
