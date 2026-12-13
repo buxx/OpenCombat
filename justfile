@@ -65,6 +65,9 @@ example-visibilities *args:
 example-engaging *args:
     cargo run --bin oc_example --features debug -- engaging {{ args }}
 
+example-mortars *args:
+    cargo run --bin oc_example --features debug -- mortars {{ args }}
+
 example-stress-gui-projectiles:
     cargo run --bin oc_example --features debug,perfs --release -- stress-projectiles
 
@@ -152,6 +155,18 @@ test-e2e speed="" jobs="4":
         test-engaging-engage-tank-order-with-bazooka-team
         test-engaging-engage-lost-tank-with-bazooka-team
         test-engaging-mortar-team
+        test-mortars-reload-from-assistant
+        test-mortars-no-assistant-no-reload
+        test-mortars-assistant-dies-mid-fire
+        test-mortars-under-min-range
+        test-mortars-impact-delay
+        test-mortars-suppress-order-on-position
+        test-mortars-engage-hidden-target
+        test-mortars-auto-refused-near-friend
+        test-mortars-suppress-ignores-friend-guard
+        test-mortars-move-undeploys-and-resets-setup
+        test-mortars-engage-moving-target
+        test-mortars-grw34-reserve-assistant
         test-height-climb
         test-vehicles-tank-move-forward
         test-vehicles-tank-move-rotation
@@ -396,6 +411,42 @@ test-engaging-engage-lost-tank-with-bazooka-team:
 
 test-engaging-mortar-team:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- engaging mortar-team --test
+
+test-mortars-reload-from-assistant:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars reload-from-assistant --test
+
+test-mortars-no-assistant-no-reload:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars no-assistant-no-reload --test
+
+test-mortars-assistant-dies-mid-fire:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars assistant-dies-mid-fire --test
+
+test-mortars-under-min-range:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars under-min-range --test
+
+test-mortars-impact-delay:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars impact-delay --test
+
+test-mortars-suppress-order-on-position:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars suppress-order-on-position --test
+
+test-mortars-engage-hidden-target:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars engage-hidden-target --test
+
+test-mortars-auto-refused-near-friend:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars auto-refused-near-friend --test
+
+test-mortars-suppress-ignores-friend-guard:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars suppress-ignores-friend-guard --test
+
+test-mortars-move-undeploys-and-resets-setup:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars move-undeploys-and-resets-setup --test
+
+test-mortars-engage-moving-target:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars engage-moving-target --test
+
+test-mortars-grw34-reserve-assistant:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars grw34-reserve-assistant --test
 
 test-height-climb:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- height climb --test

@@ -6,6 +6,7 @@ pub mod individual_behaviors;
 pub mod individual_shots;
 pub mod interiors;
 pub mod minidblue;
+pub mod mortars;
 pub mod projectiles_obstacles;
 pub mod regions;
 pub mod stress;

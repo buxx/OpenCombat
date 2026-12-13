@@ -104,6 +104,9 @@ pub enum ToServer {
     DebugEndBattle,
     #[cfg(feature = "debug")]
     DebugKillSquad(oc_root::side::Side, u32),
+    /// Kill an individual, even when immortality is enabled
+    #[cfg(feature = "debug")]
+    DebugKillIndividual(oc_individual::IndividualIndex),
     /// Give ownership of all flags to given side
     #[cfg(feature = "debug")]
     DebugOwnFlags(oc_root::side::Side),

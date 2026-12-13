@@ -118,16 +118,7 @@ impl Processor<'_> {
         individual: &Individual,
         weapon: &'m oc_mod::weapons::Weapon,
     ) -> Option<(usize, &'m oc_mod::magazine::IndexedMagazine)> {
-        let compatibles = weapon.magazines();
-
-        individual
-            .magazines
-            .iter()
-            .enumerate()
-            .find_map(|(position, carried)| {
-                let magazine = compatibles.iter().find(|m| m.index() == *carried)?;
-                Some((position, magazine))
-            })
+        individual.compatible_magazine(weapon)
     }
 
     // FIXME: reload is different according to weapon type. For now, its simple version where reload

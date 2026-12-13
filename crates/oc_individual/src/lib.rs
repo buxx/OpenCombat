@@ -294,6 +294,46 @@ impl Individual {
         }
     }
 
+    /// True if this gunner serves its mortar (fires with it or keeps it set up)
+    pub fn serves_mortar(&self) -> bool {
+        matches!(self.intent, Intent::Mortar(_))
+            || self.weapons.support.as_ref().is_some_and(|w| w.deployed)
+    }
+
+    /// First carried magazine compatible with `weapon`, with its position in magazines
+    pub fn compatible_magazine<'m>(
+        &self,
+        weapon: &'m oc_mod::weapons::Weapon,
+    ) -> Option<(usize, &'m oc_mod::magazine::IndexedMagazine)> {
+        let compatibles = weapon.magazines();
+        self.magazines
+            .iter()
+            .enumerate()
+            .find_map(|(position, carried)| {
+                let magazine = compatibles.iter().find(|m| m.index() == *carried)?;
+                Some((position, magazine))
+            })
+    }
+
+    // TODO: when mortar assistant die, another soldier could take is munitions to become new assistant
+    /// Assistant of this gunner (`self_i`) for its support weapon: nearest of its squad `mates`
+    /// able to act and carrying a compatible magazine, whatever its distance (pixels, returned)
+    pub fn mortar_assistant<'a>(
+        &self,
+        mod_: &Mod,
+        self_i: IndividualIndex,
+        mates: impl IntoIterator<Item = (IndividualIndex, &'a Individual)>,
+    ) -> Option<(IndividualIndex, f32)> {
+        let weapon = mod_.weapon(self.weapons.support.as_ref()?.i);
+        mates
+            .into_iter()
+            .filter(|(i, mate)| {
+                *i != self_i && mate.can_act() && mate.compatible_magazine(weapon).is_some()
+            })
+            .map(|(i, mate)| (i, mate.position.distance(self.position)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     pub fn can_leadership(&self) -> bool {
         match self.status {
             Status::Operational | Status::Stunned(_) => true,

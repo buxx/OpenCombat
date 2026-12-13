@@ -104,8 +104,7 @@ impl Processor<'_> {
             .into_iter()
             .filter(|(member, _)| !assisting.contains(member))
             .filter(|(member, _)| {
-                !(matches!(order, Order::Idle)
-                    && Self::serves_mortar(self.world.individual(*member)))
+                !(matches!(order, Order::Idle) && self.world.individual(*member).serves_mortar())
             })
             .chain(assistants)
             .collect();

@@ -69,6 +69,10 @@ impl<'a, E: Client> Dealer<'a, E> {
             #[cfg(feature = "debug")]
             ToServer::DebugKillSquad(side, nth) => self.kill_squad(side, nth),
             #[cfg(feature = "debug")]
+            ToServer::DebugKillIndividual(i) => {
+                individual::death::kill(&self.state.world(), self._mod, i)
+            }
+            #[cfg(feature = "debug")]
             ToServer::DebugOwnFlags(side) => self.own_flags(side),
             #[cfg(feature = "debug")]
             ToServer::DebugOverrides(overrides) => self.debug_overrides(overrides),

@@ -18,7 +18,7 @@ pub mod decide;
 pub mod distribute;
 mod embarked;
 mod gesture;
-mod mortar;
+pub mod mortar;
 pub mod situation;
 #[cfg(test)]
 mod tests;

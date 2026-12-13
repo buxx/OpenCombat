@@ -45,45 +45,20 @@ pub fn mortar_scatter_radius(
 type Updates = Vec<runner::update::Update>;
 
 impl Processor<'_> {
-    // TODO: when mortar assistant die, another soldier could take is munitions to become new assistant
-    /// Squad mates of `gunner` able to assist it: alive and able to act, carrying a magazine
-    /// compatible with its support weapon. With their distance (pixels) and magazine position.
-    fn mortar_assistants(
-        &self,
-        gunner_i: IndividualIndex,
-        gunner: &Individual,
-    ) -> Vec<(IndividualIndex, f32, usize)> {
-        let Some(weapon) = gunner.weapons.support.as_ref() else {
-            return vec![];
-        };
-        let weapon = self.world.mod_.weapon(weapon.i);
-        let squad = self.world.squad(self.index.individual_squad(gunner_i));
-
-        squad
-            .members
-            .iter()
-            .filter(|member| **member != gunner_i)
-            .filter_map(|member| {
-                let mate = self.world.individual(*member);
-                if !mate.can_act() {
-                    return None;
-                }
-                let (position, _) = self.compatible_magazine(mate, weapon)?;
-                let distance = mate.position.distance(gunner.position);
-                Some((*member, distance, position))
-            })
-            .collect()
-    }
-
-    /// Nearest assistant of `gunner` (see `mortar_assistants`) near enough to give it a bomb,
-    /// with the position of the bomb in its magazines
+    /// Assistant of `gunner` (see `mortar_assistant_candidate`) if near enough to give it a
+    /// bomb, with the position of the bomb in its magazines
     pub fn mortar_assistant(&self, gunner: &Individual) -> Option<(IndividualIndex, usize)> {
         let max = MORTAR_ASSISTANT_DISTANCE.pixels(&self.world.w);
-        self.mortar_assistants(self.i, gunner)
-            .into_iter()
-            .filter(|(_, distance, _)| *distance <= max)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _, position)| (i, position))
+        let weapon = self.world.mod_.weapon(gunner.weapons.support.as_ref()?.i);
+        let (assistant, distance) = self.mortar_assistant_candidate(self.i, gunner)?;
+        if distance > max {
+            return None;
+        }
+        let (position, _) = self
+            .world
+            .individual(assistant)
+            .compatible_magazine(weapon)?;
+        Some((assistant, position))
     }
 
     /// True if mortar `weapon` is filled or can be filled (from own bombs or an assistant)
@@ -472,22 +447,19 @@ impl Processor<'_> {
 }
 
 impl Processor<'_> {
-    /// Nearest squad mate able to assist `gunner` (see `mortar_assistants`), whatever its distance
+    /// Assistant of `gunner` among its squad mates (see [`Individual::mortar_assistant`]),
+    /// whatever its distance
     pub fn mortar_assistant_candidate(
         &self,
         gunner_i: IndividualIndex,
         gunner: &Individual,
     ) -> Option<(IndividualIndex, f32)> {
-        self.mortar_assistants(gunner_i, gunner)
-            .into_iter()
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, distance, _)| (i, distance))
-    }
-
-    /// True if `gunner` serves its mortar (fires with it or keeps it set up)
-    pub fn serves_mortar(gunner: &Individual) -> bool {
-        matches!(gunner.intent, Intent::Mortar(_))
-            || gunner.weapons.support.as_ref().is_some_and(|w| w.deployed)
+        let squad = self.world.squad(self.index.individual_squad(gunner_i));
+        let mates = squad
+            .members
+            .iter()
+            .map(|i| (*i, self.world.individual(*i)));
+        gunner.mortar_assistant(&self.world.mod_, gunner_i, mates)
     }
 
     /// Place of the assistant: behind the gunner, opposite to its fire direction
@@ -513,7 +485,7 @@ impl Processor<'_> {
             .iter()
             .filter_map(|gunner_i| {
                 let gunner = self.world.individual(*gunner_i);
-                if !gunner.can_act() || !Self::serves_mortar(gunner) {
+                if !gunner.can_act() || !gunner.serves_mortar() {
                     return None;
                 }
                 let (assistant, distance) = self.mortar_assistant_candidate(*gunner_i, gunner)?;

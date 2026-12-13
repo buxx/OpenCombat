@@ -13,6 +13,7 @@ use oc_root::behavior::FatigueState;
 use oc_root::files::Files;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::{every, let_ok, let_some};
+use oc_world_server::individual::mortar::MORTAR_ASSISTANT_DISTANCE;
 use std::time::Duration;
 
 const ROW_BG: Color = Color::srgb(0.2, 0.25, 0.2);
@@ -55,6 +56,9 @@ pub struct IndividualKiaText(pub Option<IndividualIndex>);
 #[derive(Component, Default, Clone)]
 pub struct IndividualRoundsText(pub Option<IndividualIndex>);
 
+#[derive(Component, Default, Clone)]
+pub struct IndividualSecondaryWeaponText(pub Option<IndividualIndex>);
+
 pub fn squad() -> impl Scene {
     bsn! {
         SquadDetails
@@ -81,7 +85,7 @@ fn row(
     let kind = IllustrationKind::IngameIndividual;
     let illustration = g.mod_.illustration(kind, individual.illustration);
     let rect = illustration.inner().rect();
-    let action = status_label(&g.mod_, world, individual);
+    let action = status_label(g, world, i, individual);
     let kia_visibility = kia_visibility(individual.status);
     let rounds = rounds_label(&g.mod_, world, individual);
     let status_color = status_color(individual.status);
@@ -89,10 +93,7 @@ fn row(
     let fatigue_color = fatigue_color(individual);
     let grenades = grenades_label(&g.mod_, individual);
     let primary_name = weapon_name(&g.mod_, individual.weapons.primary.as_ref());
-    let secondary_name = match individual.weapons.support.as_ref() {
-        Some(support) => support_label(&g.mod_, world, i, support),
-        None => weapon_name(&g.mod_, individual.weapons.anti_tank.as_ref()),
-    };
+    let secondary_name = secondary_label(&g.mod_, world, i, individual);
 
     bsn! {
         Node {
@@ -179,6 +180,7 @@ fn row(
                     TextFont { font_size: px(10) }
                     Pickable::IGNORE
                     --
+                    IndividualSecondaryWeaponText(i)
                     Text(secondary_name)
                     TextFont { font_size: px(10) }
                     TextColor(Color::srgb(1.0, 0.75, 0.3))
@@ -227,6 +229,7 @@ type StatusTexts<'w, 's> = Query<
         Without<IndividualRoundsText>,
         Without<IndividualGrenadesText>,
         Without<IndividualFatigueText>,
+        Without<IndividualSecondaryWeaponText>,
     ),
 >;
 type RoundsTexts<'w, 's> = Query<
@@ -237,6 +240,7 @@ type RoundsTexts<'w, 's> = Query<
         Without<IndividualStatusText>,
         Without<IndividualGrenadesText>,
         Without<IndividualFatigueText>,
+        Without<IndividualSecondaryWeaponText>,
     ),
 >;
 type GrenadesTexts<'w, 's> = Query<
@@ -247,6 +251,7 @@ type GrenadesTexts<'w, 's> = Query<
         Without<IndividualStatusText>,
         Without<IndividualRoundsText>,
         Without<IndividualFatigueText>,
+        Without<IndividualSecondaryWeaponText>,
     ),
 >;
 type FatigueTexts<'w, 's> = Query<
@@ -261,6 +266,18 @@ type FatigueTexts<'w, 's> = Query<
         Without<IndividualStatusText>,
         Without<IndividualRoundsText>,
         Without<IndividualGrenadesText>,
+        Without<IndividualSecondaryWeaponText>,
+    ),
+>;
+type SecondaryWeaponTexts<'w, 's> = Query<
+    'w,
+    's,
+    (&'static IndividualSecondaryWeaponText, &'static mut Text),
+    (
+        Without<IndividualStatusText>,
+        Without<IndividualRoundsText>,
+        Without<IndividualGrenadesText>,
+        Without<IndividualFatigueText>,
     ),
 >;
 
@@ -272,6 +289,7 @@ pub fn update_rows(
     mut rounds: RoundsTexts,
     mut grenades: GrenadesTexts,
     mut fatigues: FatigueTexts,
+    mut secondaries: SecondaryWeaponTexts,
     mut names: Query<(&IndividualNameText, &mut BackgroundColor)>,
     mut kias: Query<(&IndividualKiaText, &mut Visibility)>,
     time: Res<Time>,
@@ -281,9 +299,9 @@ pub fn update_rows(
     every!(timer, time, Duration::from_secs(1));
 
     for (individual, mut text) in &mut texts {
-        let_some!(individual = individual.0, continue);
-        let_some!(individual = world.individual(individual), continue);
-        text.0 = status_label(&g.mod_, &world, individual);
+        let_some!(i = individual.0, continue);
+        let_some!(individual = world.individual(i), continue);
+        text.0 = status_label(g, &world, i, individual);
     }
 
     for (individual, mut visibility) in &mut kias {
@@ -315,6 +333,12 @@ pub fn update_rows(
         let_some!(individual = world.individual(individual), continue);
         text.0 = fatigue_label(individual);
         color.0 = fatigue_color(individual);
+    }
+
+    for (individual, mut text) in &mut secondaries {
+        let_some!(i = individual.0, continue);
+        let_some!(individual = world.individual(i), continue);
+        text.0 = secondary_label(&g.mod_, &world, i, individual);
     }
 }
 
@@ -352,6 +376,19 @@ fn weapon_name(mod_: &Mod, weapon: Option<&oc_individual::Weapon>) -> String {
         .unwrap_or_default()
 }
 
+/// Support weapon (mortar) label if any, else anti-tank weapon name
+fn secondary_label(
+    mod_: &Mod,
+    world: &World,
+    i: IndividualIndex,
+    individual: &Individual,
+) -> String {
+    match individual.weapons.support.as_ref() {
+        Some(support) => support_label(mod_, world, i, support),
+        None => weapon_name(mod_, individual.weapons.anti_tank.as_ref()),
+    }
+}
+
 /// Support weapon (mortar) name, deployed state and bombs carried by its squad mates
 fn support_label(
     mod_: &Mod,
@@ -361,7 +398,7 @@ fn support_label(
 ) -> String {
     let name = weapon_name(mod_, Some(support));
     let compatibles = mod_.weapon(support.i).magazines();
-    let bombs = world
+    let shells = world
         .individual_squad(i)
         .map(|(_, squad)| {
             squad
@@ -375,8 +412,8 @@ fn support_label(
         })
         .unwrap_or(0)
         + support.filled_count as usize;
-    let deployed = if support.deployed { ", set up" } else { "" };
-    format!("{name} ({bombs} bombs{deployed})")
+    let deployed = if support.deployed { ", ready" } else { "" };
+    format!("{name} ({shells} shells{deployed})")
 }
 
 fn truncate(value: &str, max: usize) -> String {
@@ -453,15 +490,43 @@ fn on_out(
     **h = false;
 }
 
-fn status_label(mod_: &Mod, world: &World, individual: &Individual) -> String {
+fn status_label(
+    g: &oc_network::GameConfig,
+    world: &World,
+    i: IndividualIndex,
+    individual: &Individual,
+) -> String {
     match individual.status {
         Status::Dead => String::new(),
         Status::Operational => match individual.embarked {
-            Some((vehicle, role)) => crew_label(mod_, world, vehicle, role).to_string(),
-            None => individual.action_hud_label().to_string(),
+            Some((vehicle, role)) => crew_label(&g.mod_, world, vehicle, role).to_string(),
+            None => match mortar_assisting(g, world, i) {
+                Some(true) => "Assisting".to_string(),
+                Some(false) | None => individual.action_hud_label().to_string(),
+            },
         },
         Status::Stunned(_) => individual.status.hud_label().to_string(),
     }
+}
+
+/// If `i` assists a squad mate serving its mortar (see [`Individual::mortar_assistant`]), true
+/// when near enough to give it shells, false while joining it
+fn mortar_assisting(g: &oc_network::GameConfig, world: &World, i: IndividualIndex) -> Option<bool> {
+    let (_, squad) = world.individual_squad(i)?;
+    let max = MORTAR_ASSISTANT_DISTANCE.pixels(&g.w);
+    let mates = || {
+        squad
+            .members
+            .iter()
+            .filter_map(|m| world.individual(*m).map(|mate| (*m, mate)))
+    };
+
+    mates()
+        .filter(|(m, gunner)| *m != i && gunner.can_act() && gunner.serves_mortar())
+        .find_map(|(gunner_i, gunner)| {
+            let (assistant, distance) = gunner.mortar_assistant(&g.mod_, gunner_i, mates())?;
+            (assistant == i).then_some(distance <= max)
+        })
 }
 
 /// What does an embarked individual according to its crew `role` and its `vehicle` state
