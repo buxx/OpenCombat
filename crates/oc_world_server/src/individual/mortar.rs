@@ -973,7 +973,7 @@ pub(super) mod tests {
             Some(vec![Order::MoveTo(place)])
         );
         let gunner = world.individual(GUNNER).position.to_vec2();
-        let behind = Meters::from_pixels(gunner.distance(place.into()), &w);
+        let behind = Meters::from_pixels(gunner.distance(place), &w);
         assert!((behind.0 - 2.0).abs() < 0.01, "{behind:?}");
     }
 
