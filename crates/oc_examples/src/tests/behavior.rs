@@ -122,6 +122,7 @@ fn individual(
         .with_weapons(Weapons {
             primary: None,
             anti_tank: None,
+            support: None,
             grenades: grenades.to_vec(),
         })
 }

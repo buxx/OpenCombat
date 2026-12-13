@@ -95,5 +95,6 @@
         ),
       ],
     ),
+    Preset(label: "2-inch mortar team", count: 3),
   ],
 )

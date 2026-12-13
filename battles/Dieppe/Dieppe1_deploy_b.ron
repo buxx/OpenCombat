@@ -105,5 +105,6 @@
         ),
       ],
     ),
+    Preset(label: "Granatwerfer team", count: 2),
   ],
 )

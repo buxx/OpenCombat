@@ -9,6 +9,7 @@ use oc_mod::{
 pub struct TestWeapons {
     primary: Option<Weapon>,
     anti_tank: Option<Weapon>,
+    support: Option<Weapon>,
     #[builder(default)]
     grenades: Vec<GrenadeIndex>,
 }
@@ -18,6 +19,7 @@ impl TestWeapons {
         Weapons {
             primary: self.primary,
             anti_tank: self.anti_tank,
+            support: self.support,
             grenades: self.grenades,
         }
     }
@@ -57,10 +59,6 @@ impl TestWeapon {
     }
 
     pub fn make(self) -> Weapon {
-        Weapon {
-            i: self.i,
-            filled: self.filled,
-            filled_count: self.filled_count,
-        }
+        Weapon::new(self.i, self.filled, self.filled_count)
     }
 }

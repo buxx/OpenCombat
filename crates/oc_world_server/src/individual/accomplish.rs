@@ -129,7 +129,8 @@ impl Processor<'_> {
             | Intent::Engage(_)
             | Intent::Suppress(_)
             | Intent::Grenade(_)
-            | Intent::Smoke(_) => {}
+            | Intent::Smoke(_)
+            | Intent::Mortar(_) => {}
             Intent::MoveTo(_, move_path)
             | Intent::MoveFastTo(_, move_path)
             | Intent::SneakTo(_, move_path) => {

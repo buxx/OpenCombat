@@ -157,4 +157,88 @@
       ),
     ],
   ),
+  // German heavy mortar team: gunner and two ammunition bearers, 1944.
+  (
+    label: "Granatwerfer team",
+    illustration: "GranatwerferTeam",
+    individuals: [
+      (
+        count: 1,
+        illustration: "Granatwerfer34",
+        xp: (150, 30),
+        weapons: (
+          main: Some("Karabiner 98k"),
+          support: Some("8 cm Granatwerfer 34"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 4, name: "Mauser5x"), (count: 2, name: "Wgr 34 bomb")],
+      ),
+      (
+        count: 2,
+        illustration: "Kar98k",
+        xp: (130, 30),
+        weapons: (
+          main: Some("Karabiner 98k"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 6, name: "Mauser5x"), (count: 8, name: "Wgr 34 bomb")],
+      ),
+    ],
+  ),
+  // US company 60mm mortar team: gunner and ammunition bearer, 1944.
+  (
+    label: "M2 mortar team",
+    illustration: "M2MortarTeam",
+    individuals: [
+      (
+        count: 1,
+        illustration: "M2Mortar",
+        xp: (150, 30),
+        weapons: (
+          main: Some("M1 Carbine"),
+          support: Some("M2 60mm mortar"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 4, name: "M1Carbine15x"), (count: 2, name: "M49A2 bomb")],
+      ),
+      (
+        count: 1,
+        illustration: "M1Garand",
+        xp: (140, 30),
+        weapons: (
+          main: Some("M1 Garand"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 6, name: "Garand8x"), (count: 10, name: "M49A2 bomb")],
+      ),
+    ],
+  ),
+  // British platoon 2-inch mortar team: gunner and ammunition bearer, 1942-1944.
+  (
+    label: "2-inch mortar team",
+    illustration: "Ml2InchMortarTeam",
+    individuals: [
+      (
+        count: 1,
+        illustration: "Ml2InchMortar",
+        xp: (150, 30),
+        weapons: (
+          main: Some("Lee-Enfield No.4 Mk I"),
+          support: Some("ML 2-inch mortar"),
+          grenades: ["Frag grenade"],
+        ),
+        magazines: [(count: 4, name: "LeeEnfield10x"), (count: 2, name: "2in HE bomb")],
+      ),
+      (
+        count: 1,
+        illustration: "StenMkII",
+        xp: (140, 30),
+        weapons: (
+          main: Some("Sten Mk II"),
+          grenades: ["Frag grenade", "Smoke grenade"],
+        ),
+        magazines: [(count: 5, name: "Sten32x"), (count: 10, name: "2in HE bomb")],
+      ),
+    ],
+  ),
 ]

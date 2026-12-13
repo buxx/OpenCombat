@@ -12,4 +12,10 @@
         accept: ["model1"],
         weight: Grams(500),
     )),
+    Cartridge((
+        name: "MortarBomb1",
+        capacity: 1,
+        accept: ["mortar_model1"],
+        weight: Grams(1000),
+    )),
 ]

@@ -199,5 +199,6 @@
       ],
     ),
     Preset(label: "Panzerschreck team", count: 3),
+    Preset(label: "Granatwerfer team", count: 2),
   ],
 )

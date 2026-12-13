@@ -31,6 +31,8 @@ pub struct SoundGroupsNames {
     pub bullet_wall_impact: Vec<String>,
     pub bullet_metal_impact: Vec<String>,
     pub unpin_grenade: Vec<String>,
+    /// Played before an indirect fire (mortar) bomb lands
+    pub incoming: Vec<String>,
     pub ambient: Vec<String>,
 }
 
@@ -47,6 +49,7 @@ pub struct SoundGroups {
     pub bullet_wall_impact: Vec<SoundIndex>,
     pub bullet_metal_impact: Vec<SoundIndex>,
     pub unpin_grenade: Vec<SoundIndex>,
+    pub incoming: Vec<SoundIndex>,
     pub ambient: Vec<SoundIndex>,
 }
 

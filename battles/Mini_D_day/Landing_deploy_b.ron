@@ -38,5 +38,6 @@
       ],
     ),
     Preset(label: "HMG squad", count: 5),
+    Preset(label: "Granatwerfer team", count: 2),
   ],
 )

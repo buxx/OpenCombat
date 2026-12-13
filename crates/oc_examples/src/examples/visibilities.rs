@@ -10,6 +10,7 @@ use std::{
 use std::{sync::Mutex, time::Instant};
 
 use bevy::prelude::*;
+use oc_battle_gui::ingame::lov::LovPalette;
 
 use crate::{
     logging, run,
@@ -342,6 +343,7 @@ fn spawn_near_wall_lovs(
             sections: vec![],
             max: None,
             fade: false,
+            palette: LovPalette::Standard,
             opacity: None,
         };
         let entity = commands.spawn(lov).id();

@@ -368,17 +368,16 @@ impl Deployments {
                         mod_.name()
                     ))?;
             inserted.extend(filled.map(|(magazine, _)| magazine));
-            Ok(Weapon {
-                i: weapon.index(),
-                filled,
-                filled_count,
-            })
+            Ok(Weapon::new(weapon.index(), filled, filled_count))
         };
         if let Some(weapon) = &individual_.weapons.main {
             individual.weapons.primary = Some(fill(weapon)?);
         }
         if let Some(weapon) = &individual_.weapons.anti_tank {
             individual.weapons.anti_tank = Some(fill(weapon)?);
+        }
+        if let Some(weapon) = &individual_.weapons.support {
+            individual.weapons.support = Some(fill(weapon)?);
         }
 
         for grenade in &individual_.weapons.grenades {

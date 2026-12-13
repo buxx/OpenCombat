@@ -11,6 +11,14 @@ use crate::IndividualIndex;
 /// Maximum distance a grenade or smoke can be thrown. Further, individual moves to be near enough.
 pub const THROW_MAX_DISTANCE: Meters = Meters(30.0);
 
+/// Target of a mortar fire: an individual (its position is read before each shot) or a position
+#[oc_derive::archivable]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MortarTarget {
+    Individual(IndividualIndex),
+    Position(WorldVec2),
+}
+
 #[oc_derive::archivable]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Intent {
@@ -24,6 +32,7 @@ pub enum Intent {
     Suppress(WorldVec2),
     Grenade(WorldVec2),
     Smoke(WorldVec2),
+    Mortar(MortarTarget),
 }
 
 #[oc_derive::archivable]
@@ -39,6 +48,7 @@ pub enum Behavior {
     Suppress(WorldVec2),
     Grenade(WorldVec2),
     Smoke(WorldVec2),
+    Mortar(MortarTarget),
 }
 
 impl Intent {
@@ -49,6 +59,7 @@ impl Intent {
             | Intent::Hide(_)
             | Intent::Engage(_)
             | Intent::Suppress(_)
+            | Intent::Mortar(_)
             | Intent::Grenade(_)
             | Intent::Smoke(_) => None,
             Intent::MoveTo(target, path)
@@ -64,6 +75,7 @@ impl Intent {
             | Intent::Hide(_)
             | Intent::Engage(_)
             | Intent::Suppress(_)
+            | Intent::Mortar(_)
             | Intent::Grenade(_)
             | Intent::Smoke(_) => None,
             Intent::MoveTo(_, path) | Intent::MoveFastTo(_, path) | Intent::SneakTo(_, path) => {
@@ -95,6 +107,7 @@ impl Behavior {
             | Behavior::Defend(_)
             | Behavior::Hide(_)
             | Behavior::Suppress(_)
+            | Behavior::Mortar(_)
             | Behavior::Grenade(_)
             | Behavior::Smoke(_) => None,
         }
@@ -107,6 +120,7 @@ impl Behavior {
             | Behavior::Hide(_)
             | Behavior::Engage(_)
             | Behavior::Suppress(_)
+            | Behavior::Mortar(_)
             | Behavior::Grenade(_)
             | Behavior::Smoke(_) => MetersSeconds(0.0),
             Behavior::Walk(..) => w.walk_nominal_speed(),
@@ -126,6 +140,7 @@ impl Behavior {
             | Behavior::Defend(_)
             | Behavior::Hide(_)
             | Behavior::Suppress(_)
+            | Behavior::Mortar(_)
             | Behavior::Grenade(_)
             | Behavior::Smoke(_) => None,
         }
@@ -165,6 +180,7 @@ impl Behavior {
             Behavior::Hide(_) => (1.0, 1.0, 0.0),
             Behavior::Grenade(_) => (1.0, 0.2, 0.0),
             Behavior::Smoke(_) => (1.0, 0.5, 0.0),
+            Behavior::Mortar(_) => (0.8, 0.3, 0.0),
         };
         bevy::color::Color::srgba(r, g, b, alpha)
     }

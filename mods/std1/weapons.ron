@@ -393,6 +393,61 @@
         // Disposable launcher: the whole weapon weight (~6.1kg) is in its "round"
         weight: Grams(0),
     )),
+    // Mortars (indirect fire). Ranges, weights and cadences from Wikipedia; setup, aim and reload
+    // durations are game values.
+    // Axis
+    Mortar((
+        name: "8 cm Granatwerfer 34",
+        amunitions: ["81mm mortar bomb"],
+        magazines: ["Wgr 34 bomb"],
+        shots: [
+            Single(sounds: ["MortarFire1.ogg", "MortarFire2.ogg", "MortarFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(170.0),
+        reload: Seconds(3.0),
+        aim: Seconds(3.0),
+        inaccuracy: Inaccuracy(0.04),
+        range: Some(Meters(2400.0)),
+        min_range: Some(Meters(60.0)),
+        setup: Some(Seconds(12.0)),
+        weight: Grams(62000),
+    )),
+    // Allied
+    Mortar((
+        name: "M2 60mm mortar",
+        amunitions: ["60mm mortar bomb"],
+        magazines: ["M49A2 bomb"],
+        shots: [
+            Single(sounds: ["MortarFire1.ogg", "MortarFire2.ogg", "MortarFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(160.0),
+        reload: Seconds(2.5),
+        aim: Seconds(2.5),
+        inaccuracy: Inaccuracy(0.05),
+        range: Some(Meters(1800.0)),
+        min_range: Some(Meters(45.0)),
+        setup: Some(Seconds(8.0)),
+        weight: Grams(19000),
+    )),
+    Mortar((
+        name: "ML 2-inch mortar",
+        amunitions: ["2in mortar bomb"],
+        magazines: ["2in HE bomb"],
+        shots: [
+            Single(sounds: ["MortarFire1.ogg", "MortarFire2.ogg", "MortarFire3.ogg"]),
+        ],
+        interval: Seconds(1.0),  // Not used
+        velocity: MetersSeconds(70.0),
+        reload: Seconds(2.5),
+        aim: Seconds(2.0),
+        inaccuracy: Inaccuracy(0.08),
+        range: Some(Meters(460.0)),
+        min_range: Some(Meters(30.0)),
+        setup: Some(Seconds(4.0)),
+        weight: Grams(4800),
+    )),
     // Vehicle machine guns
     MachineGun((
         name: "Browning M2",

@@ -71,4 +71,16 @@
     shrapnel_quantity: 0,
     penetration_force: 0.0,
   ),
+  (
+    name: "MortarShell1",
+    velocity: MetersSeconds(50.0),
+    kill_rayon: Meters(3.0),
+    stunned_rayon: Meters(10.0),
+    shrapnel_rayon: Meters(15.0),
+    suppress_rayon: Meters(25.0),
+    destruction_rayon: Meters(1.0),
+    destruction_force: 0.2,
+    shrapnel_quantity: 10,
+    penetration_force: 0.2,
+  ),
 ]

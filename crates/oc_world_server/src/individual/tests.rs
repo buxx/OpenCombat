@@ -391,9 +391,12 @@ fn test_engage_aiming_finished() {
                 primary: Some(Weapon {
                     i: WeaponIndex(0),
                     filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
-                    filled_count: 4
+                    filled_count: 4,
+                    deployed: false,
+                    setup: Progress::ZERO
                 }),
                 anti_tank: None,
+                support: None,
                 grenades: vec![],
             })
         )
@@ -430,9 +433,12 @@ fn test_engage_reload_finished() {
                     primary: Some(Weapon {
                         i: WeaponIndex(0),
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
-                        filled_count: 5
+                        filled_count: 5,
+                        deployed: false,
+                        setup: Progress::ZERO
                     }),
                     anti_tank: None,
+                    support: None,
                     grenades: vec![],
                 })
             ),
@@ -519,9 +525,12 @@ fn test_engage_reload_finished_uses_compatible_magazine_only() {
                     primary: Some(Weapon {
                         i: WeaponIndex(0),
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
-                        filled_count: 5
+                        filled_count: 5,
+                        deployed: false,
+                        setup: Progress::ZERO
                     }),
                     anti_tank: None,
+                    support: None,
                     grenades: vec![],
                 })
             ),
@@ -877,6 +886,7 @@ fn test_grenade_aiming_finished_throws() {
     let weapons = Weapons {
         primary: None,
         anti_tank: None,
+        support: None,
         grenades: vec![SMOKE_GRENADE],
     };
     assert!(updates.contains(&Update::UpdateIndividual(

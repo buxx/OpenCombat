@@ -41,7 +41,7 @@ pub enum ToClient {
     GameConfig(Box<GameConfig>),
     WorldResume(WorldResume),
     EndResume(EndResume),
-    Individual(Individual),
+    Individual(Box<Individual>),
     Squad(Squad),
     Vehicle(oc_vehicle::network::Vehicle),
     Projectile(Projectile),
@@ -69,7 +69,7 @@ pub enum ToClient {
 
 impl From<Individual> for ToClient {
     fn from(value: Individual) -> Self {
-        ToClient::Individual(value)
+        ToClient::Individual(Box::new(value))
     }
 }
 

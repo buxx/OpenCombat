@@ -27,6 +27,9 @@
             "BazookaTeam",
             "PiatTeam",
             "PanzerschreckTeam",
+            "GranatwerferTeam",
+            "M2MortarTeam",
+            "Ml2InchMortarTeam",
         ],
     ),
     ingame_individuals: (
@@ -63,6 +66,9 @@
             "Piat",
             "PanzerschreckRPzB54",
             "Panzerfaust60",
+            "Granatwerfer34",
+            "M2Mortar",
+            "Ml2InchMortar",
         ],
     ),
 )

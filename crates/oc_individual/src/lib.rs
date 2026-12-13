@@ -384,21 +384,25 @@ impl Individual {
     /// Compute carried weight: base kit, weapons (with their filled magazine, proportionally to
     /// its remaining rounds) and magazines. Grenades are not counted.
     pub fn compute_carried(&self, w: &WorldConfig, mod_: &Mod) -> Grams {
-        let weapons: Grams = [&self.weapons.primary, &self.weapons.anti_tank]
-            .into_iter()
-            .flatten()
-            .map(|weapon| {
-                let filled = weapon
-                    .filled
-                    .map(|(magazine, _)| {
-                        let magazine = mod_.magazine(magazine);
-                        let capacity = magazine.capacity().max(1) as f32;
-                        magazine.weight() * (weapon.filled_count as f32 / capacity)
-                    })
-                    .unwrap_or(Grams::ZERO);
-                mod_.weapon(weapon.i).weight() + filled
-            })
-            .sum();
+        let weapons: Grams = [
+            &self.weapons.primary,
+            &self.weapons.anti_tank,
+            &self.weapons.support,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|weapon| {
+            let filled = weapon
+                .filled
+                .map(|(magazine, _)| {
+                    let magazine = mod_.magazine(magazine);
+                    let capacity = magazine.capacity().max(1) as f32;
+                    magazine.weight() * (weapon.filled_count as f32 / capacity)
+                })
+                .unwrap_or(Grams::ZERO);
+            mod_.weapon(weapon.i).weight() + filled
+        })
+        .sum();
         let magazines: Grams = self
             .magazines
             .iter()
@@ -448,16 +452,19 @@ impl Individual {
                 HandsGesture::Idle => "Walk (fire)",
                 HandsGesture::Reloading(_) => "Walk (reloading)",
                 HandsGesture::Aiming(_) => "Walk (aiming)",
+                HandsGesture::SettingUp(_) => "Walk (setting up)",
             },
             Behavior::Run(_, Some(_)) => match self.gesture.hands {
                 HandsGesture::Idle => "Run (fire)",
                 HandsGesture::Reloading(_) => "Run (reloading)",
                 HandsGesture::Aiming(_) => "Run (aiming)",
+                HandsGesture::SettingUp(_) => "Run (setting up)",
             },
             Behavior::Crawl(_, Some(_)) => match self.gesture.hands {
                 HandsGesture::Idle => "Crawl (fire)",
                 HandsGesture::Reloading(_) => "Crawl (reloading)",
                 HandsGesture::Aiming(_) => "Crawl (aiming)",
+                HandsGesture::SettingUp(_) => "Crawl (setting up)",
             },
             Behavior::Defend(_) => "Defend",
             Behavior::Hide(_) => "Hide",
@@ -465,21 +472,31 @@ impl Individual {
                 HandsGesture::Idle => "Engage",
                 HandsGesture::Reloading(_) => "Reloading",
                 HandsGesture::Aiming(_) => "Aiming",
+                HandsGesture::SettingUp(_) => "Setting up",
             },
             Behavior::Suppress(_) => match self.gesture.hands {
                 HandsGesture::Idle => "Suppress",
                 HandsGesture::Reloading(_) => "Reloading",
                 HandsGesture::Aiming(_) => "Aiming",
+                HandsGesture::SettingUp(_) => "Setting up",
             },
             Behavior::Grenade(_) => match self.gesture.hands {
                 HandsGesture::Idle => "Grenade",
                 HandsGesture::Reloading(_) => "Reloading",
                 HandsGesture::Aiming(_) => "Aiming",
+                HandsGesture::SettingUp(_) => "Setting up",
+            },
+            Behavior::Mortar(_) => match self.gesture.hands {
+                HandsGesture::Idle => "Mortar",
+                HandsGesture::Reloading(_) => "Reloading",
+                HandsGesture::Aiming(_) => "Aiming",
+                HandsGesture::SettingUp(_) => "Setting up",
             },
             Behavior::Smoke(_) => match self.gesture.hands {
                 HandsGesture::Idle => "Smoke",
                 HandsGesture::Reloading(_) => "Reloading",
                 HandsGesture::Aiming(_) => "Aiming",
+                HandsGesture::SettingUp(_) => "Setting up",
             },
         }
     }
@@ -770,6 +787,8 @@ pub enum HandsGesture {
     Idle,
     Reloading(Progress),
     Aiming(Progress),
+    /// Setting a weapon up (mortar)
+    SettingUp(Progress),
 }
 
 impl Gesture {
@@ -795,6 +814,8 @@ impl Gesture {
 pub struct Weapons {
     pub primary: Option<Weapon>,
     pub anti_tank: Option<Weapon>,
+    /// Crew served weapon (mortar)
+    pub support: Option<Weapon>,
     pub grenades: Vec<GrenadeIndex>,
 }
 
@@ -803,6 +824,7 @@ impl Weapons {
         match kind {
             WeaponKind::Primary => self.primary.as_ref(),
             WeaponKind::AntiTank => self.anti_tank.as_ref(),
+            WeaponKind::Support => self.support.as_ref(),
         }
     }
 
@@ -810,19 +832,39 @@ impl Weapons {
         match kind {
             WeaponKind::Primary => self.primary.as_mut(),
             WeaponKind::AntiTank => self.anti_tank.as_mut(),
+            WeaponKind::Support => self.support.as_mut(),
         }
     }
 }
 
 #[oc_derive::archivable]
-#[derive(Debug, PartialEq, Constructor, Clone)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Weapon {
     pub i: WeaponIndex,
     pub filled: Option<(MagazineIndex, AmmunitionIndex)>, // TODO: probably rethink arch for weapon without magazine
     pub filled_count: u16,
+    /// Weapon is set up and ready to fire (weapons requiring a setup, like mortars)
+    pub deployed: bool,
+    /// Setup progress (until `deployed`). Kept on the weapon (not in hands gesture) to survive
+    /// behavior changes which don't move the individual.
+    pub setup: Progress,
 }
 
 impl Weapon {
+    pub fn new(
+        i: WeaponIndex,
+        filled: Option<(MagazineIndex, AmmunitionIndex)>,
+        filled_count: u16,
+    ) -> Self {
+        Self {
+            i,
+            filled,
+            filled_count,
+            deployed: false,
+            setup: Progress::ZERO,
+        }
+    }
+
     /// Consume `rounds` from filled magazine (less if there are not enough) and return the
     /// consumed count. Weapon is no more filled when its magazine is empty.
     pub fn consume(&mut self, rounds: u16) -> u16 {
@@ -840,6 +882,7 @@ impl Weapon {
 pub enum WeaponKind {
     Primary,
     AntiTank,
+    Support,
 }
 
 #[oc_derive::archivable]
@@ -1007,6 +1050,22 @@ mod test {
         assert!(
             individual_with_xp(200.0).anticipation_error()
                 < individual_with_xp(50.0).anticipation_error()
+        );
+    }
+
+    #[test]
+    fn carried_includes_support_weapon() {
+        let w = WorldConfig::new(1000, 1000);
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
+        let mod_ = Mod::load(&path, None).unwrap();
+        let mortar = mod_.weapon_from_name("Mortar1").unwrap().index();
+        let without = Individual::fresh(&w, Side::A, WorldVec3::new(10., 10., 0.));
+        let mut with = without.clone();
+        with.weapons.support = Some(Weapon::new(mortar, None, 0));
+
+        assert_eq!(
+            with.compute_carried(&w, &mod_).0 - without.compute_carried(&w, &mod_).0,
+            2000
         );
     }
 }

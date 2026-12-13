@@ -89,7 +89,10 @@ fn row(
     let fatigue_color = fatigue_color(individual);
     let grenades = grenades_label(&g.mod_, individual);
     let primary_name = weapon_name(&g.mod_, individual.weapons.primary.as_ref());
-    let anti_tank_name = weapon_name(&g.mod_, individual.weapons.anti_tank.as_ref());
+    let secondary_name = match individual.weapons.support.as_ref() {
+        Some(support) => support_label(&g.mod_, world, i, support),
+        None => weapon_name(&g.mod_, individual.weapons.anti_tank.as_ref()),
+    };
 
     bsn! {
         Node {
@@ -176,7 +179,7 @@ fn row(
                     TextFont { font_size: px(10) }
                     Pickable::IGNORE
                     --
-                    Text(anti_tank_name)
+                    Text(secondary_name)
                     TextFont { font_size: px(10) }
                     TextColor(Color::srgb(1.0, 0.75, 0.3))
                     Pickable::IGNORE
@@ -347,6 +350,33 @@ fn weapon_name(mod_: &Mod, weapon: Option<&oc_individual::Weapon>) -> String {
     weapon
         .map(|w| truncate(mod_.weapon(w.i).name(), WEAPON_NAME_MAX_CHARS))
         .unwrap_or_default()
+}
+
+/// Support weapon (mortar) name, deployed state and bombs carried by its squad mates
+fn support_label(
+    mod_: &Mod,
+    world: &World,
+    i: IndividualIndex,
+    support: &oc_individual::Weapon,
+) -> String {
+    let name = weapon_name(mod_, Some(support));
+    let compatibles = mod_.weapon(support.i).magazines();
+    let bombs = world
+        .individual_squad(i)
+        .map(|(_, squad)| {
+            squad
+                .members
+                .iter()
+                .filter_map(|i| world.individual(*i))
+                .filter(|member| member.can_act())
+                .flat_map(|member| member.magazines.iter())
+                .filter(|m| compatibles.iter().any(|c| c.index() == **m))
+                .count()
+        })
+        .unwrap_or(0)
+        + support.filled_count as usize;
+    let deployed = if support.deployed { ", set up" } else { "" };
+    format!("{name} ({bombs} bombs{deployed})")
 }
 
 fn truncate(value: &str, max: usize) -> String {

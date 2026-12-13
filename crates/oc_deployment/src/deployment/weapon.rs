@@ -6,6 +6,8 @@ pub struct Weapons {
     #[serde(default)]
     pub anti_tank: Option<String>,
     #[serde(default)]
+    pub support: Option<String>,
+    #[serde(default)]
     pub grenades: Vec<String>,
 }
 
@@ -14,6 +16,7 @@ impl Weapons {
         Weapons {
             main: None,
             anti_tank: None,
+            support: None,
             grenades: vec![],
         }
     }

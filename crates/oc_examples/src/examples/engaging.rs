@@ -85,6 +85,7 @@ impl Args {
             TestCase::EngageTankWithAntiTank
             | TestCase::EngageTankOrderWithBazookaTeam
             | TestCase::EngageLostTankWithBazookaTeam => Duration::from_secs(30),
+            TestCase::MortarTeam => Duration::from_secs(60),
         }
     }
 }
@@ -114,6 +115,9 @@ enum TestCase {
     /// behind the hedge (its crew become traces): no bullet must be fired on the trace (suppress
     /// fire uses primary weapons, useless against a tank)
     EngageLostTankWithBazookaTeam,
+    /// M2 mortar team (std1) with its assistant 20m away, an enemy 60m away: the gunner sets the
+    /// mortar up and fires on the enemy, the assistant joins the gunner
+    MortarTeam,
 }
 
 /// Soldier armed with a rifle and an anti-tank weapon (std1 mod)
@@ -136,6 +140,13 @@ const BT_TANK: [f32; 2] = [250., 150.];
 /// Enemy tank in the hedge gap (visible from the team), then moving north behind the hedge
 const BT_LOST_TANK: [f32; 2] = [430., 360.];
 const BT_LOST_TANK_DESTINATION: [f32; 2] = [430., 60.];
+/// M2 mortar team (std1 mod "M2 mortar team" squad): assistant 20m (100px) from the gunner, and an
+/// unarmed enemy 60m (300px) north of the gunner
+const MT_MORTAR: &str = "M2 60mm mortar";
+const MT_BOMB: &str = "M49A2 bomb";
+const MT_GUNNER: [f32; 3] = [250., 400., 0.];
+const MT_ASSISTANT: [f32; 3] = [350., 400., 0.];
+const MT_ENEMY: [f32; 3] = [250., 100., 0.];
 /// No bullet must be fired during this duration
 #[cfg(feature = "test")]
 const BT_NO_BULLET_DURATION: f32 = 15.;
@@ -159,7 +170,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::MoveToHidingThenDiscover
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
-        | TestCase::EngageLostTankWithBazookaTeam => PathBuf::from("mods/std1"),
+        | TestCase::EngageLostTankWithBazookaTeam
+        | TestCase::MortarTeam => PathBuf::from("mods/std1"),
     };
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
@@ -189,7 +201,8 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::EngageWhileRunning
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
-        | TestCase::EngageLostTankWithBazookaTeam => w,
+        | TestCase::EngageLostTankWithBazookaTeam
+        | TestCase::MortarTeam => w,
         TestCase::FarMachineGun
         | TestCase::Suppressed
         | TestCase::SuppressFire
@@ -213,8 +226,11 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
         | TestCase::EngageLostTankWithBazookaTeam => w,
-        // Immortal to let each soldier fire on the enemy (first hit would kill it)
-        TestCase::Suppressed | TestCase::EngageWhileRunning => w.with_debug_immortality(true),
+        // Immortal to let each soldier fire on the enemy (first hit would kill it). For mortar
+        // team, the battle would end (no more enemy) before the assistant joins the gunner.
+        TestCase::Suppressed | TestCase::EngageWhileRunning | TestCase::MortarTeam => {
+            w.with_debug_immortality(true)
+        }
     };
 
     let individuals = individuals(&w, &mod__, &args);
@@ -360,6 +376,34 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
                 .chain(tank_crew(w, mod_, tank))
                 .collect()
         }
+        TestCase::MortarTeam => {
+            let bomb = mod_.magazine_from_name(MT_BOMB).unwrap().index();
+            let gunner = TestIndividual::builder()
+                .side(Side::A)
+                .position(WorldVec3::from(MT_GUNNER))
+                .weapons(
+                    TestWeapons::builder()
+                        .primary(TestWeapon::filled(mod_, BT_GUNNER_PRIMARY).make())
+                        .support(TestWeapon::filled(mod_, MT_MORTAR).make())
+                        .build()
+                        .make(),
+                )
+                .build()
+                .make(w);
+            let assistant = TestIndividual::builder()
+                .side(Side::A)
+                .position(WorldVec3::from(MT_ASSISTANT))
+                .weapons(
+                    TestWeapons::builder()
+                        .primary(TestWeapon::filled(mod_, BT_ASSISTANT_PRIMARY).make())
+                        .build()
+                        .make(),
+                )
+                .magazines(vec![bomb; 10])
+                .build()
+                .make(w);
+            vec![gunner, assistant, soldier(w, Side::B, MT_ENEMY)]
+        }
     }
 }
 
@@ -495,6 +539,10 @@ fn squads(
                     .make(),
             ]
         }
+        TestCase::MortarTeam => vec![
+            squad(individuals, &[0, 1], vec![]),
+            squad(individuals, &[2], vec![]),
+        ],
         TestCase::EngageLostTankWithBazookaTeam => {
             let crew: Vec<_> = (2..individuals.len() as u64)
                 .map(oc_individual::IndividualIndex)
@@ -535,6 +583,10 @@ struct State {
     )>,
     filled_counts: Vec<u16>,
     magazine_counts: Vec<usize>,
+    /// Gunner mortar seen set up
+    mortar_deployed: bool,
+    /// Gunner mortar seen fired (deployed and emptied)
+    mortar_fired: bool,
 }
 
 #[cfg(feature = "test")]
@@ -567,7 +619,8 @@ fn install(app: &mut bevy::app::App) {
         | TestCase::EngageWhileRunning
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
-        | TestCase::EngageLostTankWithBazookaTeam => {
+        | TestCase::EngageLostTankWithBazookaTeam
+        | TestCase::MortarTeam => {
             #[cfg(feature = "test")]
             app.add_systems(Update, (tracking,))
                 .add_observer(on_spawn_projectile)
@@ -624,6 +677,10 @@ fn give_engage_order(
 #[cfg(feature = "test")]
 fn on_set_weapons(event: On<SetWeaponsEvent>, mut state: ResMut<State>) {
     true_!(event.0 == oc_individual::IndividualIndex(0), return);
+    if let Some(support) = &event.1.support {
+        state.mortar_deployed |= support.deployed;
+        state.mortar_fired |= support.deployed && support.filled.is_none();
+    }
     let_some!(primary = &event.1.primary, return);
     state.filled_counts.push(primary.filled_count);
 }
@@ -823,6 +880,18 @@ fn tracking(
                 && state
                     .start
                     .is_some_and(|s| s.elapsed().as_secs_f32() > BT_NO_BULLET_DURATION / speed)
+        }
+        TestCase::MortarTeam => {
+            let near = match (
+                world.individual(oc_individual::IndividualIndex(0)),
+                world.individual(oc_individual::IndividualIndex(1)),
+            ) {
+                (Some(gunner), Some(assistant)) => {
+                    gunner.position.distance(assistant.position) <= 3.0 * w.geo_pixels_per_meters()
+                }
+                _ => false,
+            };
+            state.mortar_deployed && state.mortar_fired && near
         }
     } {
         if state.success.is_none() {
