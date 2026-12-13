@@ -167,24 +167,25 @@ impl Processor<'_> {
             let Some(setup) = type_.setup(w) else {
                 return (
                     gesture(HandsGesture::Idle),
-                    self.set_deployed(individual, true),
+                    self.set_setup(individual, true, Progress::ZERO),
                 );
             };
-            return match individual.gesture.hands {
-                HandsGesture::SettingUp(progress) => {
-                    let (progress, _) = progress_(tick, progress, setup);
-                    match progress.is_done() {
-                        true => {
-                            let hands = match weapon.filled {
-                                Some(_) => HandsGesture::Aiming(Progress::ZERO),
-                                None => HandsGesture::Reloading(Progress::ZERO),
-                            };
-                            (gesture(hands), self.set_deployed(individual, true))
-                        }
-                        false => (gesture(HandsGesture::SettingUp(progress)), vec![]),
-                    }
+            let (progress, _) = progress_(tick, weapon.setup, setup);
+            return match progress.is_done() {
+                true => {
+                    let hands = match weapon.filled {
+                        Some(_) => HandsGesture::Aiming(Progress::ZERO),
+                        None => HandsGesture::Reloading(Progress::ZERO),
+                    };
+                    (
+                        gesture(hands),
+                        self.set_setup(individual, true, Progress::ZERO),
+                    )
                 }
-                _ => (gesture(HandsGesture::SettingUp(Progress::ZERO)), vec![]),
+                false => (
+                    gesture(HandsGesture::SettingUp(progress)),
+                    self.set_setup(individual, false, progress),
+                ),
             };
         }
 
@@ -233,27 +234,29 @@ impl Processor<'_> {
         }
     }
 
-    fn set_deployed(&self, individual: &Individual, deployed: bool) -> Updates {
+    fn set_setup(&self, individual: &Individual, deployed: bool, setup: Progress) -> Updates {
         let mut weapons = individual.weapons.clone();
         let Some(weapon) = weapons.support.as_mut() else {
             return vec![];
         };
         weapon.deployed = deployed;
+        weapon.setup = setup;
         vec![runner::update::Update::UpdateIndividual(
             self.i,
             oc_individual::Update::SetWeapons(weapons),
         )]
     }
 
-    /// Updates undeploying the support weapon (when the individual moves)
+    /// Updates undeploying the support weapon, and losing its setup progress (when the
+    /// individual moves)
     pub fn undeploy_updates(&self, individual: &Individual) -> Updates {
         match individual
             .weapons
             .support
             .as_ref()
-            .is_some_and(|w| w.deployed)
+            .is_some_and(|w| w.deployed || w.setup != Progress::ZERO)
         {
-            true => self.set_deployed(individual, false),
+            true => self.set_setup(individual, false, Progress::ZERO),
             false => vec![],
         }
     }
@@ -732,14 +735,14 @@ pub(super) mod tests {
         let w = WorldConfig::new(100, 100);
         let world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
         let (gesture, _) = gesture_of(&world, &w);
-        assert_eq!(gesture.hands, HandsGesture::SettingUp(Progress::ZERO));
+        assert!(matches!(gesture.hands, HandsGesture::SettingUp(p) if p.0 > 0.0 && p.0 < 1.0));
     }
 
     #[test]
     fn test_mortar_setup_finished_deploys_and_aims() {
         let w = WorldConfig::new(100, 100);
         let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
-        with_hands(&mut world, HandsGesture::SettingUp(Progress(0.99)));
+        set_setup(&mut world, Progress(0.99));
 
         let (gesture, updates) = gesture_of(&world, &w);
 
@@ -1050,5 +1053,51 @@ pub(super) mod tests {
             decide(&world, &w),
             Intent::Mortar(MortarTarget::Individual(ENEMY))
         );
+    }
+
+    fn set_setup(world: &mut World, progress: Progress) {
+        world
+            .individual_mut(GUNNER)
+            .weapons
+            .support
+            .as_mut()
+            .unwrap()
+            .setup = progress;
+    }
+
+    #[test]
+    fn test_mortar_setup_progress_kept_after_other_gesture() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        // Setup half done, then hands changed by another behavior (target briefly not visible)
+        set_setup(&mut world, Progress(0.2));
+        with_hands(&mut world, HandsGesture::Idle);
+
+        let (gesture, updates) = gesture_of(&world, &w);
+
+        let HandsGesture::SettingUp(progress) = gesture.hands else {
+            panic!("{:?}", gesture.hands);
+        };
+        assert!(progress.0 > 0.2 && progress.0 < 1.0, "{progress:?}");
+        let support = set_weapons(&updates).unwrap().support.clone().unwrap();
+        assert_eq!(support.setup, progress);
+        assert!(!support.deployed);
+    }
+
+    #[test]
+    fn test_walk_resets_mortar_setup_progress() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        set_setup(&mut world, Progress(0.5));
+        let index = Indexes::new(&world, &w);
+        let processor = Processor::new(&world, &index, GUNNER);
+        let gunner = world.individual(GUNNER);
+        let situation = processor.situation(gunner);
+
+        let (_, updates) =
+            processor.gesture(gunner, &situation, &Behavior::Walk(Direction::EST, None));
+
+        let support = set_weapons(&updates).unwrap().support.clone().unwrap();
+        assert_eq!(support.setup, Progress::ZERO);
     }
 }

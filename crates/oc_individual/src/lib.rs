@@ -845,6 +845,9 @@ pub struct Weapon {
     pub filled_count: u16,
     /// Weapon is set up and ready to fire (weapons requiring a setup, like mortars)
     pub deployed: bool,
+    /// Setup progress (until `deployed`). Kept on the weapon (not in hands gesture) to survive
+    /// behavior changes which don't move the individual.
+    pub setup: Progress,
 }
 
 impl Weapon {
@@ -858,6 +861,7 @@ impl Weapon {
             filled,
             filled_count,
             deployed: false,
+            setup: Progress::ZERO,
         }
     }
 

@@ -392,7 +392,8 @@ fn test_engage_aiming_finished() {
                     i: WeaponIndex(0),
                     filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                     filled_count: 4,
-                    deployed: false
+                    deployed: false,
+                    setup: Progress::ZERO
                 }),
                 anti_tank: None,
                 support: None,
@@ -433,7 +434,8 @@ fn test_engage_reload_finished() {
                         i: WeaponIndex(0),
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                         filled_count: 5,
-                        deployed: false
+                        deployed: false,
+                        setup: Progress::ZERO
                     }),
                     anti_tank: None,
                     support: None,
@@ -524,7 +526,8 @@ fn test_engage_reload_finished_uses_compatible_magazine_only() {
                         i: WeaponIndex(0),
                         filled: Some((MagazineIndex(0), AmmunitionIndex(0))),
                         filled_count: 5,
-                        deployed: false
+                        deployed: false,
+                        setup: Progress::ZERO
                     }),
                     anti_tank: None,
                     support: None,
