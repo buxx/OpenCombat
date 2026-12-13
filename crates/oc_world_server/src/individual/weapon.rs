@@ -113,7 +113,7 @@ impl Processor<'_> {
         self.grenade_of(individual, nature)
     }
 
-    fn compatible_magazine<'m>(
+    pub(super) fn compatible_magazine<'m>(
         &self,
         individual: &Individual,
         weapon: &'m oc_mod::weapons::Weapon,
