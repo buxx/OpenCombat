@@ -7,7 +7,9 @@ use oc_individual::{
     order::Order,
 };
 use oc_mod::{PickSound, armament::ShotModeIndex};
-use oc_root::{WcfgInto, geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress};
+use oc_root::{
+    WcfgInto, WorldConfig, geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress,
+};
 use oc_utils::d2::Direction;
 
 use super::{Processor, gesture::progress_};
@@ -22,24 +24,22 @@ pub const MORTAR_ASSISTANT_DISTANCE: Meters = Meters(3.0);
 pub const MORTAR_ASSISTANT_BEHIND: Meters = Meters(2.0);
 /// Assistant moving to a target nearer than this of its place keeps its order
 pub const MORTAR_ASSISTANT_PLACE_TOLERANCE: Meters = Meters(1.0);
-/// Scatter radius added by 1.0 of opacity between the observer (squad leader) and the target
-pub const MORTAR_SCATTER_OPACITY_METERS: Meters = Meters(10.0);
 /// Duration of the incoming whistle sound (see `scripts/generate_mortar_sounds.py`)
 pub const MORTAR_INCOMING_SECONDS: f32 = 1.2;
-/// Observer opacity above this value doesn't increase scatter anymore
-pub const MORTAR_OPACITY_CAP: f32 = 2.0;
 
 /// Radius around the target where a mortar bomb lands: weapon inaccuracy at `distance`, divided
-/// by 1 (no experience) up to 10 (max experience), plus the observer `opacity` on the target.
+/// by 1 (no experience) up to 10 (max experience), plus the observer `opacity` on the target
+/// (see [`WorldConfig::mortar_scatter_opacity`] and [`WorldConfig::mortar_opacity_cap`]).
 pub fn mortar_scatter_radius(
+    w: &WorldConfig,
     inaccuracy: Inaccuracy,
     distance: Meters,
     xp: f32,
     opacity: f32,
 ) -> Meters {
     let divisor = 1.0 + 9.0 * xp.clamp(0.0, 1.0);
-    let opacity = opacity.clamp(0.0, MORTAR_OPACITY_CAP);
-    Meters(inaccuracy.0 * distance.0 / divisor + MORTAR_SCATTER_OPACITY_METERS.0 * opacity)
+    let opacity = opacity.clamp(0.0, w.mortar_opacity_cap());
+    Meters(inaccuracy.0 * distance.0 / divisor + w.mortar_scatter_opacity().0 * opacity)
 }
 
 type Updates = Vec<runner::update::Update>;
@@ -318,6 +318,7 @@ impl Processor<'_> {
         let type_ = self.world.mod_.weapon(weapon.i);
         let distance = Meters::from_pixels(individual.position.to_vec2().distance(target), w);
         let radius = mortar_scatter_radius(
+            w,
             type_.inaccuracy(w),
             distance,
             individual.xp.f32(),
@@ -385,10 +386,11 @@ impl Processor<'_> {
         let distance = individual.position.to_vec2().distance(target);
         let distance = Meters::from_pixels(distance, w);
         let scatter = mortar_scatter_radius(
+            w,
             type_.inaccuracy(w),
             distance,
             individual.xp.f32(),
-            MORTAR_OPACITY_CAP,
+            w.mortar_opacity_cap(),
         );
         let shrapnel = type_
             .ammunitions()
@@ -531,7 +533,7 @@ pub(super) mod tests {
         individual::TestIndividual, squad::TestSquad, weapons::TestWeapons, world::TestWorld,
     };
 
-    use super::{MORTAR_OPACITY_CAP, mortar_scatter_radius};
+    use super::mortar_scatter_radius;
     use crate::{
         index::Indexes,
         individual::Processor,
@@ -795,22 +797,24 @@ pub(super) mod tests {
 
     #[test]
     fn test_mortar_scatter_grows_with_opacity() {
+        let w = WorldConfig::new(100, 100);
         let inaccuracy = Inaccuracy(0.05);
-        let clear = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 0.0);
-        let opaque = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 1.5);
-        let capped = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 10.0);
+        let clear = mortar_scatter_radius(&w, inaccuracy, Meters(100.), 0.5, 0.0);
+        let opaque = mortar_scatter_radius(&w, inaccuracy, Meters(100.), 0.5, 1.5);
+        let capped = mortar_scatter_radius(&w, inaccuracy, Meters(100.), 0.5, 10.0);
         assert!(opaque.0 > clear.0);
         assert_eq!(
             capped,
-            mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, MORTAR_OPACITY_CAP)
+            mortar_scatter_radius(&w, inaccuracy, Meters(100.), 0.5, w.mortar_opacity_cap())
         );
     }
 
     #[test]
     fn test_mortar_scatter_shrinks_with_experience() {
+        let w = WorldConfig::new(100, 100);
         let inaccuracy = Inaccuracy(0.05);
-        let rookie = mortar_scatter_radius(inaccuracy, Meters(100.), 0.0, 0.0);
-        let veteran = mortar_scatter_radius(inaccuracy, Meters(100.), 1.0, 0.0);
+        let rookie = mortar_scatter_radius(&w, inaccuracy, Meters(100.), 0.0, 0.0);
+        let veteran = mortar_scatter_radius(&w, inaccuracy, Meters(100.), 1.0, 0.0);
         assert_eq!(rookie, Meters(5.0));
         assert!(veteran.0 < rookie.0);
     }

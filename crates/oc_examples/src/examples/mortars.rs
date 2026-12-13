@@ -5,13 +5,13 @@
 //! when the enemy dies), except when a case kills one (see `DebugKillIndividual`).
 #![allow(clippy::unwrap_used)]
 
-use std::{path::PathBuf, sync::atomic::AtomicBool};
 #[cfg(feature = "test")]
 use std::{
     collections::HashMap,
     sync::atomic::Ordering,
     time::{Duration, Instant},
 };
+use std::{path::PathBuf, sync::atomic::AtomicBool};
 
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
@@ -283,22 +283,14 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, case: TestCase) -> Vec<Indiv
     let friend = |position: [f32; 3]| utils::soldier(w, Side::A, position);
 
     match case {
-        TestCase::ReloadFromAssistant | TestCase::AssistantDiesMidFire => vec![
-            gunner,
-            bearer(ASSISTANT, ASSISTANT_BOMBS),
-            enemy(ENEMY_60M),
-        ],
+        TestCase::ReloadFromAssistant | TestCase::AssistantDiesMidFire => {
+            vec![gunner, bearer(ASSISTANT, ASSISTANT_BOMBS), enemy(ENEMY_60M)]
+        }
         TestCase::NoAssistantNoReload => vec![gunner, bearer(ASSISTANT, 0), enemy(ENEMY_60M)],
-        TestCase::UnderMinRange => vec![
-            gunner,
-            bearer(ASSISTANT, ASSISTANT_BOMBS),
-            enemy(ENEMY_30M),
-        ],
-        TestCase::ImpactDelay => vec![
-            gunner,
-            bearer(ASSISTANT, ASSISTANT_BOMBS),
-            enemy(ENEMY_80M),
-        ],
+        TestCase::UnderMinRange => {
+            vec![gunner, bearer(ASSISTANT, ASSISTANT_BOMBS), enemy(ENEMY_30M)]
+        }
+        TestCase::ImpactDelay => vec![gunner, bearer(ASSISTANT, ASSISTANT_BOMBS), enemy(ENEMY_80M)],
         TestCase::SuppressOrderOnPosition => vec![
             gunner,
             bearer(ASSISTANT, ASSISTANT_BOMBS),
@@ -316,11 +308,9 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, case: TestCase) -> Vec<Indiv
             friend(NEAR_ENEMY_FRIEND),
             enemy(FAR_ENEMY),
         ],
-        TestCase::MoveUndeploysAndResetsSetup => vec![
-            gunner,
-            bearer(ASSISTANT, ASSISTANT_BOMBS),
-            enemy(ENEMY_70M),
-        ],
+        TestCase::MoveUndeploysAndResetsSetup => {
+            vec![gunner, bearer(ASSISTANT, ASSISTANT_BOMBS), enemy(ENEMY_70M)]
+        }
         TestCase::EngageMovingTarget => vec![
             gunner,
             bearer(ASSISTANT, ASSISTANT_BOMBS),
@@ -386,7 +376,9 @@ fn squads(individuals: &[Individual], case: TestCase) -> Vec<Squad> {
             squad(
                 individuals,
                 &[2],
-                vec![Order::MoveFastTo(WorldVec2::from(RUNNING_ENEMY_DESTINATION))],
+                vec![Order::MoveFastTo(WorldVec2::from(
+                    RUNNING_ENEMY_DESTINATION,
+                ))],
             ),
         ],
         TestCase::Grw34ReserveAssistant => vec![
@@ -523,7 +515,11 @@ fn test_tracker(
     let args = Args::parse_from(crate::args());
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
     // Large minimal timeout: success is detected as soon as it happens
-    let timeout = args.case.timeout().div_f32(speed).max(Duration::from_secs(30));
+    let timeout = args
+        .case
+        .timeout()
+        .div_f32(speed)
+        .max(Duration::from_secs(30));
     let timed_out = game.started.elapsed() > timeout;
     let succeeded = state
         .success
@@ -599,6 +595,7 @@ impl Context<'_> {
     /// (pixels) of the gunner: worst experience and observer opacity, plus a margin
     fn max_scatter(&self, distance: f32, opacity: f32) -> f32 {
         let radius = oc_world_server::individual::mortar::mortar_scatter_radius(
+            self.w,
             self.mortar().inaccuracy(self.w),
             Meters::from_pixels(distance, self.w),
             0.0,
@@ -618,7 +615,7 @@ impl Context<'_> {
     /// Failure if one explosion is farther than the maximum scatter of `target`
     fn explosions_around(&self, state: &State, target: WorldVec2) -> Option<String> {
         let gunner = WorldVec3::from(GUNNER).to_vec2();
-        let max = self.max_scatter(gunner.distance(target), MORTAR_OPACITY_CAP);
+        let max = self.max_scatter(gunner.distance(target), self.w.mortar_opacity_cap());
         state.explosions.iter().find_map(|(_, position)| {
             let distance = position.distance(target);
             (distance > max).then(|| {
@@ -627,9 +624,6 @@ impl Context<'_> {
         })
     }
 }
-
-#[cfg(feature = "test")]
-use oc_world_server::individual::mortar::MORTAR_OPACITY_CAP;
 
 #[cfg(feature = "test")]
 #[allow(clippy::too_many_arguments)]
@@ -650,9 +644,8 @@ fn tracking(
         world: &world,
         case: args.case,
     };
-    let elapsed = |at: Option<Instant>, seconds: f32| {
-        at.is_some_and(|at| at.elapsed() >= ctx.game(seconds))
-    };
+    let elapsed =
+        |at: Option<Instant>, seconds: f32| at.is_some_and(|at| at.elapsed() >= ctx.game(seconds));
 
     let verdict = match args.case {
         TestCase::ReloadFromAssistant => {
@@ -721,16 +714,14 @@ fn tracking(
             let expected = ctx.game(distance.0 / ctx.mortar().velocity().0);
             // Tick period and frame time make the measure imprecise
             let tolerance = expected.mul_f32(0.25) + Duration::from_millis(150);
-            let failure = state
-                .fires
-                .iter()
-                .zip(state.explosions.iter())
-                .find_map(|(fire, (explosion, _))| {
+            let failure = state.fires.iter().zip(state.explosions.iter()).find_map(
+                |(fire, (explosion, _))| {
                     let measured = explosion.saturating_duration_since(*fire);
                     (measured.abs_diff(expected) > tolerance).then(|| {
                         format!("flight of {measured:?} instead of {expected:?} (±{tolerance:?})")
                     })
-                });
+                },
+            );
             match failure {
                 Some(failure) => Verdict::Failure(failure),
                 None if state.explosions.len() >= 3 => Verdict::Success,
@@ -834,8 +825,8 @@ fn move_undeploys(state: &State, ctx: &Context) -> Verdict {
     };
     let deployed_at = state.mortar[deployed].0;
     let gunner = ctx.position(I_GUNNER, GUNNER);
-    let arrived = gunner.distance(WorldVec2::from(MOVE_DESTINATION))
-        <= 3. * ctx.w.geo_pixels_per_meters();
+    let arrived =
+        gunner.distance(WorldVec2::from(MOVE_DESTINATION)) <= 3. * ctx.w.geo_pixels_per_meters();
     if state.fires.iter().any(|f| *f < deployed_at) {
         Verdict::Failure("bomb fired before the mortar is set up again".to_string())
     } else if !restarted {

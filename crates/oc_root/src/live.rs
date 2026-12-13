@@ -122,6 +122,8 @@ live! {
         prone_inaccuracy: Inaccuracy,
         vehicle_moving_inaccuracy: Inaccuracy,
         opacity_aim_error: f32,
+        mortar_scatter_opacity: Meters,
+        mortar_opacity_cap: f32,
         inaccuracy_depth_factor: f32,
         inaccuracy_lateral_factor: f32,
         ignore_firsts_lov: Meters,

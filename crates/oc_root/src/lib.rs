@@ -174,6 +174,13 @@ pub struct WorldConfig {
     /// target. It does not change the fire spread (dispersion).
     #[getset(set_with = "pub")]
     opacity_aim_error: f32,
+    /// Mortar bomb scatter radius added by 1.0 of opacity between the observer (squad leader)
+    /// and the target (see `oc_world_server::individual::mortar::mortar_scatter_radius`)
+    #[getset(set_with = "pub")]
+    mortar_scatter_opacity: Meters,
+    /// Observer opacity above this value doesn't increase mortar bomb scatter anymore
+    #[getset(set_with = "pub")]
+    mortar_opacity_cap: f32,
     /// When a deviated shot is aimed under the ground at target, it is aimed at the ground around
     /// the target, at a depth (along the line of fire) up to this factor of the deviation radius
     /// (see `oc_projectile::fire::aim_with_inaccuracy`)
@@ -376,6 +383,8 @@ impl WorldConfig {
         let prone_inaccuracy = Inaccuracy(0.0);
         let vehicle_moving_inaccuracy = Inaccuracy(1.0);
         let opacity_aim_error = 0.05;
+        let mortar_scatter_opacity = Meters(10.0);
+        let mortar_opacity_cap = 3.0;
         let inaccuracy_depth_factor = 15.0;
         let inaccuracy_lateral_factor = 5.0;
         let meters_per_tile = geo_pixels_per_tile as f32 / geo_pixels_per_meters;
@@ -465,6 +474,8 @@ impl WorldConfig {
             prone_inaccuracy,
             vehicle_moving_inaccuracy,
             opacity_aim_error,
+            mortar_scatter_opacity,
+            mortar_opacity_cap,
             inaccuracy_depth_factor,
             inaccuracy_lateral_factor,
             ignore_firsts_lov,
