@@ -26,6 +26,13 @@ Mod (
     secondary_click: Some("Clac1.ogg"),
     deployment_start: Some("DrumMultiHits.ogg"),
     fight_start: Some("TrumpetLongHall.ogg"),
+    // Played before an indirect fire (mortar) bomb lands
+    incoming: [
+      "MortarIncoming1.ogg",
+      "MortarIncoming2.ogg",
+      "MortarIncoming3.ogg",
+      "MortarIncoming4.ogg",
+    ],
     bullet_impact_ground: [
       "BulletGroundImpact1.ogg",
       "BulletGroundImpact2.ogg",

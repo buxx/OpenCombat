@@ -418,6 +418,7 @@ impl Mod {
             bullet_wall_impact: many(&names.bullet_wall_impact)?,
             bullet_metal_impact: many(&names.bullet_metal_impact)?,
             unpin_grenade: many(&names.unpin_grenade)?,
+            incoming: many(&names.incoming)?,
             ambient: many(&names.ambient)?,
         })
     }
@@ -434,6 +435,11 @@ impl Mod {
 
     pub fn pick_unpin_grenade_sound(&self) -> Option<SoundIndex> {
         sound::pick(&self.sound_groups.unpin_grenade)
+    }
+
+    /// Sound played before an indirect fire (mortar) bomb lands
+    pub fn pick_incoming_sound(&self) -> Option<SoundIndex> {
+        sound::pick(&self.sound_groups.incoming)
     }
 
     pub fn pick_die_sound(&self) -> Option<SoundIndex> {
@@ -612,6 +618,8 @@ mod tests {
 
         assert_eq!(groups.die.len(), 13);
         assert_eq!(groups.unpin_grenade.len(), 2);
+        assert_eq!(groups.incoming.len(), 4);
+        assert!(mod_.pick_incoming_sound().is_some());
         assert_eq!(groups.ambient.len(), 3);
         assert!(mod_.pick_ambient_sound().is_some());
         assert!(mod_.pick_unpin_grenade_sound().is_some());
@@ -915,5 +923,44 @@ mod tests {
             mod_.check_squad_preset(&preset_with_support("Weapon1")),
             Err(Error::SupportNotMortar(name)) if name == "Weapon1"
         ));
+    }
+
+    #[test]
+    fn std1_mortar_teams() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/std1");
+        let mod_ = Mod::load(&path, None).unwrap();
+
+        for (label, mortar) in [
+            ("Granatwerfer team", "8 cm Granatwerfer 34"),
+            ("M2 mortar team", "M2 60mm mortar"),
+            ("2-inch mortar team", "ML 2-inch mortar"),
+        ] {
+            let preset = mod_.squad_preset(label).unwrap();
+            let weapon = mod_.weapon_from_name(mortar).unwrap();
+            assert!(weapon.is_mortar());
+            assert!(weapon.setup(&WorldConfig::new(100, 100)).is_some());
+            let gunner = &preset.individuals[0];
+            assert_eq!(gunner.weapons.support.as_deref(), Some(mortar));
+            // Bombs carried by the team are compatible with the mortar
+            let bombs: Vec<_> = preset
+                .individuals
+                .iter()
+                .flat_map(|i| i.magazines.iter())
+                .filter(|m| weapon.magazines().iter().any(|c| c.name() == m.name))
+                .collect();
+            assert!(bombs.len() >= 2, "{label}");
+            mod_.illustration_from_name(
+                illustration::IllustrationKind::IngameSquad,
+                &preset.illustration,
+            )
+            .unwrap();
+            for individual in &preset.individuals {
+                mod_.illustration_from_name(
+                    illustration::IllustrationKind::IngameIndividual,
+                    &individual.illustration,
+                )
+                .unwrap();
+            }
+        }
     }
 }

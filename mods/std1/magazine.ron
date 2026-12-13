@@ -149,6 +149,25 @@
         accept: ["149mm Panzerfaust warhead"],
         weight: Grams(6100),
     )),
+    // Mortar bombs (one bomb by "magazine")
+    Round((
+        name: "Wgr 34 bomb",
+        capacity: 1,
+        accept: ["81mm mortar bomb"],
+        weight: Grams(3500),
+    )),
+    Round((
+        name: "M49A2 bomb",
+        capacity: 1,
+        accept: ["60mm mortar bomb"],
+        weight: Grams(1330),
+    )),
+    Round((
+        name: "2in HE bomb",
+        capacity: 1,
+        accept: ["2in mortar bomb"],
+        weight: Grams(1020),
+    )),
     // Vehicle machine guns
     Cartridge((
         name: "M2_100x",

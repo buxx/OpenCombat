@@ -57,6 +57,11 @@ Anti-tank weapon shot sounds (freesound.org, mono, pitch variations, loudness no
 
 - AntiTankFire1-3 (M1A1 Bazooka, PIAT, Panzerschreck, Panzerfaust) : "Tire Bead Seater Air Blast" by j_soundeffects, CC BY 4.0 -- https://freesound.org/s/863981/
 
+Mortar sounds (freesound.org, mono, single shots extracted, peak normalized):
+
+- MortarFire1-3 : "Mortar Shots.flac" by qubodup (extracted from U.S. Government footage), CC0 -- https://freesound.org/s/184382/
+- MortarIncoming1-4 : "Incoming mortar 1" to "Incoming mortar 4" by Zagge28, CC0 -- https://freesound.org/s/241840/ https://freesound.org/s/241839/ https://freesound.org/s/241837/ https://freesound.org/s/241838/
+
 Ambient battle sounds (pixabay.com, Pixabay Content License, denoised, loudness normalized, 10s fade in/out):
 
 - Ambient1 : "Distant Warfare" by freesound_community -- https://pixabay.com/sound-effects/film-special-effects-distant-warfare-51848/
@@ -92,6 +97,9 @@ Illustrations (Wikimedia Commons, cropped and resized):
   - Piat : [IWM B12153, Public domain](https://commons.wikimedia.org/wiki/File:A_PIAT_gunner_of_the_1st_Norfolk_Regiment_during_the_advance_on_Wanssum,_Holland,_26_November_1944._B12153.jpg)
   - PanzerschreckRPzB54 : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-584-2160-14,_Frankreich,_Fallschirmj%C3%A4ger_mit_Panzerabwehrwaffe.jpg)
   - Panzerfaust60 : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-721-0375-28A,_Frankreich,_Soldat_im_Graben_mit_Panzerfaust.jpg)
+  - Granatwerfer34 : [Bundesarchiv (Dohm), CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-304-0628-04A,_Italien,_Soldaten_mit_Granatwerfer_in_Ortschaft.jpg)
+  - M2Mortar : [U.S. Army Signal Corps, Public domain](https://commons.wikimedia.org/wiki/File:A_mortarman_of_the_17th_Inf.,_12th_Armored_Division,_digs_an_emplacement_near_Rohrbach,_France,_December_1944_(49350693372).jpg)
+  - Ml2InchMortar : [IWM NA13646, Public domain](https://commons.wikimedia.org/wiki/File:A_Universal_Carrier_crew_of_the_2nd_Sherwood_Foresters_fire_a_2-inch_mortar_from_their_vehicle_in_the_Anzio_bridgehead,_Italy,_April_1944._NA13646.jpg)
 - Squads and vehicles:
   - BrenMark2Squad : [IWM, Public domain](https://commons.wikimedia.org/wiki/File:8th_Royal_Scots_halted_27-10-1944.jpg)
   - Mg34Squad : [Narodowe Archiwum Cyfrowe, Public domain](https://commons.wikimedia.org/wiki/File:Walki_uliczne_we_wsi_na_froncie_wschodnim_(2-1008).jpg)
@@ -113,6 +121,9 @@ Illustrations (Wikimedia Commons, cropped and resized):
   - BazookaTeam : [U.S. Army (SC 192002), Public domain](https://commons.wikimedia.org/wiki/File:SC_192002_-_A_bazooka_team_swabs_out_the_bore_of_their_weapon,_readying_for_the_big_push_from_St._Lo.jpg)
   - PiatTeam : [IWM B8913, Public domain](https://commons.wikimedia.org/wiki/File:A_British_infantryman_prepares_to_fire_a_PIAT_anti-tank_weapon,_Normandy,_9_August_1944._B8913.jpg)
   - PanzerschreckTeam : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_183-J27051,_Russland,_F%C3%BCsiliere_mit_%22Panzerschreck%22.jpg)
+  - GranatwerferTeam : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-316-1190-27,_Italien,_Soldaten_mit_Granatwerfer.jpg)
+  - M2MortarTeam : [USMC, Public domain](https://commons.wikimedia.org/wiki/File:60mm-mortar-iwo-jima.jpg)
+  - Ml2InchMortarTeam : [IWM SE 2896, Public domain](https://commons.wikimedia.org/wiki/File:2-inch_mortar_team_of_the_2nd_Battalion,_East_Lancashire_Regiment,_keep_up_covering_fire_during_the_advance_on_Pinbaw,_December_1944.jpg)
 
 Map sources:
 

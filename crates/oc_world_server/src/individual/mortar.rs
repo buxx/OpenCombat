@@ -7,7 +7,7 @@ use oc_individual::{
     order::Order,
 };
 use oc_mod::{PickSound, armament::ShotModeIndex};
-use oc_root::{geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress};
+use oc_root::{WcfgInto, geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress};
 use oc_utils::d2::Direction;
 
 use super::{Processor, gesture::progress_};
@@ -22,6 +22,8 @@ pub const MORTAR_ASSISTANT_DISTANCE: Meters = Meters(3.0);
 pub const MORTAR_ASSISTANT_BEHIND: Meters = Meters(2.0);
 /// Scatter radius added by 1.0 of opacity between the observer (squad leader) and the target
 pub const MORTAR_SCATTER_OPACITY_METERS: Meters = Meters(10.0);
+/// Duration of the incoming whistle sound (see `scripts/generate_mortar_sounds.py`)
+pub const MORTAR_INCOMING_SECONDS: f32 = 1.2;
 /// Observer opacity above this value doesn't increase scatter anymore
 pub const MORTAR_OPACITY_CAP: f32 = 2.0;
 
@@ -299,6 +301,22 @@ impl Processor<'_> {
             ),
             runner::update::Update::Schedule(at, Box::new(explosion)),
         ];
+        // Incoming whistle, ending when the bomb lands
+        if let Some(sound) = mod_.pick_incoming_sound() {
+            let whistle = Duration::from_secs_f32(MORTAR_INCOMING_SECONDS);
+            let start = at.checked_sub(whistle).unwrap_or(at).max(Instant::now());
+            let geo = impact.extend(self.ground_z(impact));
+            let tile: oc_geo::tile::TileXy = geo.into_(w);
+            let tile: oc_geo::tile::WorldTileIndex = tile.into_(w);
+            let region: oc_geo::region::WorldRegionIndex = tile.into_(w);
+            let play = runner::update::Update::PlaySoundWithGeo(
+                sound,
+                geo,
+                region,
+                oc_physics::fx::SoundBus::Effects,
+            );
+            updates.push(runner::update::Update::Schedule(start, Box::new(play)));
+        }
         let weapon_index = weapons.support.as_ref().map(|w| w.i);
         if let Some(sound) = weapon_index.and_then(|i| mod_.pick_sound((i, ShotModeIndex(0)))) {
             updates.push(runner::update::Update::PlaySoundWithGeo(

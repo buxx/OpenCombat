@@ -68,6 +68,22 @@
         model: "149mm Panzerfaust warhead",
         shell: "HEAT 149mm Panzerfaust 60 warhead",
     )),
+    // Mortar bombs (explosion properties in shells.ron)
+    Warhead((
+        name: "Wgr 34",
+        model: "81mm mortar bomb",
+        shell: "HE 81mm Wgr 34",
+    )),
+    Warhead((
+        name: "M49A2",
+        model: "60mm mortar bomb",
+        shell: "HE 60mm M49A2",
+    )),
+    Warhead((
+        name: "2in HE",
+        model: "2in mortar bomb",
+        shell: "HE 2in",
+    )),
     // Vehicle machine guns
     Cartridge((
         name: "50BMG",
