@@ -20,7 +20,7 @@ const RIGHT_DRAG_THRESHOLD: f32 = 2.;
 
 /// Pixels from window border where cursor make the map scroll
 const EDGE_SCROLL_MARGIN: f32 = 10.;
-/// Map scroll speed (pixels per second) when cursor is on window border
+/// Map scroll speed (pixels per second) when cursor is on window border or arrow keys pressed
 const EDGE_SCROLL_SPEED: f32 = 900.;
 
 #[derive(Debug, Event, Deref)]
@@ -70,19 +70,36 @@ pub fn move_battle(
     }
 }
 
-/// Scroll the map when cursor is on a window border
+/// Scroll the map when cursor is on a window border or arrow keys are pressed
 pub fn move_battle_edges(
     mut commands: Commands,
     mut camera: Single<&mut Transform, With<Camera2d>>,
     window: Single<&Window>,
+    keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Real>>,
 ) {
     if !window.focused {
         return;
     }
-    let_some!(cursor = window.cursor_position(), return);
-    let (width, height) = (window.width(), window.height());
 
+    let mut direction = keys_direction(&keys);
+    if let Some(cursor) = window.cursor_position() {
+        direction += edges_direction(cursor, window.width(), window.height());
+    }
+    let direction = direction.clamp(Vec2::NEG_ONE, Vec2::ONE);
+    if direction == Vec2::ZERO {
+        return;
+    }
+
+    let diff = direction.normalize() * EDGE_SCROLL_SPEED * time.delta_secs();
+    camera.translation.x += diff.x;
+    camera.translation.y += diff.y;
+    tracing::trace!(name = "ingame-camera-edge-trigger-moved-battle-camera");
+    commands.trigger(MovedBattleCamera)
+}
+
+/// Camera direction (bottom to top y axis) from cursor on window border
+fn edges_direction(cursor: Vec2, width: f32, height: f32) -> Vec2 {
     let mut direction = Vec2::ZERO;
     if cursor.x <= EDGE_SCROLL_MARGIN {
         direction.x -= 1.;
@@ -95,15 +112,25 @@ pub fn move_battle_edges(
     } else if cursor.y >= height - EDGE_SCROLL_MARGIN {
         direction.y -= 1.;
     }
-    if direction == Vec2::ZERO {
-        return;
-    }
+    direction
+}
 
-    let diff = direction.normalize() * EDGE_SCROLL_SPEED * time.delta_secs();
-    camera.translation.x += diff.x;
-    camera.translation.y += diff.y;
-    tracing::trace!(name = "ingame-camera-edge-trigger-moved-battle-camera");
-    commands.trigger(MovedBattleCamera)
+/// Camera direction (bottom to top y axis) from pressed arrow keys
+fn keys_direction(keys: &ButtonInput<KeyCode>) -> Vec2 {
+    let mut direction = Vec2::ZERO;
+    if keys.pressed(KeyCode::ArrowLeft) {
+        direction.x -= 1.;
+    }
+    if keys.pressed(KeyCode::ArrowRight) {
+        direction.x += 1.;
+    }
+    if keys.pressed(KeyCode::ArrowUp) {
+        direction.y += 1.;
+    }
+    if keys.pressed(KeyCode::ArrowDown) {
+        direction.y -= 1.;
+    }
+    direction
 }
 
 pub fn on_center_camera_on(

@@ -398,12 +398,7 @@ pub fn on_click(
     let_some!(identity = &network.identity, return);
 
     // Release after a map drag (right, or ctrl + left) is not an order click: keep pending orders
-    let dragged = match click.button {
-        PointerButton::Primary => input.left_dragging,
-        PointerButton::Secondary => input.right_dragging,
-        PointerButton::Middle => false,
-    };
-    if dragged {
+    if input.dragged(click.button) {
         tracing::trace!(name = "ingame-input-left-click-order-ignore-drag-release");
         click.propagate(false);
         return;

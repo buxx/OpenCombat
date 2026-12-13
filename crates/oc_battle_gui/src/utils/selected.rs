@@ -43,9 +43,11 @@ pub fn draw<T: Selection + Send + Sync + 'static>(
 #[allow(clippy::extra_unused_type_parameters)]
 fn unselect<T: Selection + Send + Sync + 'static>(
     click: On<PointerClick>,
+    input: Res<crate::ingame::input::State>,
     mut query: Query<&mut Selected>,
 ) {
-    if click.button == PointerButton::Primary {
+    // Release after a map drag (ctrl + left) must keep the selection
+    if click.button == PointerButton::Primary && !input.dragged(click.button) {
         query.iter_mut().for_each(|mut selected| selected.0 = false);
     }
 }

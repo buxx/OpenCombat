@@ -29,6 +29,17 @@ pub struct State {
     pub left_dragging: bool,
 }
 
+impl State {
+    /// Press of `button` ended as a map drag (right, or ctrl + left): its release is not a click
+    pub fn dragged(&self, button: PointerButton) -> bool {
+        match button {
+            PointerButton::Primary => self.left_dragging,
+            PointerButton::Secondary => self.right_dragging,
+            PointerButton::Middle => false,
+        }
+    }
+}
+
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {

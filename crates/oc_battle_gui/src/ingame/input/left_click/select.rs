@@ -37,6 +37,7 @@ pub fn area(
     mut state: ResMut<crate::ingame::input::State>,
     mut ingame: ResMut<crate::ingame::state::State>,
     buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
     camera: Single<(&Camera, &GlobalTransform)>,
     window: Single<&Window>,
     mut gizmos: Gizmos<AreaGizmos>,
@@ -48,8 +49,11 @@ pub fn area(
 ) {
     let_some!(g = &g.0, return);
 
+    // Ctrl + left press moves the map (see camera::move_): it is not an area selection
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+
     // Area start to exist from left click, only if click started in battle zone
-    if buttons.just_pressed(MouseButton::Left) && **pointer == PointerIn::Battle {
+    if buttons.just_pressed(MouseButton::Left) && !ctrl && **pointer == PointerIn::Battle {
         // Save the original position only if it's first time we press left click
         if state.first_left_press.is_none() {
             let_some!(position = window.cursor_position(), return);
@@ -149,8 +153,14 @@ pub fn abort_area(mut state: ResMut<crate::ingame::input::State>) {
 }
 
 /// Un select all. Observer which select must stop propagation to avoid execute this observer.
-pub fn unselect(click: On<PointerClick>, mut state: ResMut<State>, mut commands: Commands) {
-    if click.button == PointerButton::Primary {
+pub fn unselect(
+    click: On<PointerClick>,
+    mut state: ResMut<State>,
+    input: Res<crate::ingame::input::State>,
+    mut commands: Commands,
+) {
+    // Release after a map drag (ctrl + left) must keep the selection
+    if click.button == PointerButton::Primary && !input.dragged(click.button) {
         let updated = state.update_selected(vec![], vec![], vec![]);
         commands.trigger(updated);
         commands.trigger(CloseContextMenu::<contextual::Menu>::default());

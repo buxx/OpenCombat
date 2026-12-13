@@ -395,7 +395,13 @@ fn on_click(
     world: Res<World>,
     vehicles: Query<&VehicleIndex>,
     mut selected: Query<&mut Selected>,
+    input: Res<super::input::State>,
 ) {
+    // Release after a map drag is not a click on this entity
+    if input.dragged(event.button) {
+        event.propagate(false);
+        return;
+    }
     let_ok!(
         vehicle = vehicles.get(event.original_event_target()),
         return

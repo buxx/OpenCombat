@@ -395,7 +395,13 @@ fn on_click(
     world: Res<World>,
     query: Query<&IndividualIndex>,
     mut selected: Query<&mut Selected>,
+    input: Res<super::input::State>,
 ) {
+    // Release after a map drag is not a click on this entity
+    if input.dragged(event.button) {
+        event.propagate(false);
+        return;
+    }
     let individual = event.original_event_target();
     let_ok!(individual = query.get(individual), return);
     click(
