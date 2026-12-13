@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use oc_individual::{
     BodyGesture, Gesture, HandsGesture, Individual, IndividualIndex,
     behavior::{Intent, MortarTarget},
+    order::Order,
 };
 use oc_mod::{PickSound, armament::ShotModeIndex};
 use oc_root::{geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress};
@@ -17,6 +18,8 @@ use crate::{
 
 /// Maximum distance between the gunner and its assistant to reload from the assistant bombs
 pub const MORTAR_ASSISTANT_DISTANCE: Meters = Meters(3.0);
+/// Distance behind the gunner where its assistant takes place
+pub const MORTAR_ASSISTANT_BEHIND: Meters = Meters(2.0);
 /// Scatter radius added by 1.0 of opacity between the observer (squad leader) and the target
 pub const MORTAR_SCATTER_OPACITY_METERS: Meters = Meters(10.0);
 /// Observer opacity above this value doesn't increase scatter anymore
@@ -41,17 +44,21 @@ impl Processor<'_> {
     // TODO: when mortar assistant die, another soldier could take is munitions to become new assistant
     /// Squad mates of `gunner` able to assist it: alive and able to act, carrying a magazine
     /// compatible with its support weapon. With their distance (pixels) and magazine position.
-    fn mortar_assistants(&self, gunner: &Individual) -> Vec<(IndividualIndex, f32, usize)> {
+    fn mortar_assistants(
+        &self,
+        gunner_i: IndividualIndex,
+        gunner: &Individual,
+    ) -> Vec<(IndividualIndex, f32, usize)> {
         let Some(weapon) = gunner.weapons.support.as_ref() else {
             return vec![];
         };
         let weapon = self.world.mod_.weapon(weapon.i);
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let squad = self.world.squad(self.index.individual_squad(gunner_i));
 
         squad
             .members
             .iter()
-            .filter(|member| **member != self.i)
+            .filter(|member| **member != gunner_i)
             .filter_map(|member| {
                 let mate = self.world.individual(*member);
                 if !mate.can_act() {
@@ -68,7 +75,7 @@ impl Processor<'_> {
     /// with the position of the bomb in its magazines
     pub fn mortar_assistant(&self, gunner: &Individual) -> Option<(IndividualIndex, usize)> {
         let max = MORTAR_ASSISTANT_DISTANCE.pixels(&self.world.w);
-        self.mortar_assistants(gunner)
+        self.mortar_assistants(self.i, gunner)
             .into_iter()
             .filter(|(_, distance, _)| *distance <= max)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -431,6 +438,62 @@ impl Processor<'_> {
         }
         self.mortar_in_range(individual, self.mortar_target_position(&target))
             .then_some(Intent::Mortar(target))
+    }
+}
+
+impl Processor<'_> {
+    /// Nearest squad mate able to assist `gunner` (see `mortar_assistants`), whatever its distance
+    pub fn mortar_assistant_candidate(
+        &self,
+        gunner_i: IndividualIndex,
+        gunner: &Individual,
+    ) -> Option<(IndividualIndex, f32)> {
+        self.mortar_assistants(gunner_i, gunner)
+            .into_iter()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, distance, _)| (i, distance))
+    }
+
+    /// True if `gunner` serves its mortar (fires with it or keeps it set up)
+    pub fn serves_mortar(gunner: &Individual) -> bool {
+        matches!(gunner.intent, Intent::Mortar(_))
+            || gunner.weapons.support.as_ref().is_some_and(|w| w.deployed)
+    }
+
+    /// Place of the assistant: behind the gunner, opposite to its fire direction
+    pub fn mortar_assistant_place(&self, gunner: &Individual) -> WorldVec2 {
+        let direction = gunner.gesture.direction();
+        let behind = MORTAR_ASSISTANT_BEHIND.pixels(&self.world.w);
+        WorldVec2::new(
+            gunner.position.x - direction.x * behind,
+            gunner.position.y - direction.y * behind,
+        )
+    }
+
+    /// Orders of squad members assisting a gunner serving its mortar: join it (crawling if
+    /// `threatened`) then defend in its fire direction. Overrides formation orders.
+    pub fn mortar_assistants_distribution(
+        &self,
+        members: &[IndividualIndex],
+        threatened: impl Fn(IndividualIndex) -> bool,
+    ) -> Vec<(IndividualIndex, Vec<Order>)> {
+        let max = MORTAR_ASSISTANT_DISTANCE.pixels(&self.world.w);
+        members
+            .iter()
+            .filter_map(|gunner_i| {
+                let gunner = self.world.individual(*gunner_i);
+                if !gunner.can_act() || !Self::serves_mortar(gunner) {
+                    return None;
+                }
+                let (assistant, distance) = self.mortar_assistant_candidate(*gunner_i, gunner)?;
+                let order = match (distance <= max, threatened(assistant)) {
+                    (true, _) => Order::Defend(gunner.gesture.direction()),
+                    (false, true) => Order::SneakTo(self.mortar_assistant_place(gunner)),
+                    (false, false) => Order::MoveTo(self.mortar_assistant_place(gunner)),
+                };
+                Some((assistant, vec![order]))
+            })
+            .collect()
     }
 }
 
@@ -876,5 +939,80 @@ pub(super) mod tests {
         let mut world = mortar_world(&w, false, 0, 2.0, 0, vec![enemy(&w, 100.)]);
         sees(&mut world, 3, ASSISTANT, ENEMY);
         assert!(!matches!(decide(&world, &w), Intent::Mortar(_)));
+    }
+
+    fn assistant_orders(world: &World, w: &WorldConfig) -> Option<Vec<Order>> {
+        let index = Indexes::new(world, w);
+        let processor = Processor::new(world, &index, GUNNER);
+        processor
+            .distribute()
+            .into_iter()
+            .find_map(|update| match update {
+                Update::UpdateIndividual(ASSISTANT, oc_individual::Update::SetOrders(orders)) => {
+                    Some(orders)
+                }
+                _ => None,
+            })
+    }
+
+    fn place(world: &World, w: &WorldConfig) -> oc_root::geo::WorldVec2 {
+        let index = Indexes::new(world, w);
+        let processor = Processor::new(world, &index, GUNNER);
+        processor.mortar_assistant_place(world.individual(GUNNER))
+    }
+
+    #[test]
+    fn test_distribute_assistant_moves_to_deployed_gunner() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 20.0, 1, vec![]);
+        deploy(&mut world);
+        let place = place(&world, &w);
+
+        assert_eq!(
+            assistant_orders(&world, &w),
+            Some(vec![Order::MoveTo(place)])
+        );
+        let gunner = world.individual(GUNNER).position.to_vec2();
+        let behind = Meters::from_pixels(gunner.distance(place.into()), &w);
+        assert!((behind.0 - 2.0).abs() < 0.01, "{behind:?}");
+    }
+
+    #[test]
+    fn test_distribute_assistant_sneaks_when_threatened() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 20.0, 1, vec![]);
+        deploy(&mut world);
+        world.individual_mut(ASSISTANT).suppress = oc_root::behavior::Suppress(0.5);
+        let place = place(&world, &w);
+
+        assert_eq!(
+            assistant_orders(&world, &w),
+            Some(vec![Order::SneakTo(place)])
+        );
+    }
+
+    #[test]
+    fn test_distribute_assistant_defends_when_near_gunner() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        deploy(&mut world);
+        let direction = world.individual(GUNNER).gesture.direction();
+
+        assert_eq!(
+            assistant_orders(&world, &w),
+            Some(vec![Order::Defend(direction)])
+        );
+    }
+
+    #[test]
+    fn test_distribute_assistant_follows_formation_when_gunner_not_serving() {
+        let w = WorldConfig::new(100, 100);
+        let world = mortar_world(&w, true, 0, 20.0, 1, vec![]);
+        let place = place(&world, &w);
+
+        assert_ne!(
+            assistant_orders(&world, &w),
+            Some(vec![Order::MoveTo(place)])
+        );
     }
 }

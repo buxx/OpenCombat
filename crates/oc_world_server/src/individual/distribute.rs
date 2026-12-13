@@ -96,6 +96,20 @@ impl Processor<'_> {
             | Order::Grenade(_) => self.hold_distribution(leader, order),
         };
 
+        // Assistants join gunners serving their mortar, which keep their place when idle
+        let assistants =
+            self.mortar_assistants_distribution(&squad.members, |m| self.threatened(m));
+        let assisting: Vec<IndividualIndex> = assistants.iter().map(|(a, _)| *a).collect();
+        let distribution: Vec<_> = distribution
+            .into_iter()
+            .filter(|(member, _)| !assisting.contains(member))
+            .filter(|(member, _)| {
+                !(matches!(order, Order::Idle)
+                    && Self::serves_mortar(self.world.individual(*member)))
+            })
+            .chain(assistants)
+            .collect();
+
         for (member_i, orders) in distribution {
             let member = self.world.individual(member_i);
 
