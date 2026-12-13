@@ -274,8 +274,7 @@ impl Processor<'_> {
         let type_ = mod_.weapon(weapon.i);
 
         let impact = self.mortar_impact(individual, target);
-        let distance =
-            Meters::from_pixels(individual.position.to_vec2().distance(target.into()), w);
+        let distance = Meters::from_pixels(individual.position.to_vec2().distance(target), w);
         let flight = Duration::from_secs_f32(distance.0 / type_.velocity().0.max(1.0) / w.speed());
         let at = Instant::now().checked_sub(lag).unwrap_or_else(Instant::now) + flight;
         let shell_ = mod_.shell(shell);
@@ -312,8 +311,7 @@ impl Processor<'_> {
             return target;
         };
         let type_ = self.world.mod_.weapon(weapon.i);
-        let distance =
-            Meters::from_pixels(individual.position.to_vec2().distance(target.into()), w);
+        let distance = Meters::from_pixels(individual.position.to_vec2().distance(target), w);
         let radius = mortar_scatter_radius(
             type_.inaccuracy(w),
             distance,
@@ -358,7 +356,7 @@ impl Processor<'_> {
         let Some(weapon) = individual.weapons.support.as_ref() else {
             return false;
         };
-        let distance = individual.position.to_vec2().distance(target.into());
+        let distance = individual.position.to_vec2().distance(target);
         let distance = Meters::from_pixels(distance, &self.world.w);
         self.world.mod_.weapon(weapon.i).in_range(distance)
     }
@@ -372,7 +370,7 @@ impl Processor<'_> {
             return false;
         };
         let type_ = mod_.weapon(weapon.i);
-        let distance = individual.position.to_vec2().distance(target.into());
+        let distance = individual.position.to_vec2().distance(target);
         let distance = Meters::from_pixels(distance, w);
         let scatter = mortar_scatter_radius(
             type_.inaccuracy(w),
@@ -392,7 +390,7 @@ impl Processor<'_> {
         self.world.individuals.iter().any(|other| {
             other.side == individual.side
                 && !other.status.is_dead()
-                && other.position.to_vec2().distance(target.into()) <= safety
+                && other.position.to_vec2().distance(target) <= safety
         })
     }
 
@@ -405,7 +403,7 @@ impl Processor<'_> {
             .map(|(target, _)| target)
             .find(|target| {
                 let target_ = self.world.individual(*target);
-                let position = target_.position.to_vec2().into();
+                let position = target_.position.to_vec2();
                 !target_.is_embarked()
                     && self.mortar_in_range(individual, position)
                     && !self.friend_near(individual, position)
