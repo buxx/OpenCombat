@@ -366,14 +366,21 @@ impl Processor<'_> {
 }
 
 impl Processor<'_> {
-    /// Individual mortar, if it can fire (filled or reloadable)
+    /// Individual mortar, if it can fire: filled, or reloadable from own bombs or from a squad
+    /// mate carrying bombs (whatever its distance: it joins the gunner, see
+    /// `mortar_assistants_distribution`, and reload waits for it)
     pub fn usable_mortar<'w>(
         &self,
         individual: &'w Individual,
     ) -> Option<&'w oc_individual::Weapon> {
         let weapon = individual.weapons.support.as_ref()?;
         let type_ = self.world.mod_.weapon(weapon.i);
-        (type_.is_mortar() && self.can_reload_mortar(individual, weapon)).then_some(weapon)
+        let usable = weapon.filled.is_some()
+            || self.can_reload(individual, weapon)
+            || self
+                .mortar_assistant_candidate(self.i, individual)
+                .is_some();
+        (type_.is_mortar() && usable).then_some(weapon)
     }
 
     /// True if `target` is in the range of `individual` mortar (between minimum and maximum)
@@ -1031,6 +1038,17 @@ pub(super) mod tests {
         assert_ne!(
             assistant_orders(&world, &w),
             Some(vec![Order::MoveTo(place)])
+        );
+    }
+
+    #[test]
+    fn test_mortar_used_while_far_assistant_joins() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, false, 0, 20.0, 1, vec![enemy(&w, 100.)]);
+        sees(&mut world, 3, GUNNER, ENEMY);
+        assert_eq!(
+            decide(&world, &w),
+            Intent::Mortar(MortarTarget::Individual(ENEMY))
         );
     }
 }
