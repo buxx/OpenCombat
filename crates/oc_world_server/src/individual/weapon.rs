@@ -1,4 +1,5 @@
 use oc_projectile::fire::fire_directions;
+use oc_root::inaccuracy::Inaccuracy;
 use std::time::Duration;
 
 use glam::Vec3;
@@ -262,9 +263,13 @@ impl Processor<'_> {
         self.world.tile_z(w, WorldTileIndex::from_(xy, w))
     }
 
-    /// Fire spread (degrees). Target opacity is not part of it: it makes an aim error instead (see
+    /// Fire spread. Target opacity is not part of it: it makes an aim error instead (see
     /// [`oc_projectile::fire::perceived_target`]).
-    fn inaccuracy(&self, individual: &Individual, weapon: &oc_mod::weapons::IndexedWeapon) -> f32 {
+    fn inaccuracy(
+        &self,
+        individual: &Individual,
+        weapon: &oc_mod::weapons::IndexedWeapon,
+    ) -> Inaccuracy {
         // TODO: Add time to aim factor ?
         let factors = individual.inaccuracy_factors(&self.world.w, weapon);
         tracing::trace!(name="individual-processor-inaccuracy", i=?self.i, factors=?factors);

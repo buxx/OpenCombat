@@ -10,6 +10,7 @@ use oc_physics::{Force, IgnoreSide, Physic, collision::Material, volume::Volume}
 use oc_root::{
     WorldConfig,
     geo::{WorldVec2, WorldVec3},
+    inaccuracy::{FactorKind, Inaccuracy},
     material::MaterialKind,
     side::Side,
     utils::Progress,
@@ -413,10 +414,10 @@ impl Vehicle {
         WorldVec3::new(self.position.x, self.position.y, self.position.z + height)
     }
 
-    /// Inaccuracy (degrees) added to vehicle weapons fire when the vehicle moves
-    pub fn moving_inaccuracy(&self, w: &WorldConfig) -> f32 {
+    /// Inaccuracy added to vehicle weapons fire when the vehicle moves
+    pub fn moving_inaccuracy(&self, w: &WorldConfig) -> Inaccuracy {
         match self.forces.is_empty() {
-            true => 0.,
+            true => Inaccuracy::ZERO,
             false => w.vehicle_moving_inaccuracy(),
         }
     }
@@ -427,10 +428,9 @@ impl Vehicle {
     pub fn inaccuracy_factors(
         &self,
         w: &WorldConfig,
-        operator_xp_inaccuracy: f32,
-        weapon_inaccuracy: f32,
-    ) -> Vec<(oc_root::inaccuracy::FactorKind, f32)> {
-        use oc_root::inaccuracy::FactorKind;
+        operator_xp_inaccuracy: Inaccuracy,
+        weapon_inaccuracy: Inaccuracy,
+    ) -> Vec<(FactorKind, Inaccuracy)> {
         vec![
             (FactorKind::Base, w.base_inaccuracy()),
             (FactorKind::Experience, operator_xp_inaccuracy),
@@ -553,7 +553,7 @@ impl Material for Vehicle {
 
 #[cfg(test)]
 mod tests {
-    use oc_root::inaccuracy::FactorKind;
+    use oc_root::inaccuracy::spread;
     use oc_root::physics::{DegreesPerSeconds, Meters, MetersSeconds};
 
     use super::*;
@@ -818,16 +818,16 @@ mod tests {
     fn inaccuracy_factors_with_moving_vehicle() {
         let w = WorldConfig::new(100, 100);
         let mut vehicle = vehicle();
-        let factors = |vehicle: &Vehicle| vehicle.inaccuracy_factors(&w, 0.5, 2.0);
-        let spread = |factors: Vec<(FactorKind, f32)>| factors.iter().map(|(_, f)| f).sum::<f32>();
+        let factors =
+            |vehicle: &Vehicle| vehicle.inaccuracy_factors(&w, Inaccuracy(0.5), Inaccuracy(2.0));
 
         assert_eq!(
             factors(&vehicle),
             vec![
                 (FactorKind::Base, w.base_inaccuracy()),
-                (FactorKind::Experience, 0.5),
-                (FactorKind::Weapon, 2.0),
-                (FactorKind::Moving, 0.0),
+                (FactorKind::Experience, Inaccuracy(0.5)),
+                (FactorKind::Weapon, Inaccuracy(2.0)),
+                (FactorKind::Moving, Inaccuracy(0.0)),
             ]
         );
         vehicle.forces = vec![Force::Translation(
@@ -835,8 +835,8 @@ mod tests {
             MetersSeconds(2.),
         )];
         assert_eq!(
-            spread(factors(&vehicle)),
-            w.base_inaccuracy() + 0.5 + 2.0 + w.vehicle_moving_inaccuracy()
+            spread(&factors(&vehicle)),
+            w.base_inaccuracy() + Inaccuracy(0.5 + 2.0) + w.vehicle_moving_inaccuracy()
         );
     }
 }

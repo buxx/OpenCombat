@@ -175,7 +175,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     // For som cases, apply perfect accuracy
     #[cfg(feature = "debug")]
     let w = match args.test || args.precise {
-        true => w.with_debug_inaccuracy_spread(Some(0.0)),
+        true => w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO)),
         false => w,
     };
 

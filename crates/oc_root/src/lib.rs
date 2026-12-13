@@ -12,6 +12,7 @@ use getset::{CopyGetters, Getters, WithSetters};
 
 use crate::{
     behavior::{Stun, Suppress},
+    inaccuracy::Inaccuracy,
     opacity::CumulatedOpacity,
     physics::{Grams, Meters, MetersSeconds, PerSeconds, Seconds},
     utils::Frequency,
@@ -148,23 +149,23 @@ pub struct WorldConfig {
     shoot_visibility_duration: Duration,
     /// Inaccuracy start value
     #[getset(set_with = "pub")]
-    base_inaccuracy: f32,
+    base_inaccuracy: Inaccuracy,
     /// Inaccuracy value for 100% suppressed (50% suppressed will by 50% of this value)
     #[getset(set_with = "pub")]
-    suppress_inaccuracy: f32,
+    suppress_inaccuracy: Inaccuracy,
     #[getset(set_with = "pub")]
-    standup_inaccuracy: f32,
+    standup_inaccuracy: Inaccuracy,
     #[getset(set_with = "pub")]
-    walking_inaccuracy: f32,
+    walking_inaccuracy: Inaccuracy,
     #[getset(set_with = "pub")]
-    running_inaccuracy: f32,
+    running_inaccuracy: Inaccuracy,
     #[getset(set_with = "pub")]
-    crawling_inaccuracy: f32,
+    crawling_inaccuracy: Inaccuracy,
     #[getset(set_with = "pub")]
-    prone_inaccuracy: f32,
+    prone_inaccuracy: Inaccuracy,
     /// Inaccuracy value of a vehicle gun fired while the vehicle is moving
     #[getset(set_with = "pub")]
-    vehicle_moving_inaccuracy: f32,
+    vehicle_moving_inaccuracy: Inaccuracy,
     /// Aim error radius (meters) per opaque meter on the line of fire: a shooter who doesn't see
     /// its target well aims at a perceived target, chosen around the real one (see
     /// `oc_projectile::fire::perceived_target`). Opaque meters are accumulated by line of fire
@@ -320,7 +321,7 @@ pub struct WorldConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct DebugOverrides {
     /// Forced inaccuracy spread (`None`: disabled)
-    pub inaccuracy_spread: Option<f32>,
+    pub inaccuracy_spread: Option<Inaccuracy>,
     /// Individuals can't die
     pub immortality: bool,
 }
@@ -366,14 +367,14 @@ impl WorldConfig {
         let individual_visibility_until = CumulatedOpacity(0.6);
         let shoot_visibility_bonus = CumulatedOpacity(0.3);
         let shoot_visibility_duration = Duration::from_secs(5);
-        let base_inaccuracy = 0.10;
-        let suppress_inaccuracy = 2.0;
-        let standup_inaccuracy = 0.1;
-        let walking_inaccuracy = 1.5;
-        let running_inaccuracy = 2.5;
-        let crawling_inaccuracy = 1.8;
-        let prone_inaccuracy = 0.0;
-        let vehicle_moving_inaccuracy = 1.0;
+        let base_inaccuracy = Inaccuracy(0.10);
+        let suppress_inaccuracy = Inaccuracy(2.0);
+        let standup_inaccuracy = Inaccuracy(0.1);
+        let walking_inaccuracy = Inaccuracy(1.5);
+        let running_inaccuracy = Inaccuracy(2.5);
+        let crawling_inaccuracy = Inaccuracy(1.8);
+        let prone_inaccuracy = Inaccuracy(0.0);
+        let vehicle_moving_inaccuracy = Inaccuracy(1.0);
         let opacity_aim_error = 0.05;
         let inaccuracy_depth_factor = 15.0;
         let inaccuracy_lateral_factor = 5.0;
@@ -579,7 +580,7 @@ impl WorldConfig {
 
     /// Forced inaccuracy spread (always `None` without `debug` feature). Not read from live
     /// config: overrides are owned by self (see [`WorldConfig::set_debug_overrides`])
-    pub fn debug_inaccuracy_spread(&self) -> Option<f32> {
+    pub fn debug_inaccuracy_spread(&self) -> Option<Inaccuracy> {
         #[cfg(feature = "debug")]
         return self.debug.inaccuracy_spread;
 
@@ -607,7 +608,7 @@ impl WorldConfig {
     }
 
     #[cfg(feature = "debug")]
-    pub fn with_debug_inaccuracy_spread(mut self, value: Option<f32>) -> Self {
+    pub fn with_debug_inaccuracy_spread(mut self, value: Option<Inaccuracy>) -> Self {
         self.debug.inaccuracy_spread = value;
         self
     }
@@ -711,7 +712,7 @@ mod tests {
         // Given
         let mut w = WorldConfig::new(10, 10);
         let overrides = DebugOverrides {
-            inaccuracy_spread: Some(0.5),
+            inaccuracy_spread: Some(Inaccuracy(0.5)),
             immortality: true,
         };
 
@@ -719,7 +720,7 @@ mod tests {
         w.set_debug_overrides(overrides);
 
         // Then
-        assert_eq!(w.debug_inaccuracy_spread(), Some(0.5));
+        assert_eq!(w.debug_inaccuracy_spread(), Some(Inaccuracy(0.5)));
         assert!(w.debug_immortality());
         assert_eq!(w.debug_overrides(), overrides);
     }
@@ -732,7 +733,7 @@ mod tests {
 
         // When
         w.debug = DebugOverrides {
-            inaccuracy_spread: Some(0.5),
+            inaccuracy_spread: Some(Inaccuracy(0.5)),
             immortality: true,
         };
 

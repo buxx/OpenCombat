@@ -63,7 +63,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "debug")]
     let w = match args.case {
         TestCase::IndividualShotTraverseVolume | TestCase::IndividualShotBlockedByVolume => {
-            w.with_debug_inaccuracy_spread(Some(0.0))
+            w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
         }
         _ => w,
     };

@@ -4,7 +4,7 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use bevy_egui::egui;
 use egui_dock::TabViewer;
 use oc_network::ToServer;
-use oc_root::{DebugOverrides, WorldConfig};
+use oc_root::{DebugOverrides, WorldConfig, inaccuracy::Inaccuracy};
 use oc_utils::let_some;
 use strum_macros::EnumIter;
 
@@ -138,7 +138,7 @@ impl DebugTabs<'_, '_> {
             return
         );
         if let Some(spread) = current.inaccuracy_spread {
-            *self.inaccuracy_spread = spread;
+            *self.inaccuracy_spread = spread.0;
         }
         let mut inaccuracy = *self.inaccuracy_spread;
         let mut inaccuracy_enabled = current.inaccuracy_spread.is_some();
@@ -154,7 +154,7 @@ impl DebugTabs<'_, '_> {
 
         *self.inaccuracy_spread = inaccuracy;
         let overrides = DebugOverrides {
-            inaccuracy_spread: inaccuracy_enabled.then_some(inaccuracy),
+            inaccuracy_spread: inaccuracy_enabled.then_some(Inaccuracy(inaccuracy)),
             ..current
         };
         if overrides != current {

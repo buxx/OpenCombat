@@ -4,20 +4,21 @@ use glam::{Vec2, Vec3};
 use oc_root::{
     WorldConfig,
     geo::{Direction3, WorldVec2, WorldVec3},
+    inaccuracy::Inaccuracy,
     opacity::FireOpacity,
 };
 use oc_utils::random::in_disc;
 
 /// Directions of `n` projectiles fired from `from` to `target`: the shooter aims at a perceived
 /// target (the same for all of them, see [`perceived_target`]) depending on fire `opacity`, then
-/// each projectile is deviated by `spread` degrees (see [`aim_with_inaccuracy`]), or the debug
+/// each projectile is deviated by `spread` (see [`aim_with_inaccuracy`]), or the debug
 /// forced spread when set. `ground_z` gives ground altitude (pixels) at a point.
 pub fn fire_directions(
     w: &WorldConfig,
     from: WorldVec3,
     target: WorldVec3,
     opacity: FireOpacity,
-    spread: f32,
+    spread: Inaccuracy,
     n: usize,
     ground_z: impl Fn(WorldVec2) -> f32,
 ) -> Vec<Direction3> {
@@ -47,7 +48,7 @@ pub fn fire_directions(
         .collect()
 }
 
-/// Point aimed by a fire from `from` to `target` with an inaccuracy of `spread` degrees: the
+/// Point aimed by a fire from `from` to `target` with an inaccuracy of `spread`: the
 /// projectile direction is from `from` to this point (and continues beyond it).
 ///
 /// Instead of deviating the fire direction by an angle (which, with a grazing line of fire, makes
@@ -67,11 +68,11 @@ pub fn aim_with_inaccuracy(
     from: Vec3,
     target: Vec3,
     ground_z: f32,
-    spread: f32,
+    spread: Inaccuracy,
     depth_factor: f32,
     lateral_factor: f32,
 ) -> Vec3 {
-    if spread <= 0.0 {
+    if spread.0 <= 0.0 {
         return target;
     }
 
@@ -94,19 +95,19 @@ pub fn deviated_aim(
     from: Vec3,
     target: Vec3,
     ground_z: f32,
-    spread: f32,
+    spread: Inaccuracy,
     depth_factor: f32,
     lateral_factor: f32,
     (u, v, w): (f32, f32, f32),
 ) -> Vec3 {
     let line = target - from;
     let distance = line.length();
-    if spread <= 0.0 || distance <= f32::EPSILON {
+    if spread.0 <= 0.0 || distance <= f32::EPSILON {
         return target;
     }
 
     let (horizontal, lateral, up) = basis(line / distance);
-    let radius = distance * spread.to_radians().tan();
+    let radius = distance * spread.0.to_radians().tan();
     let (dx, dz) = in_disc(radius, u, v);
     let dx = dx * lateral_factor.max(0.0);
 
@@ -195,11 +196,27 @@ mod tests {
     fn no_spread_is_target() {
         let target = Vec3::new(100.0, 0.0, 1.0);
         assert_eq!(
-            deviated_aim(FROM, target, 0.0, 0.0, 2.0, 1.0, (0.7, 0.2, 0.1)),
+            deviated_aim(
+                FROM,
+                target,
+                0.0,
+                Inaccuracy(0.0),
+                2.0,
+                1.0,
+                (0.7, 0.2, 0.1)
+            ),
             target
         );
         assert_eq!(
-            deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (0.0, 0.2, 0.1)),
+            deviated_aim(
+                FROM,
+                target,
+                0.0,
+                Inaccuracy(5.0),
+                2.0,
+                1.0,
+                (0.0, 0.2, 0.1)
+            ),
             target
         );
     }
@@ -209,7 +226,7 @@ mod tests {
         let target = Vec3::new(100.0, 0.0, 50.0);
         let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
         for (u, v) in [(1.0, 0.0), (1.0, 0.25), (0.5, 0.6), (0.99, 0.9)] {
-            let point = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (u, v, 0.5));
+            let point = deviated_aim(FROM, target, 0.0, Inaccuracy(5.0), 2.0, 1.0, (u, v, 0.5));
             assert!(point.distance(target) <= radius + 1e-3);
             // In the plane perpendicular to the line of fire
             assert!((point - target).dot(target - FROM).abs() < 1e-2);
@@ -221,7 +238,7 @@ mod tests {
         // Grazing fire: the lower half of the disc is under the ground
         let target = Vec3::new(100.0, 0.0, 0.0);
         let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
-        let below = |w| deviated_aim(FROM, target, 0.0, 5.0, 2.0, 1.0, (1.0, 0.75, w));
+        let below = |w| deviated_aim(FROM, target, 0.0, Inaccuracy(5.0), 2.0, 1.0, (1.0, 0.75, w));
 
         let short = below(0.0);
         assert_eq!(short.z, 0.0);
@@ -263,8 +280,24 @@ mod tests {
         let target = Vec3::new(100.0, 0.0, 50.0);
         let radius = FROM.distance(target) * 5.0_f32.to_radians().tan();
         // Full right (v = 0) and full up (v = 0.25) deviations
-        let right = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 2.0, (1.0, 0.0, 0.5));
-        let up = deviated_aim(FROM, target, 0.0, 5.0, 2.0, 2.0, (1.0, 0.25, 0.5));
+        let right = deviated_aim(
+            FROM,
+            target,
+            0.0,
+            Inaccuracy(5.0),
+            2.0,
+            2.0,
+            (1.0, 0.0, 0.5),
+        );
+        let up = deviated_aim(
+            FROM,
+            target,
+            0.0,
+            Inaccuracy(5.0),
+            2.0,
+            2.0,
+            (1.0, 0.25, 0.5),
+        );
         assert!((right.distance(target) - 2.0 * radius).abs() < 1e-2);
         assert!((up.distance(target) - radius).abs() < 1e-2);
 
@@ -293,7 +326,7 @@ mod tests {
         let from = WorldVec3::new(0.0, 0.0, 1.5);
         let target = WorldVec3::new(100.0, 0.0, 1.5);
 
-        let directions = fire_directions(&w, from, target, CLEAR, 0.0, 3, flat_ground);
+        let directions = fire_directions(&w, from, target, CLEAR, Inaccuracy(0.0), 3, flat_ground);
 
         assert_eq!(directions.len(), 3);
         for direction in directions {
@@ -307,7 +340,7 @@ mod tests {
         let from = WorldVec3::new(0.0, 0.0, 50.0);
         let target = WorldVec3::new(100.0, 0.0, 50.0);
 
-        let directions = fire_directions(&w, from, target, CLEAR, 5.0, 50, flat_ground);
+        let directions = fire_directions(&w, from, target, CLEAR, Inaccuracy(5.0), 50, flat_ground);
 
         assert!(directions.iter().any(|d| dir(*d).distance(Vec3::X) > 1e-4));
         for direction in directions {

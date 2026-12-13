@@ -1,4 +1,5 @@
 use oc_projectile::fire::fire_directions;
+use oc_root::inaccuracy::Inaccuracy;
 use std::time::Duration;
 
 use glam::Vec2;
@@ -728,10 +729,13 @@ impl Processor<'_> {
     /// experience, vehicle gun and vehicle movement. Gunner suppression is not part of it: vehicle
     /// protects its crew against suppression. Target opacity is not part of it: it makes an aim
     /// error instead (see [`oc_projectile::fire::perceived_target`]).
-    pub fn shell_inaccuracy(&self, gunner: &Individual, vehicle: &Vehicle) -> f32 {
+    pub fn shell_inaccuracy(&self, gunner: &Individual, vehicle: &Vehicle) -> Inaccuracy {
         let w = &self.world.w;
         let type_ = self.world.mod_.vehicle(vehicle.type_);
-        let gun_inaccuracy = type_.cannon().map(|(_, c)| c.inaccuracy).unwrap_or(0.);
+        let gun_inaccuracy = type_
+            .cannon()
+            .map(|(_, c)| c.inaccuracy)
+            .unwrap_or(Inaccuracy::ZERO);
         let factors = vehicle.inaccuracy_factors(w, gunner.xp_inaccuracy(w), gun_inaccuracy);
         tracing::trace!(name="individual-processor-shell-inaccuracy", i=?self.i, factors=?factors);
         oc_root::inaccuracy::spread(&factors)
@@ -782,8 +786,8 @@ mod tests {
     /// to their target
     fn w() -> WorldConfig {
         inaccurate_w()
-            .with_base_inaccuracy(0.)
-            .with_vehicle_moving_inaccuracy(0.)
+            .with_base_inaccuracy(Inaccuracy::ZERO)
+            .with_vehicle_moving_inaccuracy(Inaccuracy::ZERO)
             .with_opacity_aim_error(0.)
     }
 
@@ -1989,7 +1993,7 @@ mod tests {
         assert_eq!(turret_target(&updates), Some(Some(Direction::EST)));
     }
 
-    fn shell_inaccuracy(world: &World) -> f32 {
+    fn shell_inaccuracy(world: &World) -> Inaccuracy {
         let indexes = Indexes::new(world, &world.w);
         let processor = Processor::new(world, &indexes, IndividualIndex(1));
         let gunner = world.individual(IndividualIndex(1));
@@ -2003,7 +2007,7 @@ mod tests {
 
         let inaccuracy = shell_inaccuracy(&world);
 
-        assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
+        assert!((inaccuracy.0 - w.base_inaccuracy().0).abs() < 1e-6);
     }
 
     #[test]
@@ -2017,7 +2021,7 @@ mod tests {
         let inaccuracy = shell_inaccuracy(&world);
 
         let expected = w.base_inaccuracy() + w.vehicle_moving_inaccuracy();
-        assert!((inaccuracy - expected).abs() < 1e-6);
+        assert!((inaccuracy.0 - expected.0).abs() < 1e-6);
     }
 
     #[test]
@@ -2028,7 +2032,7 @@ mod tests {
 
         let inaccuracy = shell_inaccuracy(&world);
 
-        assert!((inaccuracy - w.base_inaccuracy()).abs() < 1e-6);
+        assert!((inaccuracy.0 - w.base_inaccuracy().0).abs() < 1e-6);
     }
 
     /// Gun of `tank` (at 250,250, Tank1 height 2.5m)
@@ -2157,7 +2161,8 @@ mod tests {
         // distance), plus spread radius around the perceived target (at most `distance +
         // aim_error` from the gun). Both are widened by the lateral factor, seen from the gun.
         let aim_error = w.opacity_aim_error() * distance.0 * 2.;
-        let spread_radius = (distance.0 + aim_error) * shell_inaccuracy(&world).to_radians().tan();
+        let spread_radius =
+            (distance.0 + aim_error) * shell_inaccuracy(&world).0.to_radians().tan();
         let lateral = w.inaccuracy_lateral_factor() * (aim_error + spread_radius);
         let spread = (lateral / distance.0).atan();
         let expected = Vec2::new(250. - from.x, 400. - from.y).normalize();

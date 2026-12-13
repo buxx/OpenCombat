@@ -1,5 +1,6 @@
 use std::{collections::HashSet, path::Path};
 
+use oc_root::inaccuracy::Inaccuracy;
 use oc_root::physics::{DegreesPerSeconds, Meters, MetersSeconds, Seconds};
 use thiserror::Error;
 
@@ -44,8 +45,8 @@ pub struct Cannon<S: ArchivedDebug = Vec<ShellIndex>, N: ArchivedDebug = Vec<Sou
     pub reload_duration: Seconds,
     /// Duration for the gunner to aim, once the turret is oriented to the target, before firing
     pub aim_duration: Seconds,
-    /// Gun inaccuracy (degrees), added to other shell fire inaccuracy factors
-    pub inaccuracy: f32,
+    /// Gun inaccuracy, added to other shell fire inaccuracy factors
+    pub inaccuracy: Inaccuracy,
     /// Shells this gun can fire
     pub compatible_shell: S,
     /// Gun shot sounds (one picked randomly at each shot)

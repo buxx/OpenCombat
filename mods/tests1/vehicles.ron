@@ -16,7 +16,7 @@
             kind: Cannon((
                 reload_duration: Seconds(6.0),
                 aim_duration: Seconds(2.0),
-                inaccuracy: 0.0,
+                inaccuracy: Inaccuracy(0.0),
                 compatible_shell: ["5/38 shell", "Kill & Stun only (no shrapnel & 0.1 destruction force)"],
             )),
         ),
@@ -39,7 +39,7 @@
             kind: Cannon((
                 reload_duration: Seconds(6.0),
                 aim_duration: Seconds(2.0),
-                inaccuracy: 0.0,
+                inaccuracy: Inaccuracy(0.0),
                 compatible_shell: ["5/38 shell"],
             )),
         ),
@@ -62,7 +62,7 @@
             kind: Cannon((
                 reload_duration: Seconds(6.0),
                 aim_duration: Seconds(2.0),
-                inaccuracy: 0.0,
+                inaccuracy: Inaccuracy(0.0),
                 compatible_shell: ["5/38 shell", "Kill & Stun only (no shrapnel & 0.1 destruction force)"],
             )),
         ),

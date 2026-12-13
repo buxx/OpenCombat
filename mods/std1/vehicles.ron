@@ -16,7 +16,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(12.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.2,
+                    inaccuracy: Inaccuracy(0.2),
                     compatible_shell: ["AP 75mm", "HE 75mm"],
                     fire_sounds: ["CannonBFire1.ogg", "CannonBFire2.ogg", "CannonBFire3.ogg"],
                 )),
@@ -42,7 +42,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(10.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.2,
+                    inaccuracy: Inaccuracy(0.2),
                     compatible_shell: ["AP 75mm", "HE 75mm"],
                     fire_sounds: ["CannonAHeavyFire1.ogg", "CannonAHeavyFire2.ogg", "CannonAHeavyFire3.ogg"],
                 )),
@@ -69,7 +69,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(13.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.22,
+                    inaccuracy: Inaccuracy(0.22),
                     compatible_shell: ["AP 85mm BR-365", "HE 85mm O-365"],
                     fire_sounds: ["CannonCFire1.ogg", "CannonCFire2.ogg", "CannonCFire3.ogg"],
                 )),
@@ -94,7 +94,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(11.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.2,
+                    inaccuracy: Inaccuracy(0.2),
                     compatible_shell: ["AP 75mm", "HE 75mm"],
                     fire_sounds: ["CannonBFire1.ogg", "CannonBFire2.ogg", "CannonBFire3.ogg"],
                 )),
@@ -120,7 +120,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(11.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.15,
+                    inaccuracy: Inaccuracy(0.15),
                     compatible_shell: ["AP 75mm Pzgr.39", "HE 75mm Sprgr.34"],
                     fire_sounds: ["CannonCFire1.ogg", "CannonCFire2.ogg", "CannonCFire3.ogg"],
                 )),
@@ -145,7 +145,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(12.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.13,
+                    inaccuracy: Inaccuracy(0.13),
                     compatible_shell: ["AP 75mm Pzgr.39/42", "HE 75mm Sprgr.42"],
                     fire_sounds: ["CannonDFire1.ogg", "CannonDFire2.ogg", "CannonDFire3.ogg"],
                 )),
@@ -171,7 +171,7 @@
                 kind: Cannon((
                     reload_duration: Seconds(12.0),
                     aim_duration: Seconds(3.0),
-                    inaccuracy: 0.12,
+                    inaccuracy: Inaccuracy(0.12),
                     compatible_shell: ["AP 88mm Pzgr.39", "HE 88mm Sprgr. L/4.5"],
                     fire_sounds: ["CannonAFire1.ogg", "CannonAFire2.ogg", "CannonAFire3.ogg"],
                 )),

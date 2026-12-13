@@ -3,6 +3,7 @@ use std::path::Path;
 
 use oc_root::{
     WorldConfig,
+    inaccuracy::Inaccuracy,
     physics::{Grams, Meters, MetersSeconds, Seconds},
 };
 
@@ -154,7 +155,7 @@ impl Weapon {
         self.gun().aim / w.speed()
     }
 
-    pub fn inaccuracy(&self, _w: &oc_root::WorldConfig) -> f32 {
+    pub fn inaccuracy(&self, _w: &oc_root::WorldConfig) -> Inaccuracy {
         self.gun().inaccuracy
     }
 
@@ -207,7 +208,7 @@ pub struct Gun<
     #[serde(default)]
     pub reload_sound: R,
     pub aim: Seconds,
-    pub inaccuracy: f32,
+    pub inaccuracy: Inaccuracy,
     /// Maximum distance the projectile flies (see [`WeaponKind::range`])
     #[serde(default)]
     pub range: Option<Meters>,

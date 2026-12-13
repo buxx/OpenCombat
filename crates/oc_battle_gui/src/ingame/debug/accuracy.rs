@@ -26,6 +26,7 @@ use oc_projectile::fire::{deviated_aim, deviated_perceived_target};
 use oc_root::{
     WcfgFrom, WorldConfig,
     geo::{ScreenVec2, WorldVec2, WorldVec3},
+    inaccuracy::Inaccuracy,
     opacity::CumulatedOpacity,
     physics::Meters,
 };
@@ -129,8 +130,7 @@ pub struct Factor {
     pub kind: FactorKind,
     /// Precision about the value origin (ex: gesture name, suppress level)
     pub detail: String,
-    /// Inaccuracy (degrees)
-    pub degrees: f32,
+    pub inaccuracy: Inaccuracy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -171,9 +171,9 @@ pub struct Accuracy {
     pub aim_error: Meters,
     pub factors: Vec<Factor>,
     /// Spread forced by debug config (see `WorldConfig::debug_inaccuracy_spread`)
-    pub forced: Option<f32>,
-    /// Total inaccuracy (degrees): maximum deviation from aim
-    pub spread: f32,
+    pub forced: Option<Inaccuracy>,
+    /// Total inaccuracy: maximum deviation from aim
+    pub spread: Inaccuracy,
     /// Width factor of spread and aim error (see `WorldConfig::inaccuracy_lateral_factor`)
     pub lateral_factor: f32,
     /// Simulated impacts, with fire spread and aim error
@@ -181,8 +181,8 @@ pub struct Accuracy {
 }
 
 impl Accuracy {
-    pub fn computed_spread(&self) -> f32 {
-        self.factors.iter().map(|f| f.degrees).sum()
+    pub fn computed_spread(&self) -> Inaccuracy {
+        self.factors.iter().map(|f| f.inaccuracy).sum()
     }
 
     pub fn hit_ratio(&self) -> Option<f32> {
@@ -196,12 +196,12 @@ impl Accuracy {
 
     /// Maximum lateral deviation at target distance
     pub fn lateral(&self) -> Meters {
-        Meters(self.distance.0 * self.spread.to_radians().tan() * self.lateral_factor)
+        Meters(self.distance.0 * self.spread.0.to_radians().tan() * self.lateral_factor)
     }
 
     /// Maximum lateral deviation angle (radians), spread angle widened by lateral factor
     pub fn lateral_angle(&self) -> f32 {
-        (self.spread.to_radians().tan() * self.lateral_factor).atan()
+        (self.spread.0.to_radians().tan() * self.lateral_factor).atan()
     }
 }
 
@@ -316,10 +316,7 @@ fn accuracy(
             let type_ = mod_.vehicle(vehicle.type_);
             let from = vehicle.position;
             let from = WorldVec3::new(from.x, from.y, from.z + type_.height.pixels(w));
-            let moving = match vehicle.forces.is_empty() {
-                true => 0.,
-                false => w.vehicle_moving_inaccuracy(),
-            };
+            let moving = vehicle.moving_inaccuracy(w);
             // Like the server: role gun (while it has rounds) except gunner against an armored
             // target, gunner cannon otherwise
             let gun = type_
@@ -389,7 +386,7 @@ fn accuracy(
     let aim_error = fire_opacity.aim_error(w);
 
     let forced = w.debug_inaccuracy_spread();
-    let spread = forced.unwrap_or_else(|| factors.iter().map(|f| f.degrees).sum());
+    let spread = forced.unwrap_or_else(|| factors.iter().map(|f| f.inaccuracy).sum());
     let impacts = impacts(w, world, aim, from, target, spread, aim_error);
 
     Some(Accuracy {
@@ -411,11 +408,11 @@ fn accuracy(
     })
 }
 
-fn factor(kind: FactorKind, detail: &str, degrees: f32) -> Factor {
+fn factor(kind: FactorKind, detail: &str, inaccuracy: Inaccuracy) -> Factor {
     Factor {
         kind,
         detail: detail.to_string(),
-        degrees,
+        inaccuracy,
     }
 }
 
@@ -447,7 +444,7 @@ fn impacts(
     aim: Aim,
     from: WorldVec3,
     target: WorldVec3,
-    spread: f32,
+    spread: Inaccuracy,
     aim_error: Meters,
 ) -> Vec<Impact> {
     // World space math (oc_projectile::fire works on glam Vec3)
@@ -625,7 +622,7 @@ pub fn show_accuracies_panel(
     let max = accuracies
         .0
         .iter()
-        .map(|a| a.computed_spread().max(a.spread))
+        .map(|a| a.computed_spread().0.max(a.spread.0))
         .fold(1.0_f32, f32::max);
     let scale = BAR_WIDTH / max;
 
@@ -698,14 +695,14 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
     );
 
     // Stacked bar of factors contribution
-    let total = accuracy.computed_spread();
+    let total = accuracy.computed_spread().0;
     let height = 14.;
     let (rect, _) = ui.allocate_exact_size(egui::vec2(BAR_WIDTH, height), egui::Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, 2., egui::Color32::from_gray(40));
     let mut x = rect.left();
     for factor in &accuracy.factors {
-        let width = factor.degrees.max(0.) * scale;
+        let width = factor.inaccuracy.0.max(0.) * scale;
         if width <= 0. {
             continue;
         }
@@ -714,7 +711,7 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
         painter.rect_filled(segment, 0., factor.kind.color());
         x += width;
     }
-    if let Some(forced) = accuracy.forced {
+    if let Some(Inaccuracy(forced)) = accuracy.forced {
         let x = rect.left() + forced * scale;
         painter.line_segment(
             [
@@ -729,11 +726,11 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         for factor in &accuracy.factors {
-            let mut text = format!("{} {:.2}°", factor.kind.name(), factor.degrees);
+            let mut text = format!("{} {:.2}°", factor.kind.name(), factor.inaccuracy.0);
             if !factor.detail.is_empty() {
                 text = format!("{text} ({})", factor.detail);
             }
-            let color = match factor.degrees > 0. {
+            let color = match factor.inaccuracy.0 > 0. {
                 true => factor.kind.color(),
                 false => egui::Color32::GRAY,
             };
@@ -741,7 +738,7 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
         }
     });
 
-    if let Some(forced) = accuracy.forced {
+    if let Some(Inaccuracy(forced)) = accuracy.forced {
         ui.label(
             egui::RichText::new(format!(
                 "Spread forced by debug config: {forced:.2}° (computed {total:.2}°)"
@@ -752,7 +749,7 @@ fn shooter(ui: &mut egui::Ui, world: &World, accuracy: &Accuracy, scale: f32) {
 
     ui.label(format!(
         "Spread ±{:.2}° → ±{:.1} m wide (x{:.2}) · ground {:.0}%",
-        accuracy.spread,
+        accuracy.spread.0,
         accuracy.lateral().0,
         accuracy.lateral_factor,
         accuracy.ground_ratio() * 100.,

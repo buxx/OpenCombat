@@ -16,7 +16,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4220),
     )),
     Rifle((
@@ -33,7 +33,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4900),
     )),
     MachineGun((
@@ -48,7 +48,7 @@
         velocity: MetersSeconds(300.0),
         reload: Seconds(2.0),
         aim: Seconds(3.5),
-        inaccuracy: 0.25,
+        inaccuracy: Inaccuracy(0.25),
         weight: Grams(10400),
     )),
     MachineGun((
@@ -63,7 +63,7 @@
         velocity: MetersSeconds(400.0),
         reload: Seconds(3.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.28,
+        inaccuracy: Inaccuracy(0.28),
         weight: Grams(12100),
     )),
     Rifle((
@@ -78,7 +78,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MosinNagantReload1.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4370),
     )),
     Rifle((
@@ -93,7 +93,7 @@
         reload: Seconds(2.5),
         reload_sound: Some("MosinNagantReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4100),
     )),
     Rifle((
@@ -108,7 +108,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MosinNagantReload3.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4000),
     )),
     Rifle((
@@ -122,7 +122,7 @@
         velocity: MetersSeconds(275.0),
         reload: Seconds(2.0),
         aim: Seconds(2.0),
-        inaccuracy: 0.23,
+        inaccuracy: Inaccuracy(0.23),
         weight: Grams(2360),
     )),
     Rifle((
@@ -137,7 +137,7 @@
         velocity: MetersSeconds(250.0),
         reload: Seconds(2.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4800),
     )),
     Rifle((
@@ -152,7 +152,7 @@
         velocity: MetersSeconds(235.0),
         reload: Seconds(2.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.22,
+        inaccuracy: Inaccuracy(0.22),
         weight: Grams(3200),
     )),
     Rifle((
@@ -167,7 +167,7 @@
         velocity: MetersSeconds(225.0),
         reload: Seconds(3.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.22,
+        inaccuracy: Inaccuracy(0.22),
         weight: Grams(3630),
     )),
     MachineGun((
@@ -181,7 +181,7 @@
         velocity: MetersSeconds(327.0),
         reload: Seconds(2.5),
         aim: Seconds(3.0),
-        inaccuracy: 0.24,
+        inaccuracy: Inaccuracy(0.24),
         weight: Grams(8800),
     )),
     MachineGun((
@@ -195,7 +195,7 @@
         velocity: MetersSeconds(324.0),
         reload: Seconds(4.0),
         aim: Seconds(4.5),
-        inaccuracy: 0.26,
+        inaccuracy: Inaccuracy(0.26),
         weight: Grams(14000),
     )),
     Rifle((
@@ -210,7 +210,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(3900),
     )),
     Rifle((
@@ -225,7 +225,7 @@
         reload: Seconds(2.5),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: 0.21,
+        inaccuracy: Inaccuracy(0.21),
         weight: Grams(4400),
     )),
     Rifle((
@@ -240,7 +240,7 @@
         velocity: MetersSeconds(200.0),
         reload: Seconds(2.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(4000),
     )),
     Rifle((
@@ -255,7 +255,7 @@
         velocity: MetersSeconds(260.0),
         reload: Seconds(2.5),
         aim: Seconds(2.0),
-        inaccuracy: 0.25,
+        inaccuracy: Inaccuracy(0.25),
         weight: Grams(4600),
     )),
     MachineGun((
@@ -269,7 +269,7 @@
         velocity: MetersSeconds(320.0),
         reload: Seconds(3.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.28,
+        inaccuracy: Inaccuracy(0.28),
         weight: Grams(11570),
     )),
     Rifle((
@@ -284,7 +284,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(3800),
     )),
     Rifle((
@@ -299,7 +299,7 @@
         reload: Seconds(2.0),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: 0.21,
+        inaccuracy: Inaccuracy(0.21),
         weight: Grams(3400),
     )),
     Rifle((
@@ -314,7 +314,7 @@
         velocity: MetersSeconds(160.0),
         reload: Seconds(2.5),
         aim: Seconds(1.5),
-        inaccuracy: 0.29,
+        inaccuracy: Inaccuracy(0.29),
         weight: Grams(4200),
     )),
     MachineGun((
@@ -328,7 +328,7 @@
         velocity: MetersSeconds(345.0),
         reload: Seconds(2.5),
         aim: Seconds(3.5),
-        inaccuracy: 0.25,
+        inaccuracy: Inaccuracy(0.25),
         weight: Grams(10400),
     )),
     RocketLauncher((
@@ -342,7 +342,7 @@
         velocity: MetersSeconds(81.0),
         reload: Seconds(15.0),
         aim: Seconds(5.0),
-        inaccuracy: 0.25,
+        inaccuracy: Inaccuracy(0.25),
         range: Some(Meters(140.0)),
         weight: Grams(5900),
     )),
@@ -357,7 +357,7 @@
         velocity: MetersSeconds(76.0),
         reload: Seconds(17.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.32,
+        inaccuracy: Inaccuracy(0.32),
         range: Some(Meters(100.0)),
         weight: Grams(14500),
     )),
@@ -373,7 +373,7 @@
         velocity: MetersSeconds(110.0),
         reload: Seconds(12.0),
         aim: Seconds(4.0),
-        inaccuracy: 0.22,
+        inaccuracy: Inaccuracy(0.22),
         range: Some(Meters(120.0)),
         weight: Grams(11000),
     )),
@@ -388,7 +388,7 @@
         velocity: MetersSeconds(45.0),
         reload: Seconds(12.0),
         aim: Seconds(4),
-        inaccuracy: 0.3,
+        inaccuracy: Inaccuracy(0.3),
         range: Some(Meters(60.0)),
         // Disposable launcher: the whole weapon weight (~6.1kg) is in its "round"
         weight: Grams(0),
@@ -405,7 +405,7 @@
         velocity: MetersSeconds(890.0),
         reload: Seconds(4.0),
         aim: Seconds(4.5),
-        inaccuracy: 0.2,
+        inaccuracy: Inaccuracy(0.2),
         weight: Grams(38000),
     )),
     MachineGun((
@@ -419,7 +419,7 @@
         velocity: MetersSeconds(840.0),
         reload: Seconds(4.0),
         aim: Seconds(4.5),
-        inaccuracy: 0.26,
+        inaccuracy: Inaccuracy(0.26),
         weight: Grams(10200),
     )),
     MachineGun((
@@ -433,7 +433,7 @@
         velocity: MetersSeconds(820.0),
         reload: Seconds(4.0),
         aim: Seconds(4.5),
-        inaccuracy: 0.26,
+        inaccuracy: Inaccuracy(0.26),
         weight: Grams(21000),
     )),
 ]

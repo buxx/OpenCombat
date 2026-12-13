@@ -1,4 +1,5 @@
 use oc_projectile::fire::fire_directions;
+use oc_root::inaccuracy::Inaccuracy;
 use std::time::Duration;
 
 use oc_individual::{Individual, IndividualIndex};
@@ -12,7 +13,7 @@ use oc_root::{
     geo::{Direction3, WorldVec2, WorldVec3},
     utils::Progress,
 };
-use oc_utils::{index::AtIndex, random::aim_with_inaccuracy};
+use oc_utils::index::AtIndex;
 use oc_vehicle::{Ammo, Update as VehicleUpdate, Vehicle, WeaponState};
 
 use super::{OtherUpdates, Processor, VehicleUpdates};
@@ -282,7 +283,7 @@ impl Processor<'_> {
         operator: &Individual,
         vehicle: &Vehicle,
         weapon: &IndexedWeapon,
-    ) -> f32 {
+    ) -> Inaccuracy {
         let w = &self.world.w;
         oc_root::inaccuracy::spread(&vehicle.inaccuracy_factors(
             w,

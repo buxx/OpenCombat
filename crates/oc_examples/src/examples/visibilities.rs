@@ -144,7 +144,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     // Precise shots to ensure kills
     #[cfg(feature = "debug")]
     let w = match args.test && matches!(args.case, TestCase::EnnemyVisibleAfterShot) {
-        true => w.with_debug_inaccuracy_spread(Some(0.0)),
+        true => w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO)),
         false => w,
     };
 

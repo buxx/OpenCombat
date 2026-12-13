@@ -669,9 +669,18 @@ mod tests {
 
         let mg_tank = mod_.vehicle_from_name("MgTank1").unwrap();
         let mg = mod_.weapon_from_name("VehicleMg").unwrap().index();
-        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Gunner), Some((vehicle::VehicleWeaponIndex(1), mg)));
-        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Operator), Some((vehicle::VehicleWeaponIndex(2), mg)));
-        assert_eq!(mg_tank.gun_of(vehicle::CrewRole::Commander), Some((vehicle::VehicleWeaponIndex(3), mg)));
+        assert_eq!(
+            mg_tank.gun_of(vehicle::CrewRole::Gunner),
+            Some((vehicle::VehicleWeaponIndex(1), mg))
+        );
+        assert_eq!(
+            mg_tank.gun_of(vehicle::CrewRole::Operator),
+            Some((vehicle::VehicleWeaponIndex(2), mg))
+        );
+        assert_eq!(
+            mg_tank.gun_of(vehicle::CrewRole::Commander),
+            Some((vehicle::VehicleWeaponIndex(3), mg))
+        );
     }
 
     fn raw_vehicle(weapons: Vec<vehicle::VehicleWeaponRaw>) -> vehicle::VehicleRaw {
@@ -695,7 +704,7 @@ mod tests {
             kind: vehicle::VehicleWeaponKind::Cannon(vehicle::Cannon {
                 reload_duration: Seconds(1.),
                 aim_duration: Seconds(1.),
-                inaccuracy: 0.,
+                inaccuracy: oc_root::inaccuracy::Inaccuracy::ZERO,
                 compatible_shell: vec!["5/38 shell".to_string()],
                 fire_sounds: vec![],
             }),

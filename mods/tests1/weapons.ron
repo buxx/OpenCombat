@@ -8,7 +8,7 @@
         velocity: MetersSeconds(5.0),
         reload: Seconds(1.0),
         aim: Seconds(1.0),
-        inaccuracy: 0.1,
+        inaccuracy: Inaccuracy(0.1),
         weight: Grams(4000),
     )),
     Rifle((
@@ -20,7 +20,7 @@
         velocity: MetersSeconds(10.0),
         reload: Seconds(1.0),
         aim: Seconds(1.0),
-        inaccuracy: 0.1,
+        inaccuracy: Inaccuracy(0.1),
         weight: Grams(4000),
     )),
     Rifle((
@@ -32,7 +32,7 @@
         velocity: MetersSeconds(15.0),
         reload: Seconds(1.0),
         aim: Seconds(1.0),
-        inaccuracy: 0.1,
+        inaccuracy: Inaccuracy(0.1),
         weight: Grams(4000),
     )),
     MachineGun((
@@ -44,7 +44,7 @@
         velocity: MetersSeconds(100.0),
         reload: Seconds(0.1),
         aim: Seconds(0.1),
-        inaccuracy: 0.1,
+        inaccuracy: Inaccuracy(0.1),
         weight: Grams(4000),
     )),
     MachineGun((
@@ -56,7 +56,7 @@
         velocity: MetersSeconds(175.0),
         reload: Seconds(0.1),
         aim: Seconds(0.1),
-        inaccuracy: 0.1,
+        inaccuracy: Inaccuracy(0.1),
         weight: Grams(4000),
     )),
     // Vehicle machine gun (see vehicles.ron MgTank1)
@@ -69,7 +69,7 @@
         velocity: MetersSeconds(10.0),
         reload: Seconds(1.0),
         aim: Seconds(1.0),
-        inaccuracy: 0.0,
+        inaccuracy: Inaccuracy(0.0),
         weight: Grams(10000),
     )),
 ]

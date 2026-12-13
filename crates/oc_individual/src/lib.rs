@@ -32,6 +32,7 @@ use oc_root::WorldConfig;
 use oc_root::behavior::{Fatigue, FatigueState, Stun, Suppress};
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
+use oc_root::inaccuracy::{FactorKind, Inaccuracy};
 use oc_root::material::MaterialKind;
 use oc_root::physics::{Grams, Meters, PerSeconds};
 use oc_root::side::Side;
@@ -344,13 +345,13 @@ impl Individual {
         }
     }
 
-    pub fn xp_inaccuracy(&self, _w: &WorldConfig) -> f32 {
+    pub fn xp_inaccuracy(&self, _w: &WorldConfig) -> Inaccuracy {
         // TODO
-        0.0
+        Inaccuracy::ZERO
     }
 
-    pub fn suppress_inaccuracy(&self, w: &WorldConfig) -> f32 {
-        self.suppress.normalize() * w.suppress_inaccuracy()
+    pub fn suppress_inaccuracy(&self, w: &WorldConfig) -> Inaccuracy {
+        w.suppress_inaccuracy() * self.suppress.normalize()
     }
 
     /// Fire spread factors of this individual firing with `weapon` (sum them for the spread, see
@@ -360,8 +361,7 @@ impl Individual {
         &self,
         w: &WorldConfig,
         weapon: &oc_mod::weapons::IndexedWeapon,
-    ) -> Vec<(oc_root::inaccuracy::FactorKind, f32)> {
-        use oc_root::inaccuracy::FactorKind;
+    ) -> Vec<(FactorKind, Inaccuracy)> {
         vec![
             (FactorKind::Base, w.base_inaccuracy()),
             (FactorKind::Experience, self.xp_inaccuracy(w)),
@@ -691,7 +691,7 @@ impl Gesture {
         self
     }
 
-    pub fn inaccuracy(&self, w: &WorldConfig) -> f32 {
+    pub fn inaccuracy(&self, w: &WorldConfig) -> Inaccuracy {
         match self.body {
             BodyGesture::StandUp(_) => w.standup_inaccuracy(),
             BodyGesture::Walking(_) => w.walking_inaccuracy(),
