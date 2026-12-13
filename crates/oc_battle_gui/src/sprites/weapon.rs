@@ -55,6 +55,8 @@ impl WeaponAnimations {
             WeaponType::RocketLauncher => self.rocket_launcher.clone(),
             WeaponType::SpigotMortar => self.spigot_mortar.clone(),
             WeaponType::RecoillessLauncher => self.recoilless_launcher.clone(),
+            // TODO(mortars task 7): dedicated sprite
+            WeaponType::Mortar => self.spigot_mortar.clone(),
         }
     }
 

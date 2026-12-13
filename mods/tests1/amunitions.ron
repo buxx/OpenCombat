@@ -3,4 +3,9 @@
         name: "Ammo1",
         model: "model1",
     )),
+    Warhead((
+        name: "MortarBomb1",
+        model: "mortar_model1",
+        shell: "MortarShell1",
+    )),
 ]

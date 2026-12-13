@@ -42,6 +42,8 @@ pub enum WeaponKind<G: ArchivedDebug> {
     SpigotMortar(G),
     /// Anti-tank (single-shot) recoilless launcher, launching a warhead (ex: Panzerfaust)
     RecoillessLauncher(G),
+    /// Infantry mortar: indirect fire, requires a setup time (ex: 8 cm Granatwerfer 34)
+    Mortar(G),
 }
 
 pub type Weapon = WeaponKind<Gun>;
@@ -56,7 +58,8 @@ impl<G: ArchivedDebug> WeaponKind<G> {
             | Self::MachineGun(gun)
             | Self::RocketLauncher(gun)
             | Self::SpigotMortar(gun)
-            | Self::RecoillessLauncher(gun) => gun,
+            | Self::RecoillessLauncher(gun)
+            | Self::Mortar(gun) => gun,
         }
     }
 
@@ -70,15 +73,21 @@ impl<G: ArchivedDebug> WeaponKind<G> {
             Self::RocketLauncher(gun) => WeaponKind::RocketLauncher(f(gun)?),
             Self::SpigotMortar(gun) => WeaponKind::SpigotMortar(f(gun)?),
             Self::RecoillessLauncher(gun) => WeaponKind::RecoillessLauncher(f(gun)?),
+            Self::Mortar(gun) => WeaponKind::Mortar(f(gun)?),
         })
     }
 
     /// True for weapons made to fire on vehicles
     pub fn is_anti_tank(&self) -> bool {
         match self {
-            Self::Rifle(_) | Self::MachineGun(_) => false,
+            Self::Rifle(_) | Self::MachineGun(_) | Self::Mortar(_) => false,
             Self::RocketLauncher(_) | Self::SpigotMortar(_) | Self::RecoillessLauncher(_) => true,
         }
+    }
+
+    /// True for indirect fire weapons (mortars)
+    pub fn is_mortar(&self) -> bool {
+        matches!(self, Self::Mortar(_))
     }
 }
 
@@ -95,6 +104,7 @@ impl Weapon {
             Weapon::RocketLauncher(_) => matches!(type_, WeaponType::RocketLauncher),
             Weapon::SpigotMortar(_) => matches!(type_, WeaponType::SpigotMortar),
             Weapon::RecoillessLauncher(_) => matches!(type_, WeaponType::RecoillessLauncher),
+            Weapon::Mortar(_) => matches!(type_, WeaponType::Mortar),
         }
     }
 
@@ -105,6 +115,7 @@ impl Weapon {
             Weapon::RocketLauncher(_) => WeaponType::RocketLauncher,
             Weapon::SpigotMortar(_) => WeaponType::SpigotMortar,
             Weapon::RecoillessLauncher(_) => WeaponType::RecoillessLauncher,
+            Weapon::Mortar(_) => WeaponType::Mortar,
         }
     }
 
@@ -114,9 +125,20 @@ impl Weapon {
         self.gun().range
     }
 
-    /// True if `distance` is in the weapon range
+    /// Minimum distance the weapon can fire at (mortars). None when not limited.
+    pub fn min_range(&self) -> Option<Meters> {
+        self.gun().min_range
+    }
+
+    /// True if `distance` is in the weapon range (and not under its minimum range)
     pub fn in_range(&self, distance: Meters) -> bool {
         self.range().is_none_or(|range| distance.0 <= range.0)
+            && self.min_range().is_none_or(|min| distance.0 >= min.0)
+    }
+
+    /// Duration to set the weapon up before it can fire (mortars). None when immediate.
+    pub fn setup(&self, w: &WorldConfig) -> Option<Seconds> {
+        self.gun().setup.map(|setup| setup / w.speed())
     }
 
     pub fn ammunitions(&self) -> &Vec<IndexedAmmunition> {
@@ -174,6 +196,7 @@ pub enum WeaponType {
     RocketLauncher,
     SpigotMortar,
     RecoillessLauncher,
+    Mortar,
 }
 
 impl WeaponType {
@@ -184,6 +207,7 @@ impl WeaponType {
             WeaponType::RocketLauncher => "Rocket launcher",
             WeaponType::SpigotMortar => "Spigot mortar",
             WeaponType::RecoillessLauncher => "Recoilless launcher",
+            WeaponType::Mortar => "Mortar",
         }
     }
 }
@@ -212,6 +236,12 @@ pub struct Gun<
     /// Maximum distance the projectile flies (see [`WeaponKind::range`])
     #[serde(default)]
     pub range: Option<Meters>,
+    /// Minimum distance the weapon can fire at (see [`WeaponKind::in_range`])
+    #[serde(default)]
+    pub min_range: Option<Meters>,
+    /// Duration to set the weapon up before it can fire (see [`WeaponKind::setup`])
+    #[serde(default)]
+    pub setup: Option<Seconds>,
     /// Weight of the (unloaded) weapon
     pub weight: Grams,
 }
@@ -239,6 +269,8 @@ impl<A: ArchivedDebug, M: ArchivedDebug, S: ArchivedDebug, R: ArchivedDebug> Gun
             aim: self.aim,
             inaccuracy: self.inaccuracy,
             range: self.range,
+            min_range: self.min_range,
+            setup: self.setup,
             weight: self.weight,
         }
     }

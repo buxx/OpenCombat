@@ -114,6 +114,9 @@ impl Mod {
                 .collect::<Result<Vec<_>, _>>()?,
         );
         mod_.squads = squad::load(path)?;
+        for preset in &mod_.squads {
+            mod_.check_squad_preset(preset)?;
+        }
 
         // TODO: centralize caching at server startup
         if let Some(cache_) = cache_ {
@@ -310,6 +313,18 @@ impl Mod {
             .iter()
             .find(|s| s.label == label)
             .ok_or(Error::UnknownSquadPreset(label.to_string()))
+    }
+
+    /// Check squad preset weapons consistency: `support` weapon must be a mortar
+    pub fn check_squad_preset(&self, preset: &squad::SquadPreset) -> Result<(), Error> {
+        for individual in &preset.individuals {
+            if let Some(name) = &individual.weapons.support
+                && !self.weapon_from_name(name)?.is_mortar()
+            {
+                return Err(Error::SupportNotMortar(name.clone()));
+            }
+        }
+        Ok(())
     }
 
     pub fn support(&self, name: &str) -> Option<&support::Support> {
@@ -545,6 +560,8 @@ pub enum Error {
     Squads(#[from] squad::Error),
     #[error("Unknown squad preset: {0}")]
     UnknownSquadPreset(String),
+    #[error("Squad support weapon {0} is not a mortar")]
+    SupportNotMortar(String),
     #[error("Vehicle {0} has several cannons (at most one allowed)")]
     SeveralCannons(String),
     #[error("Vehicle {0} gun {1} has no magazine or ammunition")]
@@ -584,7 +601,7 @@ fn default_human_default_stand_up_fire_meters() -> Meters {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oc_root::physics::Seconds;
+    use oc_root::{WorldConfig, physics::Seconds};
     use std::path::PathBuf;
 
     #[test]
@@ -836,5 +853,64 @@ mod tests {
         let rifle = mod_.weapon_from_name("M1 Garand").unwrap();
         assert!(!rifle.is_anti_tank());
         assert!(rifle.in_range(Meters(10_000.)));
+    }
+
+    #[test]
+    fn mortar_in_range_respects_min_range() {
+        let mod_ = tests1();
+        let mortar = mod_.weapon_from_name("Mortar1").unwrap();
+        assert!(mortar.is_mortar());
+        assert!(!mortar.is_anti_tank());
+        assert!(!mortar.in_range(Meters(5.0)));
+        assert!(mortar.in_range(Meters(100.0)));
+        assert!(!mortar.in_range(Meters(250.0)));
+    }
+
+    #[test]
+    fn mortar_setup_scaled_by_speed() {
+        let mod_ = tests1();
+        let w = WorldConfig::new(100, 100).with_speed(2.0);
+        let mortar = mod_.weapon_from_name("Mortar1").unwrap();
+        assert_eq!(mortar.setup(&w), Some(Seconds(1.0)));
+    }
+
+    #[test]
+    fn rifle_has_no_setup() {
+        let mod_ = tests1();
+        let w = WorldConfig::new(100, 100);
+        let rifle = mod_.weapon_from_name("Weapon1").unwrap();
+        assert_eq!(rifle.setup(&w), None);
+        assert_eq!(rifle.min_range(), None);
+    }
+
+    fn preset_with_support(support: &str) -> squad::SquadPreset {
+        squad::SquadPreset {
+            label: "Team".to_string(),
+            illustration: "default".to_string(),
+            individuals: vec![squad::Individual {
+                count: 1,
+                illustration: "default".to_string(),
+                xp: [128, 75],
+                weapons: squad::Weapons {
+                    main: Some("Weapon1".to_string()),
+                    anti_tank: None,
+                    support: Some(support.to_string()),
+                    grenades: vec![],
+                },
+                magazines: vec![],
+            }],
+            vehicle: None,
+            shells: vec![],
+        }
+    }
+
+    #[test]
+    fn squad_support_must_be_mortar() {
+        let mod_ = tests1();
+        assert!(mod_.check_squad_preset(&preset_with_support("Mortar1")).is_ok());
+        assert!(matches!(
+            mod_.check_squad_preset(&preset_with_support("Weapon1")),
+            Err(Error::SupportNotMortar(name)) if name == "Weapon1"
+        ));
     }
 }

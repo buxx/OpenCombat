@@ -20,6 +20,7 @@ fn example() -> Profile {
                 weapons: Weapons {
                     main: Some("Mosin Nagant M1924".to_string()),
                     anti_tank: None,
+                    support: None,
                     grenades: vec!["Frag grenade".to_string()],
                 },
                 magazines: vec![Magazine {
