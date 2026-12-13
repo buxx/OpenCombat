@@ -82,6 +82,11 @@ impl Generator {
             weapons_.anti_tank = Some(weapon.clone());
         }
 
+        if let Some(weapon) = &weapons.support {
+            let _ = mod_.weapon_from_name(weapon)?;
+            weapons_.support = Some(weapon.clone());
+        }
+
         for grenade in &weapons.grenades {
             let _ = mod_.grenade_from_name(grenade)?;
             weapons_.grenades.push(grenade.clone());

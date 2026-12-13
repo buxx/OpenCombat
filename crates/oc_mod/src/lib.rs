@@ -907,7 +907,10 @@ mod tests {
     #[test]
     fn squad_support_must_be_mortar() {
         let mod_ = tests1();
-        assert!(mod_.check_squad_preset(&preset_with_support("Mortar1")).is_ok());
+        assert!(
+            mod_.check_squad_preset(&preset_with_support("Mortar1"))
+                .is_ok()
+        );
         assert!(matches!(
             mod_.check_squad_preset(&preset_with_support("Weapon1")),
             Err(Error::SupportNotMortar(name)) if name == "Weapon1"

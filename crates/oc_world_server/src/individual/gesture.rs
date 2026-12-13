@@ -73,6 +73,8 @@ impl Processor<'_> {
             Behavior::Smoke(target) => {
                 self.throw_gesture(individual, *target, GrenadeNature::Smoke)
             }
+            // TODO(mortars task 4): mortar fire cycle
+            Behavior::Mortar(_) => body(BodyGesture::Prone(individual.gesture.direction())),
         }
     }
 
@@ -255,7 +257,9 @@ impl Processor<'_> {
         let (position, grenade) = grenade;
 
         match individual.gesture.hands.clone() {
-            HandsGesture::Idle => prone(HandsGesture::Reloading(Progress::ZERO)),
+            HandsGesture::Idle | HandsGesture::SettingUp(_) => {
+                prone(HandsGesture::Reloading(Progress::ZERO))
+            }
             HandsGesture::Reloading(progress) => {
                 let (progress, _) = progress_(tick, progress, total);
                 match progress.is_done() {
@@ -336,9 +340,10 @@ impl Processor<'_> {
 
         match (weapon.filled, individual.gesture.hands.clone()) {
             // The weapon is filled and ready to fire: all other than aiming imply to aim
-            (Some(_), HandsGesture::Idle | HandsGesture::Reloading(_)) => {
-                (HandsGesture::Aiming(Progress::ZERO), vec![])
-            }
+            (
+                Some(_),
+                HandsGesture::Idle | HandsGesture::Reloading(_) | HandsGesture::SettingUp(_),
+            ) => (HandsGesture::Aiming(Progress::ZERO), vec![]),
             // If already aiming, continue
             (Some((_, ammunition)), HandsGesture::Aiming(progress)) => {
                 let weapon = self.world.mod_.weapon(weapon.i);
@@ -356,7 +361,7 @@ impl Processor<'_> {
                 }
             }
             // The weapon is not ready to fire: all other than reloading imply start reloading
-            (None, HandsGesture::Idle | HandsGesture::Aiming(_)) => {
+            (None, HandsGesture::Idle | HandsGesture::Aiming(_) | HandsGesture::SettingUp(_)) => {
                 match self.can_reload(individual, weapon) {
                     true => (
                         HandsGesture::Reloading(Progress::ZERO),

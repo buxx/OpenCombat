@@ -36,6 +36,7 @@ impl Processor<'_> {
             Intent::Suppress(position) => Behavior::Suppress(*position),
             Intent::Grenade(position) => Behavior::Grenade(*position),
             Intent::Smoke(position) => Behavior::Smoke(*position),
+            Intent::Mortar(target) => Behavior::Mortar(*target),
         };
 
         match self.world.phase.fight() {
@@ -137,6 +138,10 @@ impl Processor<'_> {
                 from.to_vec2().into(),
                 position.into(),
             )),
+            Behavior::Mortar(target) => Behavior::Idle(Direction::from_points2d(
+                from.to_vec2().into(),
+                self.mortar_target_position(&target).into(),
+            )),
         }
     }
 
@@ -232,7 +237,8 @@ impl Processor<'_> {
             | Behavior::Engage(_)
             | Behavior::Suppress(_)
             | Behavior::Grenade(_)
-            | Behavior::Smoke(_) => vec![],
+            | Behavior::Smoke(_)
+            | Behavior::Mortar(_) => vec![],
         }
     }
 }

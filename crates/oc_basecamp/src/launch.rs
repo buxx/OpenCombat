@@ -346,6 +346,10 @@ fn weapons(mod_: &Mod, weapons: &oc_individual::Weapons) -> Weapons {
             .anti_tank
             .as_ref()
             .map(|weapon| mod_.weapon(weapon.i).name().to_string()),
+        support: weapons
+            .support
+            .as_ref()
+            .map(|weapon| mod_.weapon(weapon.i).name().to_string()),
         grenades: weapons
             .grenades
             .iter()
