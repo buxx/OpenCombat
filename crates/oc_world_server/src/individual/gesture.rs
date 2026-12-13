@@ -37,6 +37,25 @@ impl Processor<'_> {
         situation: &Situation,
         behavior: &Behavior,
     ) -> (Gesture, Updates) {
+        let (gesture, mut updates) = self.behavior_gesture(individual, situation, behavior);
+
+        // Moving individual can't keep its support weapon (mortar) set up
+        if matches!(
+            behavior,
+            Behavior::Walk(..) | Behavior::Run(..) | Behavior::Crawl(..)
+        ) {
+            updates.extend(self.undeploy_updates(individual));
+        }
+
+        (gesture, updates)
+    }
+
+    fn behavior_gesture(
+        &self,
+        individual: &Individual,
+        situation: &Situation,
+        behavior: &Behavior,
+    ) -> (Gesture, Updates) {
         let body = |gesture| (Gesture::body(gesture), vec![]);
 
         match behavior {
@@ -73,8 +92,7 @@ impl Processor<'_> {
             Behavior::Smoke(target) => {
                 self.throw_gesture(individual, *target, GrenadeNature::Smoke)
             }
-            // TODO(mortars task 4): mortar fire cycle
-            Behavior::Mortar(_) => body(BodyGesture::Prone(individual.gesture.direction())),
+            Behavior::Mortar(target) => self.mortar_gesture(individual, target),
         }
     }
 

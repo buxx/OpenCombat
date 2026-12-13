@@ -1,12 +1,38 @@
 //! Mortars (support weapons): setup, indirect fire and reload from an assistant
-use oc_individual::{Individual, IndividualIndex, behavior::MortarTarget};
-use oc_root::{geo::WorldVec2, physics::Meters};
+use std::time::{Duration, Instant};
 
-use super::Processor;
-use crate::runner;
+use oc_individual::{
+    BodyGesture, Gesture, HandsGesture, Individual, IndividualIndex, behavior::MortarTarget,
+};
+use oc_mod::{PickSound, armament::ShotModeIndex};
+use oc_root::{geo::WorldVec2, inaccuracy::Inaccuracy, physics::Meters, utils::Progress};
+use oc_utils::d2::Direction;
+
+use super::{Processor, gesture::progress_};
+use crate::{
+    runner::{self, update::ExplosionOrigin},
+    visibility::visibility,
+};
 
 /// Maximum distance between the gunner and its assistant to reload from the assistant bombs
 pub const MORTAR_ASSISTANT_DISTANCE: Meters = Meters(3.0);
+/// Scatter radius added by 1.0 of opacity between the observer (squad leader) and the target
+pub const MORTAR_SCATTER_OPACITY_METERS: Meters = Meters(10.0);
+/// Observer opacity above this value doesn't increase scatter anymore
+pub const MORTAR_OPACITY_CAP: f32 = 2.0;
+
+/// Radius around the target where a mortar bomb lands: weapon inaccuracy at `distance`, divided
+/// by 1 (no experience) up to 10 (max experience), plus the observer `opacity` on the target.
+pub fn mortar_scatter_radius(
+    inaccuracy: Inaccuracy,
+    distance: Meters,
+    xp: f32,
+    opacity: f32,
+) -> Meters {
+    let divisor = 1.0 + 9.0 * xp.clamp(0.0, 1.0);
+    let opacity = opacity.clamp(0.0, MORTAR_OPACITY_CAP);
+    Meters(inaccuracy.0 * distance.0 / divisor + MORTAR_SCATTER_OPACITY_METERS.0 * opacity)
+}
 
 type Updates = Vec<runner::update::Update>;
 
@@ -106,17 +132,236 @@ impl Processor<'_> {
     }
 }
 
+impl Processor<'_> {
+    // FXME BS NOW: refactor for more readability
+    /// Serve the mortar on `target`: set it up (when not deployed), then aim, fire and reload
+    pub fn mortar_gesture(
+        &self,
+        individual: &Individual,
+        target: &MortarTarget,
+    ) -> (Gesture, Updates) {
+        let w = &self.world.w;
+        let tick = w.individual_tick();
+        let position = self.mortar_target_position(target);
+        let direction =
+            Direction::from_points2d(individual.position.to_vec2().into(), position.into());
+        let body = BodyGesture::Prone(direction);
+        let gesture = |hands| Gesture::body(body.clone()).with_hands(hands);
+
+        let Some(weapon) = individual.weapons.support.as_ref() else {
+            return (gesture(HandsGesture::Idle), vec![]);
+        };
+        let type_ = self.world.mod_.weapon(weapon.i);
+
+        if !weapon.deployed {
+            let Some(setup) = type_.setup(w) else {
+                return (
+                    gesture(HandsGesture::Idle),
+                    self.set_deployed(individual, true),
+                );
+            };
+            return match individual.gesture.hands {
+                HandsGesture::SettingUp(progress) => {
+                    let (progress, _) = progress_(tick, progress, setup);
+                    match progress.is_done() {
+                        true => {
+                            let hands = match weapon.filled {
+                                Some(_) => HandsGesture::Aiming(Progress::ZERO),
+                                None => HandsGesture::Reloading(Progress::ZERO),
+                            };
+                            (gesture(hands), self.set_deployed(individual, true))
+                        }
+                        false => (gesture(HandsGesture::SettingUp(progress)), vec![]),
+                    }
+                }
+                _ => (gesture(HandsGesture::SettingUp(Progress::ZERO)), vec![]),
+            };
+        }
+
+        match (weapon.filled, individual.gesture.hands.clone()) {
+            (
+                Some(_),
+                HandsGesture::Idle | HandsGesture::Reloading(_) | HandsGesture::SettingUp(_),
+            ) => (gesture(HandsGesture::Aiming(Progress::ZERO)), vec![]),
+            (Some(_), HandsGesture::Aiming(progress)) => {
+                let total = type_.aim(w)
+                    * individual.aim_factor()
+                    * individual.fatigue_aim_factor(w)
+                    * body.aim_factor(w);
+                let (progress, lag) = progress_(tick, progress, total);
+                match progress.is_done() {
+                    true => (
+                        gesture(HandsGesture::Idle),
+                        self.mortar_fire(individual, position, lag),
+                    ),
+                    false => (gesture(HandsGesture::Aiming(progress)), vec![]),
+                }
+            }
+            (None, HandsGesture::Idle | HandsGesture::Aiming(_) | HandsGesture::SettingUp(_)) => {
+                match self.can_reload_mortar(individual, weapon) {
+                    true => (
+                        gesture(HandsGesture::Reloading(Progress::ZERO)),
+                        self.reload_sound(individual, weapon),
+                    ),
+                    false => (gesture(HandsGesture::Idle), vec![]),
+                }
+            }
+            (None, HandsGesture::Reloading(progress)) => {
+                let total = type_.reload(w)
+                    * individual.reload_factor()
+                    * individual.fatigue_reload_factor(w)
+                    * body.reload_factor(w);
+                let (progress, _) = progress_(tick, progress, total);
+                match progress.is_done() {
+                    true => (
+                        gesture(HandsGesture::Aiming(Progress::ZERO)),
+                        self.mortar_reloaded(individual),
+                    ),
+                    false => (gesture(HandsGesture::Reloading(progress)), vec![]),
+                }
+            }
+        }
+    }
+
+    fn set_deployed(&self, individual: &Individual, deployed: bool) -> Updates {
+        let mut weapons = individual.weapons.clone();
+        let Some(weapon) = weapons.support.as_mut() else {
+            return vec![];
+        };
+        weapon.deployed = deployed;
+        vec![runner::update::Update::UpdateIndividual(
+            self.i,
+            oc_individual::Update::SetWeapons(weapons),
+        )]
+    }
+
+    /// Updates undeploying the support weapon (when the individual moves)
+    pub fn undeploy_updates(&self, individual: &Individual) -> Updates {
+        match individual
+            .weapons
+            .support
+            .as_ref()
+            .is_some_and(|w| w.deployed)
+        {
+            true => self.set_deployed(individual, false),
+            false => vec![],
+        }
+    }
+
+    // FXME BS NOW: refactor for more readability
+    /// Bomb leaves the mortar: consume it and schedule its explosion around `target`
+    pub fn mortar_fire(
+        &self,
+        individual: &Individual,
+        target: WorldVec2,
+        lag: Duration,
+    ) -> Updates {
+        let w = &self.world.w;
+        let mod_ = &self.world.mod_;
+        let mut weapons = individual.weapons.clone();
+        let Some(weapon) = weapons.support.as_mut() else {
+            return vec![];
+        };
+        let Some((_, ammunition)) = weapon.filled else {
+            return vec![];
+        };
+        let Some(shell) = mod_.ammunition(ammunition).shell() else {
+            tracing::error!(name="individual-processor-mortar-fire-no-shell", i=?self.i);
+            return vec![];
+        };
+        weapon.consume(1);
+        let type_ = mod_.weapon(weapon.i);
+
+        let impact = self.mortar_impact(individual, target);
+        let distance =
+            Meters::from_pixels(individual.position.to_vec2().distance(target.into()), w);
+        let flight = Duration::from_secs_f32(distance.0 / type_.velocity().0.max(1.0) / w.speed());
+        let at = Instant::now().checked_sub(lag).unwrap_or_else(Instant::now) + flight;
+        let shell_ = mod_.shell(shell);
+        let explosion = runner::update::Update::SpawnExplosion(
+            shell_.inner().clone().into(),
+            impact,
+            ExplosionOrigin::Shell(shell),
+        );
+        tracing::debug!(name="individual-processor-mortar-fire", i=?self.i, target=?target, impact=?impact);
+
+        let mut updates = vec![
+            runner::update::Update::UpdateIndividual(
+                self.i,
+                oc_individual::Update::SetWeapons(weapons.clone()),
+            ),
+            runner::update::Update::Schedule(at, Box::new(explosion)),
+        ];
+        let weapon_index = weapons.support.as_ref().map(|w| w.i);
+        if let Some(sound) = weapon_index.and_then(|i| mod_.pick_sound((i, ShotModeIndex(0)))) {
+            updates.push(runner::update::Update::PlaySoundWithGeo(
+                sound,
+                individual.position,
+                individual.region(),
+                oc_physics::fx::SoundBus::Effects,
+            ));
+        }
+        updates
+    }
+
+    /// Random landing position around `target` (see [`mortar_scatter_radius`])
+    pub fn mortar_impact(&self, individual: &Individual, target: WorldVec2) -> WorldVec2 {
+        let w = &self.world.w;
+        let Some(weapon) = individual.weapons.support.as_ref() else {
+            return target;
+        };
+        let type_ = self.world.mod_.weapon(weapon.i);
+        let distance =
+            Meters::from_pixels(individual.position.to_vec2().distance(target.into()), w);
+        let radius = mortar_scatter_radius(
+            type_.inaccuracy(w),
+            distance,
+            individual.xp.f32(),
+            self.observer_opacity(target),
+        );
+        let (dx, dy) =
+            oc_utils::random::in_disc(radius.pixels(w), fastrand::f32(), fastrand::f32());
+        WorldVec2::new(target.x + dx, target.y + dy)
+    }
+
+    /// Opacity of the squad leader (observer) line of view on `target` ground
+    fn observer_opacity(&self, target: WorldVec2) -> f32 {
+        let w = &self.world.w;
+        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let leader = self.world.individual(squad.leader());
+        let ignore = [leader.embarked.map(|(v, _)| v)];
+        let at = self.path_objects(&ignore);
+        let target = target.extend(
+            self.ground_z(target) + BodyGesture::Prone(Direction::NORTH).target_z().pixels(w),
+        );
+        let from = leader.weapon_point(w);
+        visibility(w, &at, from, target, oc_lov::Modifier::Point)
+            .opacity
+            .0
+    }
+}
+
 #[cfg(test)]
 pub(super) mod tests {
-    use oc_individual::{Individual, IndividualIndex, Status, Weapon};
+    use oc_individual::{
+        HandsGesture, Individual, IndividualIndex, Status, Weapon,
+        behavior::{Behavior, MortarTarget},
+    };
     use oc_mod::{Mod, magazine::MagazineIndex};
     use oc_root::{WorldConfig, geo::WorldVec3, physics::Meters, side::Side};
+    use oc_root::{inaccuracy::Inaccuracy, utils::Progress};
+    use oc_utils::d2::Direction;
     use oc_world::World;
     use tests::{
         individual::TestIndividual, squad::TestSquad, weapons::TestWeapons, world::TestWorld,
     };
 
-    use crate::{index::Indexes, individual::Processor, runner::update::Update};
+    use super::{MORTAR_OPACITY_CAP, mortar_scatter_radius};
+    use crate::{
+        index::Indexes,
+        individual::Processor,
+        runner::update::{ExplosionOrigin, Update},
+    };
 
     pub const GUNNER: IndividualIndex = IndividualIndex(0);
     pub const ASSISTANT: IndividualIndex = IndividualIndex(1);
@@ -263,5 +508,158 @@ pub(super) mod tests {
         let w = WorldConfig::new(100, 100);
         let world = mortar_world(&w, true, 0, 50.0, 0, vec![]);
         assert!(can_reload(&world, &w));
+    }
+
+    fn gesture_of(world: &World, w: &WorldConfig) -> (oc_individual::Gesture, Vec<Update>) {
+        let index = Indexes::new(world, w);
+        let processor = Processor::new(world, &index, GUNNER);
+        let target = MortarTarget::Position(at(w, 100.).to_vec2());
+        processor.mortar_gesture(world.individual(GUNNER), &target)
+    }
+
+    fn with_hands(world: &mut World, hands: HandsGesture) {
+        let gunner = world.individual_mut(GUNNER);
+        gunner.gesture = gunner.gesture.clone().with_hands(hands);
+    }
+
+    fn deploy(world: &mut World) {
+        world
+            .individual_mut(GUNNER)
+            .weapons
+            .support
+            .as_mut()
+            .unwrap()
+            .deployed = true;
+    }
+
+    fn set_weapons(updates: &[Update]) -> Option<&oc_individual::Weapons> {
+        updates.iter().find_map(|update| match update {
+            Update::UpdateIndividual(GUNNER, oc_individual::Update::SetWeapons(weapons)) => {
+                Some(weapons)
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn test_mortar_begins_setup_when_not_deployed() {
+        let w = WorldConfig::new(100, 100);
+        let world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        let (gesture, _) = gesture_of(&world, &w);
+        assert_eq!(gesture.hands, HandsGesture::SettingUp(Progress::ZERO));
+    }
+
+    #[test]
+    fn test_mortar_setup_finished_deploys_and_aims() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        with_hands(&mut world, HandsGesture::SettingUp(Progress(0.99)));
+
+        let (gesture, updates) = gesture_of(&world, &w);
+
+        assert_eq!(gesture.hands, HandsGesture::Aiming(Progress::ZERO));
+        assert!(
+            set_weapons(&updates)
+                .unwrap()
+                .support
+                .as_ref()
+                .unwrap()
+                .deployed
+        );
+    }
+
+    #[test]
+    fn test_mortar_deployed_skips_setup() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        deploy(&mut world);
+        let (gesture, _) = gesture_of(&world, &w);
+        assert_eq!(gesture.hands, HandsGesture::Aiming(Progress::ZERO));
+    }
+
+    #[test]
+    fn test_mortar_aiming_finished_schedules_explosion() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        deploy(&mut world);
+        with_hands(&mut world, HandsGesture::Aiming(Progress(0.99)));
+
+        let (gesture, updates) = gesture_of(&world, &w);
+
+        assert_eq!(gesture.hands, HandsGesture::Idle);
+        assert!(updates.iter().any(|update| matches!(
+            update,
+            Update::Schedule(_, explosion)
+                if matches!(**explosion, Update::SpawnExplosion(_, _, ExplosionOrigin::Shell(_)))
+        )));
+        let support = set_weapons(&updates).unwrap().support.clone().unwrap();
+        assert_eq!(support.filled, None);
+        assert!(support.deployed);
+    }
+
+    #[test]
+    fn test_mortar_empty_deployed_reloads_from_assistant() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, false, 0, 2.0, 1, vec![]);
+        deploy(&mut world);
+        with_hands(&mut world, HandsGesture::Reloading(Progress(0.99)));
+
+        let (gesture, updates) = gesture_of(&world, &w);
+
+        assert_eq!(gesture.hands, HandsGesture::Aiming(Progress::ZERO));
+        assert!(
+            set_weapons(&updates)
+                .unwrap()
+                .support
+                .as_ref()
+                .unwrap()
+                .filled
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn test_mortar_scatter_grows_with_opacity() {
+        let inaccuracy = Inaccuracy(0.05);
+        let clear = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 0.0);
+        let opaque = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 1.5);
+        let capped = mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, 10.0);
+        assert!(opaque.0 > clear.0);
+        assert_eq!(
+            capped,
+            mortar_scatter_radius(inaccuracy, Meters(100.), 0.5, MORTAR_OPACITY_CAP)
+        );
+    }
+
+    #[test]
+    fn test_mortar_scatter_shrinks_with_experience() {
+        let inaccuracy = Inaccuracy(0.05);
+        let rookie = mortar_scatter_radius(inaccuracy, Meters(100.), 0.0, 0.0);
+        let veteran = mortar_scatter_radius(inaccuracy, Meters(100.), 1.0, 0.0);
+        assert_eq!(rookie, Meters(5.0));
+        assert!(veteran.0 < rookie.0);
+    }
+
+    #[test]
+    fn test_walk_undeploys_mortar() {
+        let w = WorldConfig::new(100, 100);
+        let mut world = mortar_world(&w, true, 0, 2.0, 1, vec![]);
+        deploy(&mut world);
+        let index = Indexes::new(&world, &w);
+        let processor = Processor::new(&world, &index, GUNNER);
+        let gunner = world.individual(GUNNER);
+        let situation = processor.situation(gunner);
+
+        let (_, updates) =
+            processor.gesture(gunner, &situation, &Behavior::Walk(Direction::EST, None));
+
+        assert!(
+            !set_weapons(&updates)
+                .unwrap()
+                .support
+                .as_ref()
+                .unwrap()
+                .deployed
+        );
     }
 }
