@@ -53,16 +53,18 @@ pub mod network;
 pub mod order;
 pub mod squad;
 
-pub const INDIVIDUAL_STAND_UP_VOLUME_WIDTH: Meters = Meters(0.8);
-pub const INDIVIDUAL_STAND_UP_VOLUME_HEIGHT: Meters = Meters(0.8);
+// Volumes are oriented by the individual direction: width is lateral (shoulders), height is
+// along the direction (front to back) and depth is vertical.
+pub const INDIVIDUAL_STAND_UP_VOLUME_WIDTH: Meters = Meters(0.7);
+pub const INDIVIDUAL_STAND_UP_VOLUME_HEIGHT: Meters = Meters(0.5);
 pub const INDIVIDUAL_STAND_UP_VOLUME_DEPTH: Meters = Meters(1.8);
 
 // When maintain index of tile/individual, consider this shape to cover prone and rotation
 pub const INDIVIDUAL_INDEXATION_SHAPE: Meters = Meters(2.0);
 
-pub const INDIVIDUAL_PRONE_VOLUME_WIDTH: Meters = Meters(0.8);
+pub const INDIVIDUAL_PRONE_VOLUME_WIDTH: Meters = Meters(0.7);
 pub const INDIVIDUAL_PRONE_VOLUME_HEIGHT: Meters = Meters(1.8);
-pub const INDIVIDUAL_PRONE_VOLUME_DEPTH: Meters = Meters(0.8);
+pub const INDIVIDUAL_PRONE_VOLUME_DEPTH: Meters = Meters(0.5);
 
 /// Maximum relative error of moving target anticipation for an individual without experience
 pub const ANTICIPATION_ERROR: f32 = 1.0;
@@ -816,7 +818,7 @@ impl BodyGesture {
             BodyGesture::StandUp(_) | BodyGesture::Walking(_) | BodyGesture::Running(_) => {
                 Meters(0.75)
             }
-            BodyGesture::Crawling(_) | BodyGesture::Prone(_) => Meters(0.30),
+            BodyGesture::Crawling(_) | BodyGesture::Prone(_) => Meters(0.35),
         }
     }
 }

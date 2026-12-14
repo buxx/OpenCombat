@@ -126,6 +126,7 @@ live! {
         mortar_opacity_cap: f32,
         inaccuracy_depth_factor: f32,
         inaccuracy_lateral_factor: f32,
+        burst_climb: Inaccuracy,
         ignore_firsts_lov: Meters,
         ignore_firsts_physics_pixels: u8,
         ignore_lasts_fire_opacity: Meters,

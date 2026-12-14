@@ -191,6 +191,11 @@ pub struct WorldConfig {
     /// higher than wide. The height is not changed.
     #[getset(set_with = "pub")]
     inaccuracy_lateral_factor: f32,
+    /// Muzzle climb (degrees) by round of a burst: the round `k` (0 for the first one) is aimed
+    /// `k * burst_climb` above the (perceived) target, then deviated by the fire spread (see
+    /// `oc_projectile::fire::fire_directions`). Only the first round keeps the full accuracy.
+    #[getset(set_with = "pub")]
+    burst_climb: Inaccuracy,
     /// Line of view/fire ignores every obstacle on tiles entered within this horizontal distance
     /// from its start. To prevent problems due to "square 3d" (when gunner is close to the edge)
     #[getset(set_with = "pub")]
@@ -374,7 +379,7 @@ impl WorldConfig {
         let individual_visibility_until = CumulatedOpacity(0.6);
         let shoot_visibility_bonus = CumulatedOpacity(0.3);
         let shoot_visibility_duration = Duration::from_secs(5);
-        let base_inaccuracy = Inaccuracy(0.10);
+        let base_inaccuracy = Inaccuracy(0.20);
         let suppress_inaccuracy = Inaccuracy(2.0);
         let standup_inaccuracy = Inaccuracy(0.1);
         let walking_inaccuracy = Inaccuracy(1.5);
@@ -386,7 +391,8 @@ impl WorldConfig {
         let mortar_scatter_opacity = Meters(10.0);
         let mortar_opacity_cap = 3.0;
         let inaccuracy_depth_factor = 15.0;
-        let inaccuracy_lateral_factor = 5.0;
+        let inaccuracy_lateral_factor = 3.0;
+        let burst_climb = Inaccuracy(0.15);
         let meters_per_tile = geo_pixels_per_tile as f32 / geo_pixels_per_meters;
         let ignore_firsts_lov = Meters(5. * meters_per_tile);
         let ignore_firsts_physics_pixels = (geo_pixels_per_tile * 13).clamp(0, 255) as u8;
@@ -478,6 +484,7 @@ impl WorldConfig {
             mortar_opacity_cap,
             inaccuracy_depth_factor,
             inaccuracy_lateral_factor,
+            burst_climb,
             ignore_firsts_lov,
             ignore_firsts_physics_pixels,
             ignore_lasts_fire_opacity,

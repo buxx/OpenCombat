@@ -9,16 +9,20 @@ use oc_root::{
 };
 use oc_utils::random::in_disc;
 
-/// Directions of `n` projectiles fired from `from` to `target`: the shooter aims at a perceived
-/// target (the same for all of them, see [`perceived_target`]) depending on fire `opacity`, then
-/// each projectile is deviated by `spread` (see [`aim_with_inaccuracy`]), or the debug
-/// forced spread when set. `ground_z` gives ground altitude (pixels) at a point.
+/// Directions of `n` projectiles (a burst) fired from `from` to `target`: the shooter aims at a
+/// perceived target (the same for all of them, see [`perceived_target`]) depending on fire
+/// `opacity`, the round `k` (0 for the first one) is raised by `k * climb` (muzzle climb, see
+/// [`climbed_target`]), then each projectile is deviated by `spread` (see
+/// [`aim_with_inaccuracy`]), or the debug forced spread when set. `ground_z` gives ground
+/// altitude (pixels) at a point.
+#[allow(clippy::too_many_arguments)]
 pub fn fire_directions(
     w: &WorldConfig,
     from: WorldVec3,
     target: WorldVec3,
     opacity: FireOpacity,
     spread: Inaccuracy,
+    climb: Inaccuracy,
     n: usize,
     ground_z: impl Fn(WorldVec2) -> f32,
 ) -> Vec<Direction3> {
@@ -34,10 +38,10 @@ pub fn fire_directions(
     let spread = w.debug_inaccuracy_spread().unwrap_or(spread);
 
     (0..n)
-        .map(|_| {
+        .map(|k| {
             let aim = aim_with_inaccuracy(
                 from,
-                perceived,
+                climbed_target(from, perceived, climb, k),
                 perceived_ground_z,
                 spread,
                 w.inaccuracy_depth_factor(),
@@ -46,6 +50,18 @@ pub fn fire_directions(
             Direction3::new(aim - from)
         })
         .collect()
+}
+
+/// `target` raised by the muzzle climb of the round `k` of a burst (0 for the first one, which
+/// is not raised): the line of fire from `from` is turned up by `k * climb` degrees.
+pub fn climbed_target(from: Vec3, target: Vec3, climb: Inaccuracy, k: usize) -> Vec3 {
+    if climb.0 <= 0.0 || k == 0 {
+        return target;
+    }
+
+    let distance = from.distance(target);
+    let angle = (climb.0 * k as f32).min(89.0).to_radians();
+    target.with_z(target.z + distance * angle.tan())
 }
 
 /// Point aimed by a fire from `from` to `target` with an inaccuracy of `spread`: the
@@ -326,7 +342,16 @@ mod tests {
         let from = WorldVec3::new(0.0, 0.0, 1.5);
         let target = WorldVec3::new(100.0, 0.0, 1.5);
 
-        let directions = fire_directions(&w, from, target, CLEAR, Inaccuracy(0.0), 3, flat_ground);
+        let directions = fire_directions(
+            &w,
+            from,
+            target,
+            CLEAR,
+            Inaccuracy(0.0),
+            Inaccuracy(0.0),
+            3,
+            flat_ground,
+        );
 
         assert_eq!(directions.len(), 3);
         for direction in directions {
@@ -340,7 +365,16 @@ mod tests {
         let from = WorldVec3::new(0.0, 0.0, 50.0);
         let target = WorldVec3::new(100.0, 0.0, 50.0);
 
-        let directions = fire_directions(&w, from, target, CLEAR, Inaccuracy(5.0), 50, flat_ground);
+        let directions = fire_directions(
+            &w,
+            from,
+            target,
+            CLEAR,
+            Inaccuracy(5.0),
+            Inaccuracy(0.0),
+            50,
+            flat_ground,
+        );
 
         assert!(directions.iter().any(|d| dir(*d).distance(Vec3::X) > 1e-4));
         for direction in directions {
@@ -348,5 +382,37 @@ mod tests {
             // Lateral factor may widen the cone
             assert!(angle <= 5.0 * w.inaccuracy_lateral_factor().max(1.0) + 1e-3);
         }
+    }
+    #[test]
+    fn burst_rounds_climb() {
+        let w = WorldConfig::new(100, 100);
+        let from = WorldVec3::new(0.0, 0.0, 1.5);
+        let target = WorldVec3::new(100.0, 0.0, 1.5);
+
+        let directions = fire_directions(
+            &w,
+            from,
+            target,
+            CLEAR,
+            Inaccuracy(0.0),
+            Inaccuracy(1.0),
+            3,
+            flat_ground,
+        );
+
+        // First round goes to target, next ones are raised by 1 degree each
+        for (k, direction) in directions.into_iter().enumerate() {
+            let direction = dir(direction);
+            let elevation = direction.z.asin().to_degrees();
+            assert!((elevation - k as f32).abs() < 1e-3, "{k}: {elevation}");
+            assert!(direction.y.abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn climbed_target_without_climb_or_first_round_is_target() {
+        let target = Vec3::new(100.0, 0.0, 1.0);
+        assert_eq!(climbed_target(FROM, target, Inaccuracy(0.0), 3), target);
+        assert_eq!(climbed_target(FROM, target, Inaccuracy(1.0), 0), target);
     }
 }

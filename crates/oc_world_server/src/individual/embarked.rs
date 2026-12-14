@@ -670,6 +670,7 @@ impl Processor<'_> {
             target,
             opacity,
             self.shell_inaccuracy(individual, vehicle),
+            Inaccuracy::ZERO,
             1,
             |xy| self.ground_z(xy),
         );

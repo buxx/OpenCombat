@@ -226,6 +226,7 @@ impl Processor<'_> {
             target,
             opacity,
             self.inaccuracy(individual, weapon),
+            self.world.w.burst_climb(),
             rounds as usize,
             |xy| self.ground_z(xy),
         );

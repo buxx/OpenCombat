@@ -270,6 +270,8 @@ impl Processor<'_> {
             position,
             opacity,
             self.gun_inaccuracy(operator, vehicle, weapon),
+            // Mounted gun: no muzzle climb
+            Inaccuracy::ZERO,
             rounds as usize,
             |xy| self.ground_z(xy),
         )
