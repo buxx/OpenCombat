@@ -57,6 +57,11 @@ Anti-tank weapon shot sounds (freesound.org, mono, pitch variations, loudness no
 
 - AntiTankFire1-3 (M1A1 Bazooka, PIAT, Panzerschreck, Panzerfaust) : "Tire Bead Seater Air Blast" by j_soundeffects, CC BY 4.0 -- https://freesound.org/s/863981/
 
+Hand to hand combat sounds (opengameart.org, mono, silence trimmed, loudness normalized):
+
+- MeleeHit1-4 : "37 hits/punches" by Independent.nu (hit09, hit32, hit25, hit37), CC0 -- https://opengameart.org/content/37-hitspunches
+- MeleeShout1-4 : "male grunt/yelling sounds" by HaelDB (1yell1, 2yell1, 3yell3, 3grunt1), CC0 -- https://opengameart.org/content/male-gruntyelling-sounds
+
 Mortar sounds (freesound.org, mono, single shots extracted, peak normalized):
 
 - MortarFire1-3 : "Mortar Shots.flac" by qubodup (extracted from U.S. Government footage), CC0 -- https://freesound.org/s/184382/

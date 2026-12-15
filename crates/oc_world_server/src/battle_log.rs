@@ -12,6 +12,8 @@ pub enum Cause {
     Explosion,
     /// Explosion shrapnel
     Shrapnel,
+    /// Hand to hand combat with given individual
+    Melee(IndividualIndex),
 }
 
 /// Squad of individual
@@ -40,6 +42,7 @@ pub fn kill(world: &World, victim: IndividualIndex, cause: Cause) {
 
     let shooter = match cause {
         Cause::Gunshot(shooter, _) => shooter,
+        Cause::Melee(attacker) => Some(attacker),
         _ => None,
     };
     let (cause_, shooter_squad, weapon, distance) = match cause {
@@ -61,6 +64,7 @@ pub fn kill(world: &World, victim: IndividualIndex, cause: Cause) {
         }
         Cause::Explosion => ("explosion", None, None, None),
         Cause::Shrapnel => ("shrapnel", None, None, None),
+        Cause::Melee(attacker) => ("melee", squad_of(world, attacker), None, Some(0.0)),
     };
 
     tracing::info!(

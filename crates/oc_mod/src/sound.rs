@@ -34,6 +34,10 @@ pub struct SoundGroupsNames {
     /// Played before an indirect fire (mortar) bomb lands
     pub incoming: Vec<String>,
     pub ambient: Vec<String>,
+    /// Played when an individual hits its opponent in hand to hand combat
+    pub melee_hit: Vec<String>,
+    /// Short shouts of individuals fighting hand to hand
+    pub melee_shout: Vec<String>,
 }
 
 /// Sounds groups resolved to sounds indexes
@@ -51,6 +55,8 @@ pub struct SoundGroups {
     pub unpin_grenade: Vec<SoundIndex>,
     pub incoming: Vec<SoundIndex>,
     pub ambient: Vec<SoundIndex>,
+    pub melee_hit: Vec<SoundIndex>,
+    pub melee_shout: Vec<SoundIndex>,
 }
 
 /// Pick randomly one of the given sounds

@@ -117,6 +117,7 @@
 - [x] Soldier details panel enhanced (no display bugs, readability)
 - [ ] End of battle result screen (casualties, kills, flags, per soldier stats)
 - [ ] Surrender
+- [ ] Events loggings
 
 ## Immersion
 

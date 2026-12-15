@@ -420,6 +420,8 @@ impl Mod {
             unpin_grenade: many(&names.unpin_grenade)?,
             incoming: many(&names.incoming)?,
             ambient: many(&names.ambient)?,
+            melee_hit: many(&names.melee_hit)?,
+            melee_shout: many(&names.melee_shout)?,
         })
     }
 
@@ -444,6 +446,14 @@ impl Mod {
 
     pub fn pick_die_sound(&self) -> Option<SoundIndex> {
         sound::pick(&self.sound_groups.die)
+    }
+
+    pub fn pick_melee_hit_sound(&self) -> Option<SoundIndex> {
+        sound::pick(&self.sound_groups.melee_hit)
+    }
+
+    pub fn pick_melee_shout_sound(&self) -> Option<SoundIndex> {
+        sound::pick(&self.sound_groups.melee_shout)
     }
 
     pub fn pick_ambient_sound(&self) -> Option<SoundIndex> {

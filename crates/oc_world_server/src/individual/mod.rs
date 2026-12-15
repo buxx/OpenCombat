@@ -20,6 +20,7 @@ pub mod decide;
 pub mod distribute;
 mod embarked;
 mod gesture;
+pub mod melee;
 pub mod mortar;
 pub mod situation;
 #[cfg(test)]
@@ -139,6 +140,8 @@ impl<'a> Processor<'a> {
             tracing::trace!(name = "individual-step-embarked-updates", i=?self.i, updates=?updates);
             return updates;
         }
+
+        updates.extend(self.melee(individual, situation));
 
         let intent = self.decide_for(individual, situation);
         let behavior = self.act(individual, situation, &intent);

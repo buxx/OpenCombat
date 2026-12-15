@@ -58,6 +58,8 @@ Mod (
       "BulletMetalImpact6.ogg"
       ],
     unpin_grenade: ["Unpin1.ogg", "Unpin2.ogg"],
+    melee_hit: ["MeleeHit1.ogg", "MeleeHit2.ogg", "MeleeHit3.ogg", "MeleeHit4.ogg"],
+    melee_shout: ["MeleeShout1.ogg", "MeleeShout2.ogg", "MeleeShout3.ogg", "MeleeShout4.ogg"],
     ambient: ["Ambient1.ogg", "Ambient2.ogg", "Ambient3.ogg"],
   ),
 )

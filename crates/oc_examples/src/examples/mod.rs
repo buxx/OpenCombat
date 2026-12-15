@@ -6,6 +6,7 @@ pub mod height;
 pub mod individual_behaviors;
 pub mod individual_shots;
 pub mod interiors;
+pub mod melee;
 pub mod minidblue;
 pub mod mortars;
 pub mod natures;

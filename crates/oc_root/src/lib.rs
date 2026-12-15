@@ -246,6 +246,19 @@ pub struct WorldConfig {
     /// Distance under which an individual owning a frag grenade throws it on a visible enemy
     #[getset(set_with = "pub")]
     individual_grenade_enemy_distance: Meters,
+    /// Distance under which an individual fights hand to hand the nearest visible enemy
+    #[getset(set_with = "pub")]
+    melee_distance: Meters,
+    /// Chance (0.0..=1.0), at each individual tick, that an individual kills its hand to hand
+    /// opponent when both have the same melee skill (see `melee_xp_factor`, `melee_fatigue_factor`)
+    #[getset(set_with = "pub")]
+    melee_kill_chance: f32,
+    /// Melee skill is multiplied by `1.0 + (xp - average) * melee_xp_factor` (xp in 0.0..=1.0)
+    #[getset(set_with = "pub")]
+    melee_xp_factor: f32,
+    /// Melee skill is multiplied by `1.0 - fatigue * melee_fatigue_factor`
+    #[getset(set_with = "pub")]
+    melee_fatigue_factor: f32,
     #[getset(set_with = "pub")]
     /// Distance where hiding opacity bonus is no more effective
     hide_opacity_bonus_ends: Meters,
@@ -414,6 +427,10 @@ impl WorldConfig {
         let individual_suppress_limit_hide = Suppress(200.0);
         let individual_hide_engage_distance = Meters(40.0);
         let individual_grenade_enemy_distance = Meters(15.0);
+        let melee_distance = Meters(4.0);
+        let melee_kill_chance = 0.3;
+        let melee_xp_factor = 1.5;
+        let melee_fatigue_factor = 0.7;
         let hide_opacity_bonus_ends = Meters(10.);
         let hide_opacity_bonus_meter_factor = 0.005;
         let tiles_radius_opacity_picking = 1;
@@ -505,6 +522,10 @@ impl WorldConfig {
             individual_suppress_limit_hide,
             individual_hide_engage_distance,
             individual_grenade_enemy_distance,
+            melee_distance,
+            melee_kill_chance,
+            melee_xp_factor,
+            melee_fatigue_factor,
             hide_opacity_bonus_ends,
             hide_opacity_bonus_meter_factor,
             tiles_radius_opacity_picking,
