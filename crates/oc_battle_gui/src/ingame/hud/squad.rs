@@ -442,10 +442,10 @@ pub fn outline_hovered_rows(
             (true, false) => {
                 commands
                     .entity(row)
-                    .insert(Outline::new(px(1), Val::ZERO, HOVER_COLOR));
+                    .try_insert(Outline::new(px(1), Val::ZERO, HOVER_COLOR));
             }
             (false, true) => {
-                commands.entity(row).remove::<Outline>();
+                commands.entity(row).try_remove::<Outline>();
             }
             _ => {}
         }

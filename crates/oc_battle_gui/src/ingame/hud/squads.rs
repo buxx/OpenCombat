@@ -186,9 +186,9 @@ pub fn outline_selected_cells(
         if selection.selected_squads.contains(&cell.0) {
             commands
                 .entity(entity)
-                .insert(Outline::new(px(1), Val::ZERO, CELL_OUTLINE_SELECTED));
+                .try_insert(Outline::new(px(1), Val::ZERO, CELL_OUTLINE_SELECTED));
         } else {
-            commands.entity(entity).remove::<Outline>();
+            commands.entity(entity).try_remove::<Outline>();
         }
     }
 }

@@ -96,11 +96,11 @@ pub fn on_show_spawn_zones(
         let is_their = their_zones_names.contains(name);
 
         let (visibility_, alpha) = if is_our {
-            commands.entity(entity).insert(OwnSpawnZone);
+            commands.entity(entity).try_insert(OwnSpawnZone);
             (Visibility::Hidden, 0.)
         } else {
             // Zone may be no more owned
-            commands.entity(entity).remove::<OwnSpawnZone>();
+            commands.entity(entity).try_remove::<OwnSpawnZone>();
             if is_their {
                 (Visibility::Visible, SPAWN_ZONE_ENEMY_OPACITY)
             } else {

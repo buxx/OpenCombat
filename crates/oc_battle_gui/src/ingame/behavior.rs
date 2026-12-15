@@ -160,7 +160,7 @@ impl Dragging for DirectionSquadOrder {
     }
 
     fn drop(commands: &mut Commands, subject: Entity, point: WorldVec2, _offset: WorldVec2) {
-        commands.entity(subject).remove::<Phantom>();
+        commands.entity(subject).try_remove::<Phantom>();
         tracing::trace!(name = "ingame-behavior-dragging-direction-squad-order-drop-trigger",);
         commands.trigger(UpdateDirectionSquadOrderTarget(subject, point));
     }
@@ -268,7 +268,7 @@ pub fn on_enter_drag_direction_squad_order_marker(
 
     tracing::trace!(name = "ingame-behavior-on-enter-drag-direction-squad-order-marker");
     // The position order become the phantom itself
-    commands.entity(phantom.0).insert(phantom);
+    commands.entity(phantom.0).try_insert(phantom);
     // Prevent other system/observer
     commands.trigger(SetLeftClick(LeftClickMode::Order(order_type)));
 }

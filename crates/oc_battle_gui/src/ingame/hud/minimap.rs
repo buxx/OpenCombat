@@ -143,7 +143,7 @@ pub fn load_image(
     node.width = px(size.x);
     node.height = px(size.y);
     // Hud minimap image is generated as a square: stretch it back to the map ratio
-    commands.entity(*entity).insert(
+    commands.entity(*entity).try_insert(
         ImageNode::new(assets.load(files.asset(oc_root::files::File::HudMinimap)))
             .with_mode(NodeImageMode::Stretch),
     );

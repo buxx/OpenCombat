@@ -135,7 +135,7 @@ pub fn on_decors_toggled(
     buttons: Query<Entity, With<DecorButton>>,
 ) {
     for button in &buttons {
-        commands.entity(button).insert(ButtonActive(e.0));
+        commands.entity(button).try_insert(ButtonActive(e.0));
     }
 }
 
