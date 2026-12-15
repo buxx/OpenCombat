@@ -257,6 +257,10 @@ pub struct WorldConfig {
     /// Tile distance to take into account to determine best tile opacity (and hide_opacity_bonus)
     #[getset(set_with = "pub")]
     tiles_radius_opacity_picking: u64,
+    /// Tile distance, from a hit individual toward the projectile origin, in which tiles natures
+    /// can save the individual from the projectile (best save is kept)
+    #[getset(set_with = "pub")]
+    tiles_radius_save: u64,
     /// Maximum distance at which a walking individual fires on a target it chose itself
     #[getset(set_with = "pub")]
     walk_fire_max_distance: Meters,
@@ -413,6 +417,7 @@ impl WorldConfig {
         let hide_opacity_bonus_ends = Meters(10.);
         let hide_opacity_bonus_meter_factor = 0.005;
         let tiles_radius_opacity_picking = 1;
+        let tiles_radius_save = 4;
 
         let walk_fire_max_distance = Meters(100.0);
         let run_fire_max_distance = Meters(70.0);
@@ -503,6 +508,7 @@ impl WorldConfig {
             hide_opacity_bonus_ends,
             hide_opacity_bonus_meter_factor,
             tiles_radius_opacity_picking,
+            tiles_radius_save,
             walk_fire_max_distance,
             run_fire_max_distance,
             crawl_fire_max_distance,

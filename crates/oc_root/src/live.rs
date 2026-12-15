@@ -145,6 +145,7 @@ live! {
         hide_opacity_bonus_ends: Meters,
         hide_opacity_bonus_meter_factor: f32,
         tiles_radius_opacity_picking: u64,
+        tiles_radius_save: u64,
         walk_fire_max_distance: Meters,
         run_fire_max_distance: Meters,
         crawl_fire_max_distance: Meters,

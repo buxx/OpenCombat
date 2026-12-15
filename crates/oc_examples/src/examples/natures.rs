@@ -31,6 +31,8 @@ const A_POSITIONS: [[f32; 3]; 1] = [[150., 475., 0.]];
 const B_DISTANCE_METERS: f32 = 50.;
 /// Side B squad (first position is its leader) in a line facing the wall
 const B_X_OFFSETS: [f32; 4] = [0., -10., 10., -20.];
+/// Side B spare magazines by individual (enough to keep shooting all along the test)
+const B_SPARE_MAGAZINES: usize = 100;
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
@@ -78,6 +80,15 @@ fn individuals(w: &WorldConfig, mod_: &Mod, args: &Args) -> Vec<Individual> {
         TestCase::MiddleStoneWallCover => {
             let distance = B_DISTANCE_METERS * w.geo_pixels_per_meters();
             let b_y = A_POSITIONS[0][1] - distance;
+            let magazine = mod_
+                .weapons
+                .iter()
+                .find(|w| w.name() == WEAPON)
+                .unwrap()
+                .magazines()
+                .first()
+                .unwrap()
+                .index();
             A_POSITIONS
                 .into_iter()
                 .map(|position| {
@@ -94,13 +105,13 @@ fn individuals(w: &WorldConfig, mod_: &Mod, args: &Args) -> Vec<Individual> {
                         .make(w)
                 })
                 .chain(B_X_OFFSETS.into_iter().map(|offset| {
-                    utils::armed_soldier(
-                        w,
-                        mod_,
-                        Side::B,
-                        [A_POSITIONS[0][0] + offset, b_y, 0.],
-                        WEAPON,
-                    )
+                    TestIndividual::builder()
+                        .side(Side::B)
+                        .position([A_POSITIONS[0][0] + offset, b_y, 0.].into())
+                        .weapons(utils::armed(mod_, WEAPON))
+                        .magazines(vec![magazine; B_SPARE_MAGAZINES])
+                        .build()
+                        .make(w)
                 }))
                 .collect()
         }
