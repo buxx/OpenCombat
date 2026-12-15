@@ -853,6 +853,7 @@ mod test {
             destruction_alter: None,
             destruction_resistance: 0.0,
             hiding_save: 0.0,
+            save: 0.0,
             explosion_protection: false,
             penetration_resistance: 0.0,
             alters: vec![],

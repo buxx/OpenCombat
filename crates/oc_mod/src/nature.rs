@@ -128,6 +128,10 @@ pub struct NatureRaw {
     pub destruction_resistance: f32,
     #[serde(default = "default_hiding_save")]
     pub hiding_save: f32,
+    #[serde(default = "default_prone_save")]
+    pub prone_save: f32,
+    #[serde(default = "default_save")]
+    pub save: f32,
     #[serde(default)]
     pub explosion_protection: bool,
     #[serde(default = "default_penetration_resistance")]
@@ -164,6 +168,8 @@ impl From<NatureRaw> for Nature {
             destruction_alter: None,
             destruction_resistance: value.destruction_resistance,
             hiding_save: value.hiding_save,
+            prone_save: value.prone_save,
+            save: value.save,
             explosion_protection: value.explosion_protection,
             penetration_resistance: value.penetration_resistance,
             alters: vec![],
@@ -192,6 +198,12 @@ pub struct Nature {
     /// Chance (0.0 to 1.0) that a projectile hitting an individual hiding (and not aiming) on
     /// this nature is stopped by cover instead of hitting him
     pub hiding_save: f32,
+    /// Chance (0.0 to 1.0) that a projectile hitting an individual proning on
+    /// this nature is stopped by cover instead of hitting him
+    pub prone_save: f32,
+    /// Chance (0.0 to 1.0) that a projectile hitting an individual on this nature (not hiding, or
+    /// aiming) is stopped by cover instead of hitting him
+    pub save: f32,
     /// Individuals on this nature are protected from explosions outside of this nature (like
     /// in an interior)
     pub explosion_protection: bool,
@@ -368,6 +380,14 @@ fn default_destruction_resistance() -> f32 {
 }
 
 fn default_hiding_save() -> f32 {
+    0.0
+}
+
+fn default_prone_save() -> f32 {
+    0.0
+}
+
+fn default_save() -> f32 {
     0.0
 }
 

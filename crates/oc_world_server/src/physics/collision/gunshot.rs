@@ -1,6 +1,5 @@
 use oc_geo::tile::WorldTileIndex;
-use oc_individual::behavior::Behavior;
-use oc_individual::{HandsGesture, Individual, IndividualIndex};
+use oc_individual::{BodyGesture, HandsGesture, Individual, IndividualIndex};
 use oc_mod::Mod;
 use oc_projectile::ProjectileId;
 use oc_root::Client;
@@ -25,8 +24,8 @@ impl<'x, E: Client> Processor<'x, E> {
         tracing::trace!(name="physics-collision-gunshot", projectile=?projectile, individual=?i);
 
         if !individual.status.is_dead() {
-            // Hiding (and not aiming) individual can be saved by its cover
-            if fastrand::f32() < hiding_save(&world, self.ctx.state._mod(), individual) {
+            // Individual can be saved by the cover of its tile
+            if fastrand::f32() < save(&world, self.ctx.state._mod(), individual) {
                 tracing::trace!(name="physics-collision-gunshot-saved", projectile=?projectile, individual=?i);
                 updates.push(Update::RemoveProjectile(projectile));
                 return updates;
@@ -58,14 +57,15 @@ impl<'x, E: Client> Processor<'x, E> {
     }
 }
 
-/// Chance for individual to be saved from projectile by the nature of its tile. Only applies
-/// when individual is hiding and not aiming (an aiming individual exposes himself).
-fn hiding_save(world: &World, mod_: &Mod, individual: &Individual) -> f32 {
-    if !matches!(individual.behavior, Behavior::Hide(_))
-        || matches!(individual.gesture.hands, HandsGesture::Aiming(_))
-    {
-        return 0.0;
-    }
+/// Chance for individual to be saved from projectile by the nature of its tile. Uses
+/// `hiding_save` when individual is hiding and not aiming (an aiming individual exposes
+/// himself), `save` otherwise.
+fn save(world: &World, mod_: &Mod, individual: &Individual) -> f32 {
+    let prone = matches!(
+        individual.gesture.body,
+        BodyGesture::Prone(_) | BodyGesture::Crawling(_)
+    );
+    let aiming = matches!(individual.gesture.hands, HandsGesture::Aiming(_));
 
     let Some(i) = WorldTileIndex::try_from_pixels(individual.position.into(), &world.w) else {
         return 0.0;
@@ -77,6 +77,13 @@ fn hiding_save(world: &World, mod_: &Mod, individual: &Individual) -> f32 {
         Some(altered) => altered.nature,
         None => tile.nature,
     };
+    let nature = mod_.nature(nature);
 
-    mod_.nature(nature).hiding_save
+    if prone && !aiming {
+        nature.hiding_save
+    } else if prone {
+        nature.prone_save
+    } else {
+        nature.save
+    }
 }

@@ -16,3 +16,4 @@ dieppe :
 - IA se replie alors qu'elle est dans les tranchées
 - Corps a corps
 - Il reste parfois des soldats qui reste a rien faire malgrès ordre. Claude : jouer des parties IA vs IA et observer indiviuals si ça leur arrive
+- Lister et implémenter le versionning là où il y en a besoin (saved games, etc)
