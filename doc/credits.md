@@ -8,7 +8,7 @@ Thanks to [contributors](https://github.com/buxx/OpenCombat/graphs/contributors)
 
 ## Mods
 
-See [mods/std1/CREDITS.md](mods/std1/CREDITS.md) for default `std1` mod image and sound sources.
+See [mods/std1/CREDITS.md](../mods/std1/CREDITS.md) for default `std1` mod image and sound sources.
 
 ## Maps
 
