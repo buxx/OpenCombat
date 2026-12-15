@@ -19,7 +19,9 @@ Download .zip according to you operating system on [the release page](https://gi
 
 ## Participate
 
-![we need you](we-need-you.png)
+<p align="center">
+  <img src="we-need-you.png">
+</p>
 
 To participate to the project (there will always be a way to help!) you can contact us on the [discord server](https://discord.gg/YD2V7XsBQZ).
 
