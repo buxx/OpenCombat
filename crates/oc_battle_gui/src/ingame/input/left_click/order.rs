@@ -418,7 +418,7 @@ pub fn on_click(
 
     match click.button {
         PointerButton::Primary => {
-            let adding = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+            let adding = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
             let LeftClickMode::Order(order_type) = left_click.0 else {
                 return;
             };
@@ -470,6 +470,29 @@ pub fn on_click(
     };
 
     click.propagate(false);
+}
+
+/// Shift release while stacking orders: send stacked orders as if the last click was done
+/// without shift.
+pub fn on_shift_release(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut ingame: ResMut<crate::ingame::state::State>,
+    world: Res<crate::world::World>,
+) {
+    let released = keys.any_just_released([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let still = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if !released || still || ingame.pending_orders().is_empty() {
+        return;
+    }
+
+    tracing::trace!(name = "ingame-input-left-click-order-shift-release");
+    let_some!(
+        last = ingame.pending_orders().last().and_then(|o| o.position()),
+        return
+    );
+    give_orders(&mut commands, &ingame, &world, last, None, None);
+    cancel(&mut commands, &mut ingame);
 }
 
 /// Individual to engage when cursor is over `entity`: an opposite (`side`) engageable individual,

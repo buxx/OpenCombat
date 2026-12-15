@@ -50,7 +50,7 @@ pub fn move_battle(
     if let (true, Some(first), Some(cursor)) = (right, input.first_right_press, cursor) {
         input.right_dragging |= first.distance(cursor) > RIGHT_DRAG_THRESHOLD;
     }
-    // Same for ctrl + left press: a real move is a map drag, not an order stacking click
+    // Same for ctrl + left press: a real move is a map drag, not an order click
     if let (true, true, Some(first), Some(cursor)) =
         (left, ctrl, input.first_left_press_cursor, cursor)
     {

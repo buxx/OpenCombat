@@ -125,6 +125,14 @@ impl Plugin for InputPlugin {
                     .run_if(in_state(LeftClickModeType::Order))
                     .run_if(in_state(PointerIn::Battle)),
             )
+            // Shift release gives stacked orders, wherever the pointer is
+            .add_systems(
+                Update,
+                (left_click::order::on_shift_release)
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::Battle))
+                    .run_if(in_state(LeftClickModeType::Order)),
+            )
             // Leaving select mode (ex. dragging an order marker) must not end in an area selection
             .add_systems(
                 OnExit(LeftClickModeType::Select),
