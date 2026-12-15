@@ -23,18 +23,20 @@
 - [ ] Individual morale/stress (casualties nearby, leader killed, flanked, success reduces stress)
 - [ ] Wounded / incapacitated soldiers (slower, reduced fire, can't act)
 - [x] Weapons, magazines & ammunition (rifles, machine guns with bursts, reloading)
-- [ ] Weapon bust mode choice according to situation / placement
+- [ ] Weapon burst mode choice according to situation / placement
 - [ ] Out of ammo handling (scavenge ammo/weapons from dead soldiers, bayonet)
-- [ ] Secondary weapons / fire mode choice
+- [ ] Secondary weapons
 - [x] Grenades
 - [x] Smokes
 - [ ] Close combat fight (knife/hand/revolver)
 - [ ] Flamethrower
 - [ ] Satchel charges / engineers (demolish walls, clear obstacles)
 - [ ] Snipers
-- [ ] Mortar
-- [ ] AT
-- [ ] Setup weapons (mortar, heyvy machine guns)
+- [x] Mortar
+- [x] AT
+- [x] Setup weapons (mortar)
+- [ ] Setup weapons (heyvy machine guns)
+- [ ] Medics (with move injured capacity, prevend some death at battle end)
 
 ## Squads & Command
 
@@ -51,7 +53,8 @@
 ## Vehicles
 
 - [x] Basic vehicle (one tank, one light vehicle)
-- [ ] Enhanced vehicle (realistic blindage and AT penetration, multiple weapons, more vehicles types)
+- [ ] Enhanced vehicle (multiple weapons: guns)
+- [ ] Enhanced vehicle (realistic blindage and AT penetration, smokes, more vehicles types)
 - [ ] Vehicle damage states (immobilized, gun damaged, crew bail out, abandoned)
 - [ ] Vehicle crew (crew members as soldiers, re-crew abandoned vehicles)
 - [ ] Vehicle crew mount/dismount
@@ -72,12 +75,12 @@
 - [x] Tiles alteration (on destruction) with new properties (opacity, movement alteration, hiding bonus, bullet interception)
 - [ ] Tiles alteration with z modification (craters) 
 - [x] Simple 3D (square at precise height)
-- [ ] Better 3D (no more cubic sides)
+- [ ] Better 3D (no more cubic angles)
 - [x] Bullet ballistics in 3D (height, walls and hills block bullets)
 - [x] Explosions (kill, stun, suppress, shrapnel and destruction radius; building protection)
 - [x] Smoke effect 
 - [x] Line of sight and fog of war (enemies visible only when seen)
-- [ ] Last seen soldiers markers and targets
+- [x] Last seen soldiers markers and targets
 - [x] Building interiors (visible when a soldier is inside)
 - [ ] Obstacles (barbed wire, mines, tank traps)
 - [ ] Destroyable bridges
@@ -96,7 +99,7 @@
 - [ ] Sound enhancement (more sounds and more realistic sounds)
 - [ ] Soldier voices (shouts, orders acknowledgement, wounded calls)
 - [ ] Wounded/hurt animations
-- [ ] Fire / burning (buildings, vehicles)
+- [ ] Fire / burning (buildings, vehicles, trees)
 - [ ] Topographic map
 
 ## UI & Controls
@@ -110,7 +113,8 @@
 - [x] Basic HUD: squads, soldiers (portrait, status, ammo, grenades), morale bar, remaining time, support buttons
 - [x] Enhanced Basic HUD: more informations, icons, etc
 - [ ] Keyboard shortcuts for orders
-- [ ] Soldier details panel (status, morale, fatigue, experience, weapons)
+- [x] Soldier details panel (status, morale, fatigue, experience, weapons)
+- [x] Soldier details panel enhanced (no display bugs, readability)
 - [ ] End of battle result screen (casualties, kills, flags, per soldier stats)
 - [ ] Surrender
 
@@ -118,10 +122,11 @@
 
 - [ ] Realistic weapons and equipement list
 - [ ] Soldier names and photographies
+- [ ] Videos about mods/battles/campaigns
 - [ ] Real scenarios with terrain and dates
 - [ ] Medals / awards
 - [ ] Historical briefings
-- [ ] Historic battles and campaigns
+- [ ] Historical battles and campaigns
 
 ## Game
 
@@ -135,7 +140,8 @@
 - [x] Battle scenarios (description, deployment profiles, squads count, spawn zones)
 - [ ] Reinforcements during battle
 - [x] Replays
-- [ ] Persistent soldiers for "continue" battle/campaign (casualties, experience, fatigue carried over battles)
+- [x] Persistent soldiers for "continue" battle/campaign (bases)
+- [x] Persistent soldiers for "continue" battle/campaign (casualties, experience, fatigue carried over battles)
 - [ ] Strategic map / Campaign (move battle groups, assign supports, resolve battles on tactical maps)
 
 ## AI
