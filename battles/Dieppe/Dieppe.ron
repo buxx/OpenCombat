@@ -1,6 +1,8 @@
 (
   name: "Dieppe",
-  description: "todo",
+  description: r#"To relieve German pressure on the Soviet Union while lacking the strength for a full invasion, the Allies planned a major "sacrifice raid" on the French coast to force Germany to redirect troops westward. Building on earlier operations, this ambitious, single-day joint mission—involving infantry, tanks, the Navy, and the RAF—aimed to temporarily occupy Dieppe, destroy coastal defenses and infrastructure, engage the Luftwaffe, and capture intelligence and equipment before withdrawing.
+
+  This battle take place on the "Orange Beach" rear area, landing zone of No.4 Commando. Location of artillery."#,
   map: "dieppe",
   scenarios: ["Dieppe1.ron"],
 )
