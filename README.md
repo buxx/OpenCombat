@@ -7,7 +7,7 @@ Real-time tactics games themed around World War II.
 
 ## Resume
 
-Open Combat is a free game (under the GPL license) heavily inspired by the incomparable Close Combat series. It is neither a copy nor a reimplementation. It is a game built entirely from scratch by its creators, with its own algorithms.
+Open Combat is a free game (under the GPL license) heavily inspired by the incomparable Close Combat series. It is neither a copy nor a reimplementation. It is a game built entirely from scratch by its creators, with its own algorithms and sprites.
 
 The primary goal is to have fun developing this underrepresented genre of game. To push the boundaries of simulation as far as possible in order to create an immersive experience while maintaining a primarily 2D graphical style. 
 
