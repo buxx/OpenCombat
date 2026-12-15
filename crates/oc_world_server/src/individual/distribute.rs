@@ -33,6 +33,19 @@ const SMOKE_THROWERS: usize = 2;
 // Distance between smokes of a squad smoke screen (perpendicular to the throw direction)
 const SMOKE_SCREEN_SPACING: Meters = Meters(10.0);
 
+/// Members of squad taking a formation place: living members (dead ones keep no place), leader
+/// excluded. The leader is not always the first member (a dead leader is replaced by another
+/// member, see `squad::Processor::step`).
+fn formation_members(world: &oc_world::World, squad: &Squad) -> Vec<IndividualIndex> {
+    squad
+        .members
+        .iter()
+        .filter(|m| **m != squad.leader())
+        .filter(|m| world.individual(**m).status.is_target())
+        .copied()
+        .collect()
+}
+
 #[cfg(test)]
 thread_local! {
     static FIREABLE_COMPUTATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -347,14 +360,7 @@ impl Processor<'_> {
         }
         tracing::trace!(name="individual-step-distribute-formation", i=?self.i, squad_i=?squad_i, reference=?reference, direction=?direction, available_positions=?places);
 
-        let members = squad
-            .members
-            .iter()
-            .skip(1) // leader
-            .take(count.saturating_sub(1))
-            .copied()
-            .collect();
-        self.assign_nearest(members, places)
+        self.assign_nearest(formation_members(self.world, squad), places)
     }
 
     /// Formation slots around `reference` facing `direction`, leader's own slot excluded

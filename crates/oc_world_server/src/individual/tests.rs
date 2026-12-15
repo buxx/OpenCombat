@@ -131,6 +131,59 @@ fn test_distribute_move() {
     )));
 }
 
+// A dead first member replaced by another leader: the other living members still receive the
+// squad move order (they kept no order and stayed in place)
+#[test]
+fn test_distribute_move_after_first_member_death() {
+    // Given
+    let w = WorldConfig::new(100, 100)
+        .with_formation_tiles_between_positions(2)
+        .with_geo_pixels_per_tile(5);
+    let individual = |position: WorldVec3| {
+        TestIndividual::builder()
+            .position(position)
+            .gesture(Gesture::body(BodyGesture::StandUp(Direction::EST)))
+            .behavior(Behavior::Idle(Direction::EST))
+            .intent(Intent::Idle(Direction::EST))
+            .build()
+            .make(&w)
+    };
+    let mut dead = individual(WorldVec3::new(80., 100., 0.));
+    dead.status = Status::Dead;
+    let leader = individual(WorldVec3::new(100., 100., 0.));
+    let member = individual(WorldVec3::new(90., 110., 0.));
+    let move_to = Order::MoveTo(WorldVec2::new(150., 100.));
+    let squad = TestSquad::builder()
+        .position(WorldVec2::new(100., 100.))
+        .members(vec![0.into(), 1.into(), 2.into()])
+        .orders(vec![move_to])
+        .build()
+        .make()
+        .with_leader(1.into())
+        .with_actives(2);
+    let world = TestWorld::builder()
+        .individuals(vec![dead, leader, member])
+        .squads(vec![squad])
+        .build()
+        .make(&w);
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 1.into());
+
+    // When
+    let updates = processor.step();
+
+    // Then
+    assert!(updates.iter().any(|u| matches!(
+        u,
+        Update::UpdateIndividual(IndividualIndex(2), oc_individual::Update::SetOrders(orders))
+            if matches!(orders.as_slice(), [Order::MoveTo(_)])
+    )));
+    assert!(!updates.iter().any(|u| matches!(
+        u,
+        Update::UpdateIndividual(IndividualIndex(0), oc_individual::Update::SetOrders(_))
+    )));
+}
+
 #[test]
 fn test_places_cached_when_leader_same_tile() {
     // Given: a defending squad (formation places must permit to fire, which is expensive)

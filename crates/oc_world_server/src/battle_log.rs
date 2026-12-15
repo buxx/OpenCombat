@@ -209,6 +209,7 @@ pub fn members(world: &World, side: Side) {
                 path = ?individual.intent.path().map(|(_, p)| p.iter().count()),
                 path_end = ?individual.intent.path().and_then(|(_, p)| p.iter().last().map(|e| (e.x.round() as i32, e.y.round() as i32))),
                 suppress = individual.suppress.0,
+                status = ?individual.status,
             );
         }
     }

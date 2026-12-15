@@ -200,6 +200,10 @@ impl<'a> Processor<'a> {
     ) {
         use glam::Vec2;
 
+        // Individuals don't move during deployment
+        if !self.world.phase.fight() {
+            return;
+        }
         let_some!((target, _) = intent.path(), return);
         let position: Vec2 = individual.position.into();
         let to_target = Vec2::from(target) - position;
