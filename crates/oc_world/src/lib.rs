@@ -155,6 +155,21 @@ impl World {
         self.tiles.get_at(i)
     }
 
+    /// Current nature of tile (altered one if tile was altered)
+    pub fn tile_nature(&self, i: WorldTileIndex) -> Option<oc_mod::nature::NatureIndex> {
+        let tile = self.tile(i)?;
+        Some(match self.altered_tiles.at(i) {
+            Some(altered) => altered.nature,
+            None => tile.nature,
+        })
+    }
+
+    /// True if individual stands on a tile whose nature protects from explosions (like a trench)
+    pub fn in_trench(&self, individual: IndividualIndex) -> bool {
+        self.tile_nature(self.individual(individual).tile)
+            .is_some_and(|n| self.mod_.nature(n).explosion_protection)
+    }
+
     // TODO: unit test me
     pub fn region_tiles(&self, region: WorldRegionIndex) -> Vec<(WorldTileIndex, &Tile)> {
         let region_: RegionXy = region.into_(&self.w);

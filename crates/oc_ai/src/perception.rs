@@ -124,6 +124,10 @@ pub struct SquadView {
     pub smokes: u8,
     /// Squad leader is embarked in a vehicle (can't be placed in an interior)
     pub vehicle: bool,
+    /// Squad members count (dead or not) at battle start
+    pub members: u8,
+    /// Most of active members stand in a trench (see [`World::in_trench`])
+    pub in_trench: bool,
 }
 
 /// Enemy individual currently seen by the side
@@ -348,8 +352,21 @@ fn squads(world: &World, side: Side) -> Vec<SquadView> {
             under_fire: false,
             smokes: smokes(world, s),
             vehicle: world.is_embarked(s.leader()),
+            members: s.members.len().min(u8::MAX as usize) as u8,
+            in_trench: in_trench(world, s),
         })
         .collect()
+}
+
+/// True if most of active members of squad stand in a trench
+fn in_trench(world: &World, squad: &oc_individual::squad::Squad) -> bool {
+    let actives: Vec<_> = squad
+        .members
+        .iter()
+        .filter(|i| world.individual(**i).status.is_target())
+        .collect();
+    let in_trench = actives.iter().filter(|i| world.in_trench(***i)).count();
+    !actives.is_empty() && in_trench * 2 > actives.len()
 }
 
 /// Smoke grenades owned by operational members of squad

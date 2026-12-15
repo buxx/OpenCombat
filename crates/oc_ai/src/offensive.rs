@@ -38,7 +38,8 @@ pub const CAPTURE_MOVE_TOLERANCE: Meters = Meters(10.0);
 /// enemy front), heads down, out of the firefight until the next wave (hiding individuals still
 /// fire on near enemies). A squad still moving to a cover finishes its move then hides there. A
 /// squad under fire out of cover first withdraws to a cover farther from the enemy (see
-/// [`combat::withdraw_cover`]).
+/// [`combat::withdraw_cover`]). A squad holding a trench stays in it (see
+/// [`combat::holds_trench`]).
 fn hold_orders(perception: &Perception, squad: &SquadView) -> Option<Vec<Order>> {
     let enemies = perception.enemies.iter().map(|e| e.position);
     let target = perception
@@ -216,6 +217,8 @@ mod tests {
                 under_fire: false,
                 smokes: 0,
                 vehicle: false,
+                members: 4,
+                in_trench: false,
             }],
             enemies: vec![],
             flags: vec![

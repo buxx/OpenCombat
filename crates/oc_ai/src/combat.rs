@@ -75,6 +75,10 @@ pub const SMOKE_EXPOSED_COVER: Cover = Cover(0.5);
 /// Distance (meters) from squad, toward the enemy, of the smoke screen
 pub const SMOKE_SCREEN_DISTANCE: Meters = Meters(20.0);
 
+/// Ratio of squad members (dead or alive, see [`SquadView::members`]) lost from which a squad in
+/// a trench leaves it (falls back, withdraws): below, it holds the trench
+pub const TRENCH_MAX_LOSSES: f32 = 0.7;
+
 /// Squad in combat
 #[derive(Debug, Clone, PartialEq)]
 pub struct Engagement {
@@ -468,11 +472,22 @@ fn taking_cover(squad: &SquadView) -> bool {
     )
 }
 
-/// True if squad is near a cover position
+/// True if squad stands in a trench and did not lose [`TRENCH_MAX_LOSSES`] of its members: it
+/// must not leave the trench (no fall back, no withdraw, no cover move)
+pub fn holds_trench(squad: &SquadView) -> bool {
+    if !squad.in_trench || squad.members == 0 {
+        return false;
+    }
+    let lost = squad.members.saturating_sub(squad.actives) as f32;
+    lost < squad.members as f32 * TRENCH_MAX_LOSSES
+}
+
+/// True if squad is near a cover position (or holds a trench, see [`holds_trench`])
 pub fn in_cover(perception: &Perception, squad: &SquadView) -> bool {
-    perception
-        .covers_of(squad.index)
-        .any(|c| perception.meters(c.position, squad.position) <= IN_COVER_DISTANCE)
+    holds_trench(squad)
+        || perception
+            .covers_of(squad.index)
+            .any(|c| perception.meters(c.position, squad.position) <= IN_COVER_DISTANCE)
 }
 
 /// Best cover position within [`COVER_SEARCH_DISTANCE`] of squad, not nearer than
@@ -572,12 +587,16 @@ pub fn move_to(
 
 /// Cover position to withdraw squad from the fight against `threat`: best cover (see
 /// [`cover_score`] without approach penalty) within [`WITHDRAW_SEARCH_DISTANCE`] of squad, at
-/// least [`WITHDRAW_MIN_GAIN`] meters farther from the threat, not crowded. None if no such cover.
+/// least [`WITHDRAW_MIN_GAIN`] meters farther from the threat, not crowded. None if no such cover
+/// or if squad holds a trench (see [`holds_trench`]).
 pub fn withdraw_cover<'a>(
     perception: &'a Perception,
     squad: &SquadView,
     threat: WorldVec2,
 ) -> Option<&'a Candidate> {
+    if holds_trench(squad) {
+        return None;
+    }
     let current = perception.meters(squad.position, threat);
     let score = |c: &Candidate| {
         defensive::kind_score(c) + defensive::cover_score(c)

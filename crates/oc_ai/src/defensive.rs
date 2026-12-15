@@ -318,7 +318,8 @@ fn defenders_orders<'a>(
 }
 
 /// Orders of a defender under fire which is in a poor position (see [`poor_position`]), or which lost too many members at a good position (see
-/// [`GOOD_POSITION_MAX_LOSSES`]): move to a cover farther from the threat (see
+/// [`GOOD_POSITION_MAX_LOSSES`]). A defender holding a trench never falls back (see
+/// [`combat::holds_trench`]): move to a cover farther from the threat (see
 /// [`combat::withdraw_cover`]) and defend there. A defender moving to its
 /// fall back position keeps its orders. None if defender holds its position.
 fn fall_back(
@@ -330,6 +331,9 @@ fn fall_back(
         return Some(squad.orders.clone());
     }
     let initial = *actives.entry(squad.index).or_insert(squad.actives);
+    if combat::holds_trench(squad) {
+        return None;
+    }
     if !squad.under_fire || !must_fall_back(perception, squad, initial) {
         return None;
     }
@@ -455,6 +459,8 @@ mod tests {
             under_fire: false,
             smokes: 0,
             vehicle: false,
+            members: 4,
+            in_trench: false,
         }
     }
 
@@ -797,6 +803,49 @@ mod tests {
 
         // Half of members lost: falls back
         perception.squads[0].actives = 2;
+        assert!(falls_back(&defensive.tick(&perception)));
+    }
+
+    #[test]
+    fn defender_holds_trench_until_seventy_percent_losses() {
+        let mut perception = perception(BattlePhase::Fight);
+        perception.squads[0].under_fire = true;
+        perception.squads[0].members = 10;
+        perception.squads[0].actives = 10;
+        perception.squads[0].in_trench = true;
+        perception.squads[0].orders = vec![Order::Defend(Direction::from_points2d(
+            Vec2::ZERO,
+            Vec2::new(0.0, -1.0),
+        ))];
+        perception.enemies = vec![EnemyView {
+            index: IndividualIndex(9),
+            position: WorldVec2::new(0.0, -80.0),
+            seen_by: vec![],
+        }];
+        perception.covers = vec![
+            // Current position: poor cover (trench not known as cover candidate)
+            (SquadIndex(0), candidate(0.0, 0.0, CandidateKind::Open, 0.1)),
+            // Farther from enemy: fall back position
+            (
+                SquadIndex(0),
+                candidate(10.0, 25.0, CandidateKind::Interior, 0.8),
+            ),
+        ];
+        let falls_back = |commands: &[Command]| {
+            matches!(
+                commands,
+                [Command::SetOrders(_, orders)] if matches!(orders.first(), Some(Order::MoveFastTo(_)))
+            )
+        };
+        let mut defensive = Defensive::default();
+        assert!(!falls_back(&defensive.tick(&perception)));
+
+        // Six members lost (60%): still holds the trench
+        perception.squads[0].actives = 4;
+        assert!(!falls_back(&defensive.tick(&perception)));
+
+        // Seven members lost (70%): falls back
+        perception.squads[0].actives = 3;
         assert!(falls_back(&defensive.tick(&perception)));
     }
 }

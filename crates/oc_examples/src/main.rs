@@ -16,6 +16,7 @@ struct Cli {
 #[derive(ValueEnum, Debug, Clone, Copy)]
 enum Example {
     AiFight,
+    AiTrench,
     Battle,
     Engaging,
     Height,
@@ -63,6 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match example {
         Example::AiFight => e::ai_fight::main(),
+        Example::AiTrench => e::ai_trench::main().map_err(Into::into),
         Example::Battle => e::battle::main(),
         Example::Engaging => e::engaging::main().map_err(Into::into),
         Example::Height => e::height::main(),

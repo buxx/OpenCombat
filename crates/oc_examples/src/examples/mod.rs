@@ -1,4 +1,5 @@
 pub mod ai_fight;
+pub mod ai_trench;
 pub mod battle;
 pub mod engaging;
 pub mod height;

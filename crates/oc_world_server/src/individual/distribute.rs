@@ -137,8 +137,9 @@ impl Processor<'_> {
         places
             .into_iter()
             .filter(|(member, position)| {
-                let member = self.world.individual(*member);
-                !position.almost_equal(member.position, POSITION_TOLERANCE)
+                let member_ = self.world.individual(*member);
+                !position.almost_equal(member_.position, POSITION_TOLERANCE)
+                    && !self.holds_trench(leader, *member)
             })
             .map(|(member, position)| (member, vec![Order::MoveTo(position)]))
             .collect()
@@ -211,6 +212,17 @@ impl Processor<'_> {
         distribution
     }
 
+    // FIXME BS NOW: extend to other natures ('hold' nature property ?)
+    /// True if `member` stands in a trench, like its squad `leader`: it keeps its trench place
+    /// instead of moving to its formation place (a formation is not shaped like a trench)
+    fn holds_trench(&self, leader: &Individual, member: IndividualIndex) -> bool {
+        let leader_in_trench = self
+            .world
+            .tile_nature(leader.tile)
+            .is_some_and(|n| self.world.mod_.nature(n).explosion_protection);
+        leader_in_trench && self.world.in_trench(member)
+    }
+
     /// Members hold the same `order` as leader, after moving to their place if needed
     fn hold_distribution(
         &self,
@@ -242,6 +254,8 @@ impl Processor<'_> {
                 let orders = if position.almost_equal(member_.position, POSITION_TOLERANCE)
                     // Already holding near its place: don't move for a small place change
                     || (holding && near(member_.position.into()))
+                    // A trench is not left for a formation place
+                    || self.holds_trench(leader, member)
                 {
                     vec![order.clone()]
                 } else if let Some(moving) = moving_near {
