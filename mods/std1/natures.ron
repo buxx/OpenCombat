@@ -311,7 +311,7 @@
         z: Meters(0.7),
         deny: [],
         crater: Mud,
-        hiding_save: 0.7,
+        hiding_save: 0.9,
         destruction_resistance: 0.3,
         crawling_opacity_bonus: 0.7,
         hiding_opacity_bonus: 0.7,
