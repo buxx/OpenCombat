@@ -3,6 +3,8 @@ use oc_individual::{
     BodyGesture, Gesture, Individual, IndividualIndex, Status, Update, behavior::Behavior,
 };
 use oc_root::physics::Meters;
+#[cfg(feature = "battle_instrument")]
+use oc_utils::let_some;
 use oc_world::World;
 
 use crate::{
@@ -181,6 +183,42 @@ impl<'a> Processor<'a> {
 
         tracing::trace!(name = "individual-step-updates", i=?self.i, updates=?updates);
         updates
+    }
+
+    // Warning: AI generated
+    /// Log (`battle_instrument`) individuals with a move intent which don't move (behavior is
+    /// not a move) or which move away from their move intent target
+    #[cfg(feature = "battle_instrument")]
+    fn instrument_reverse(
+        &self,
+        individual: &Individual,
+        intent: &oc_individual::behavior::Intent,
+        behavior: &Behavior,
+    ) {
+        use glam::Vec2;
+
+        let_some!((target, _) = intent.path(), return);
+        let position: Vec2 = individual.position.into();
+        let to_target = Vec2::from(target) - position;
+        let moving = match behavior {
+            Behavior::Walk(d, _) | Behavior::Run(d, _) | Behavior::Crawl(d, _) => Some(*d),
+            _ => None,
+        };
+        let reason = match moving {
+            None => "not-moving",
+            Some(direction) if Vec2::from(direction).dot(to_target) < 0.0 => "reverse",
+            Some(_) => return,
+        };
+        tracing::info!(
+            name = "battle-move-anomaly",
+            reason,
+            i = self.i.0,
+            x = position.x.round() as i32,
+            y = position.y.round() as i32,
+            tx = target.x.round() as i32,
+            ty = target.y.round() as i32,
+            behavior = ?behavior,
+        );
     }
 
     fn stunned(&self, updates: &mut Vec<runner::update::Update>, individual: &Individual) {

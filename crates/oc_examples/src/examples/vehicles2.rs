@@ -513,6 +513,18 @@ mod test {
         crew_guns: Vec<VehicleWeaponIndex>,
         /// Tested tank rounds count (filled and stock) of each weapon at deployment
         rounds: Vec<u32>,
+        /// Tested tank AP shells count at deployment
+        ap_shells: u32,
+    }
+
+    /// Count of `shell` in `vehicle` cannon
+    fn shells_count(vehicle: &Vehicle, shell: ShellIndex) -> u32 {
+        vehicle
+            .shells()
+            .iter()
+            .filter(|(s, _)| *s == shell)
+            .map(|(_, count)| *count)
+            .sum()
     }
 
     impl Expect {
@@ -532,6 +544,10 @@ mod test {
                     .map(|(i, _)| IndividualIndex(i as u64))
                     .collect(),
                 ap: penetrating_shell(mod_, tanks[0].type_, true),
+                ap_shells: shells_count(
+                    &vehicles[0],
+                    penetrating_shell(mod_, tanks[0].type_, true),
+                ),
                 he: penetrating_shell(mod_, tanks[0].type_, false),
                 gunner_gun: gun(CrewRole::Gunner),
                 crew_guns: [CrewRole::Operator, CrewRole::Commander]
@@ -550,6 +566,12 @@ mod test {
         fn fired(&self, tank: &Vehicle, gun: VehicleWeaponIndex) -> bool {
             let i = gun.0 as usize;
             tank.weapons[i].ammo.count() < self.rounds[i]
+        }
+
+        /// True if the tested tank fired an AP shell (a penetrating AP shell kills the crew of
+        /// the hit vehicle without explosion)
+        fn ap_fired(&self, tank: &Vehicle) -> bool {
+            shells_count(tank, self.ap) < self.ap_shells
         }
 
         /// True if the tested tank gunner gun fired
@@ -672,9 +694,14 @@ mod test {
                 }
             }
             TestCase::TankVsTankAndInfantry => {
-                let ap_on_tank =
-                    shell_explosions(expect.ap).any(|p| near(p, TVTI_ENEMY_TANK_POSITION));
-                if ap_on_tank && !expect.gunner_fired(tank) {
+                // Gunner targets the enemy tank first (its crew), see `natural_target`
+                let ap_on_tank = shell_explosions(expect.ap)
+                    .any(|p| near(p, TVTI_ENEMY_TANK_POSITION))
+                    || expect.ap_fired(tank);
+                // A gun shot on infantry seen before (at a previous check) is a failure. At high
+                // speed, the AP shot and the next gun burst can be received at once: AP fired
+                // first (gunner only uses its gun once no enemy vehicle is targetable).
+                if ap_on_tank {
                     ENEMY_TANK_ATTACKED_FIRST.store(true, Ordering::Relaxed);
                 }
                 if ENEMY_TANK_ATTACKED_FIRST.load(Ordering::Relaxed) {

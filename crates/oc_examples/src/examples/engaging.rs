@@ -128,6 +128,12 @@ const AT_SOLDIER: [f32; 3] = [250., 350., 0.];
 /// Enemy tank (without shells, to not fire back) at 40m (200px) of the soldier
 const AT_TANK_TYPE: &str = "M4 Sherman";
 const AT_TANK: [f32; 2] = [250., 150.];
+/// Bazooka team members: individuals 0 (gunner) and 1 (assistant)
+#[cfg(feature = "test")]
+const BT_TEAM: [oc_individual::IndividualIndex; 2] = [
+    oc_individual::IndividualIndex(0),
+    oc_individual::IndividualIndex(1),
+];
 /// Bazooka team (std1 mod "Bazooka team" squad)
 const BT_GUNNER_PRIMARY: &str = "M1 Carbine";
 const BT_GUNNER_MAGAZINE: &str = "M1Carbine15x";
@@ -744,6 +750,12 @@ fn on_spawn_projectile(projectile: On<InsertProjectileEvent>, mut state: ResMut<
     }
 }
 
+/// True if a bazooka team member fired a bullet (tank crew can fire its guns on the team)
+#[cfg(feature = "test")]
+fn bazooka_team_fired_bullet(state: &State) -> bool {
+    state.bullet_shooters.iter().any(|s| BT_TEAM.contains(s))
+}
+
 #[cfg(feature = "test")]
 fn tracking(
     mut state: ResMut<State>,
@@ -867,7 +879,7 @@ fn tracking(
             .vehicle(VehicleIndex(0))
             .is_some_and(|vehicle| vehicle.destroyed),
         TestCase::EngageTankOrderWithBazookaTeam => {
-            state.bullet_shooters.is_empty()
+            !bazooka_team_fired_bullet(&state)
                 && state
                     .shell_shooters
                     .contains(&oc_individual::IndividualIndex(0))
@@ -876,7 +888,7 @@ fn tracking(
                     .is_some_and(|s| s.elapsed().as_secs_f32() > BT_NO_BULLET_DURATION / speed)
         }
         TestCase::EngageLostTankWithBazookaTeam => {
-            state.bullet_shooters.is_empty()
+            !bazooka_team_fired_bullet(&state)
                 && state
                     .start
                     .is_some_and(|s| s.elapsed().as_secs_f32() > BT_NO_BULLET_DURATION / speed)

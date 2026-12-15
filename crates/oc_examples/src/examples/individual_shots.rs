@@ -115,7 +115,7 @@ fn individuals(
     let positions = match args.case {
         TestCase::SamePixel => vec![[151.0, 151.0, 0.0]],
         TestCase::InVolume => vec![[150.0, 150.0, 0.0]],
-        TestCase::DifferentTile => vec![[149.0, 149.0, 0.0]],
+        TestCase::DifferentTile => vec![[149.0, 149.9, 0.0]],
         TestCase::Above => vec![[151.0, 151.0, 0.0]],
         TestCase::AboveProne => vec![[151.0, 151.0, 0.0]],
         TestCase::NearRotatedProne => vec![[151.0, 151.0, 0.0]],
