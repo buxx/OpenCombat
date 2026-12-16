@@ -177,10 +177,19 @@ fn displayed_weapon<'a>(
 
 pub fn on_fire(
     projectile: On<InsertProjectileEvent>,
+    world: Res<World>,
     mapping: Res<EntityMapping<MuzzleFlashOf>>,
     mut flashes: Query<(&mut MuzzleFlash, &mut Visibility)>,
 ) {
     let_some!(shooter = projectile.1.shooter(), return);
+    // Embarked shooter: its (hidden, not oriented) sprite must not flash, the vehicle one does (see
+    // `on_vehicle_fire`)
+    true_!(
+        !world
+            .individual(shooter)
+            .is_some_and(|individual| individual.is_embarked()),
+        return
+    );
     let_some!(entity = mapping.get(&MuzzleFlashOf(shooter)), return);
     let_ok!((mut flash, mut visibility) = flashes.get_mut(*entity), return);
 
