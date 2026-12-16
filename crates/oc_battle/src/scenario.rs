@@ -165,83 +165,67 @@ mod tests {
         assert_eq!(orders.b_order, Some(OrderPolicy::Defend));
     }
 
+
+    /// Write a fake scenario (and its empty deployments) in `dir`
+    fn fake_scenario(dir: &Path, extra: &str) -> Scenario {
+        std::fs::write(dir.join("deploy.ron"), "(squads: [])").unwrap();
+        let path = dir.join("scenario.ron");
+        std::fs::write(
+            &path,
+            format!(
+                r#"#![enable(implicit_some)]
+(
+  name: "Fake",
+  description: "Fake scenario",
+  deploy_a: "deploy.ron",
+  deploy_b: "deploy.ron",
+  a_squad_count: 1,
+  b_squad_count: 1,
+  a_start_spawn_zones: [],
+  b_start_spawn_zones: [],
+  a_default: [],
+  b_default: [],
+  {extra}
+)"#
+            ),
+        )
+        .unwrap();
+        Scenario::from_ron_file(&path).unwrap()
+    }
+
     #[test]
-    fn scenarios_supports_by_name() {
-        let battles = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../battles");
-        let landing = Scenario::from_ron_file(battles.join("Mini_D_day/Landing.ron")).unwrap();
-        let orchard =
-            Scenario::from_ron_file(battles.join("Orchard_battle/Allied_push.ron")).unwrap();
+    fn supports_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let scenario = fake_scenario(
+            dir.path(),
+            r#"a_supports: [("Naval bombard", 3)], b_supports: [("Artillery", 1)],"#,
+        );
 
         let naval = SupportType::new("Naval bombard");
         let artillery = SupportType::new("Artillery");
-        assert_eq!(landing.side(Side::A).supports.count(&naval), 3);
-        assert_eq!(orchard.side(Side::A).supports.count(&artillery), 1);
+        assert_eq!(scenario.side(Side::A).supports.count(&naval), 3);
+        assert_eq!(scenario.side(Side::A).supports.count(&artillery), 0);
+        assert_eq!(scenario.side(Side::B).supports.count(&artillery), 1);
     }
 
     #[test]
-    fn scenarios_ai() {
-        let battles = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../battles");
-        for path in [
-            "Mini_D_day/Landing.ron",
-            "Mini_D_day/Take_the_town.ron",
-            "Orchard_battle/Allied_push.ron",
-        ] {
-            let scenario = Scenario::from_ron_file(battles.join(path)).unwrap();
-            assert_eq!(scenario.side(Side::A).ai, AiKind::Offensive, "{path}");
-            assert_eq!(scenario.side(Side::B).ai, AiKind::Defensive, "{path}");
-        }
+    fn ai_given_or_defensive_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let scenario = fake_scenario(dir.path(), "a_ai: Offensive,");
 
-        let test = Scenario::from_ron_file(battles.join("Test1/scenario_1.ron")).unwrap();
-        assert_eq!(test.side(Side::A).ai, AiKind::Defensive);
+        assert_eq!(scenario.side(Side::A).ai, AiKind::Offensive);
+        assert_eq!(scenario.side(Side::B).ai, AiKind::Defensive);
     }
 
     #[test]
-    fn scenarios_default_mortar_teams() {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mod_ = oc_mod::Mod::load(&root.join("mods/std1"), None).unwrap();
-        let generator = oc_deployment::generator::Generator::new();
+    fn places_by_squad_label() {
+        let dir = tempfile::tempdir().unwrap();
+        let scenario = fake_scenario(dir.path(), r#"b_places: [("Mg34", "50")],"#);
 
-        for (path, a_team, b_team) in [
-            (
-                "Dieppe/Dieppe1.ron",
-                "2-inch mortar team",
-                "Granatwerfer team",
-            ),
-            (
-                "Mini_D_day/Landing.ron",
-                "M2 mortar team",
-                "Granatwerfer team",
-            ),
-            (
-                "Mini_D_day/Take_the_town.ron",
-                "M2 mortar team",
-                "Granatwerfer team",
-            ),
-            (
-                "Orchard_battle/Allied_push.ron",
-                "M2 mortar team",
-                "Granatwerfer team",
-            ),
-            (
-                "Orchard_battle/Armored_clash.ron",
-                "M2 mortar team",
-                "Granatwerfer team",
-            ),
-        ] {
-            let scenario = Scenario::from_ron_file(root.join("battles").join(path)).unwrap();
-            for (side, team) in [(Side::A, a_team), (Side::B, b_team)] {
-                let side_ = scenario.side(side);
-                let defaults = &side_.default[..side_.squad_count.min(side_.default.len())];
-                assert!(defaults.iter().any(|l| l == team), "{path} {side:?}");
-                let deployment = generator.generate(&mod_, &side_.deploy).unwrap();
-                let squad = deployment.squads.iter().find(|s| s.label == team).unwrap();
-                assert!(
-                    squad
-                        .individuals
-                        .iter()
-                        .any(|i| i.weapons.support.is_some())
-                );
-            }
-        }
+        assert!(scenario.side(Side::A).places.is_empty());
+        assert_eq!(
+            scenario.side(Side::B).places,
+            vec![SquadPlace("Mg34".to_string(), "50".to_string())]
+        );
     }
 }

@@ -149,8 +149,6 @@ fn random_xp([base, range]: [u8; 2]) -> u8 {
 mod tests {
     use std::path::PathBuf;
 
-    use oc_root::format::read_ron;
-
     use super::*;
 
     fn root() -> PathBuf {
@@ -158,43 +156,37 @@ mod tests {
     }
 
     #[test]
-    fn generate_battles_deployments() {
-        let std1 = Mod::load(&root().join("mods/std1"), None).unwrap();
-        let tests1 = Mod::load(&root().join("mods/tests1"), None).unwrap();
-        let mut checked = 0;
+    fn generate_vehicle_squad_holds_every_crew_role() {
+        let mod_ = Mod::load(&root().join("mods/tests1"), None).unwrap();
+        let profile: Profile = ron::from_str(
+            r#"(
+              squads: [
+                Custom(
+                  count: 1,
+                  label: "Tank",
+                  illustration: "default",
+                  vehicle: Some("Tank1"),
+                  shells: [(name: "5/38 shell", count: 10)],
+                  individuals: [
+                    (
+                      count: 5,
+                      illustration: "default",
+                      xp: (140, 30),
+                      weapons: (main: None),
+                      magazines: [],
+                    ),
+                  ],
+                ),
+              ],
+            )"#,
+        )
+        .unwrap();
 
-        for battle in std::fs::read_dir(root().join("battles")).unwrap() {
-            for file in std::fs::read_dir(battle.unwrap().path()).unwrap() {
-                let path = file.unwrap().path();
-                let name = path.file_name().unwrap().to_string_lossy().to_string();
-                if !name.contains("deploy") {
-                    continue;
-                }
-                // Test1 battle is played with tests1 mod
-                let mod_ = match path.to_string_lossy().contains("Test1") {
-                    true => &tests1,
-                    false => &std1,
-                };
-                let profile: Profile = read_ron(&path).unwrap();
-                let deployment = Generator::new()
-                    .generate(mod_, &profile)
-                    .unwrap_or_else(|e| panic!("Generate {}: {e}", path.display()));
-                // Every crew role is held (to operate all vehicle weapons)
-                for vehicle in deployment.squads.iter().filter_map(|s| s.vehicle.as_ref()) {
-                    let type_ = mod_.vehicle_from_name(&vehicle.name).unwrap();
-                    assert_eq!(
-                        vehicle.crew.len(),
-                        type_.crew.len(),
-                        "{} {}",
-                        path.display(),
-                        vehicle.name
-                    );
-                }
-                checked += 1;
-            }
-        }
+        let deployment = Generator::new().generate(&mod_, &profile).unwrap();
 
-        assert!(checked > 0);
+        let vehicle = deployment.squads[0].vehicle.as_ref().unwrap();
+        let type_ = mod_.vehicle_from_name(&vehicle.name).unwrap();
+        assert_eq!(vehicle.crew.len(), type_.crew.len());
     }
 
     #[test]

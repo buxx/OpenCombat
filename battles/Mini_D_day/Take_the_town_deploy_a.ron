@@ -1,6 +1,7 @@
 (
   squads: [
-    Preset(label: "Rifle section", count: 15),
+    Preset(label: "Rifle section", count: 12),
+    Preset(label: "LMG squad", count: 4),
     Preset(label: "M2 mortar team", count: 2),
   ],
 )

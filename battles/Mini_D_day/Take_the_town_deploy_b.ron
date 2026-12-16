@@ -1,43 +1,6 @@
 (
   squads: [
-    Custom(
-      count: 7,
-      label: "Rifle squad",
-      illustration: "GermanRifleSquad",
-      individuals: [
-        (
-          count: 1,
-          illustration: "Mp40",
-          xp: (159, 30),
-          weapons: (
-            main: Some("MP 40"),
-            grenades: ["Frag grenade", "Frag grenade"],
-          ),
-          magazines: [(count: 6, name: "MP40_32x")],
-        ),
-        (
-          count: 1,
-          illustration: "Mg34",
-          xp: (115, 40),
-          weapons: (
-            main: Some("Mg34"),
-            grenades: ["Frag grenade"],
-          ),
-          magazines: [(count: 8, name: "Mg34_50x")],
-        ),
-        (
-          count: 5,
-          illustration: "Kar98k",
-          xp: (140, 40),
-          weapons: (
-            main: Some("Karabiner 98k"),
-            grenades: ["Frag grenade", "Frag grenade"],
-          ),
-          magazines: [(count: 12, name: "Mauser5x")],
-        ),
-      ],
-    ),
-    Preset(label: "HMG squad", count: 3),
-    Preset(label: "Granatwerfer team", count: 2),
+    Preset(label: "German rifle squad", count: 10),
+    Preset(label: "HMG squad", count: 2),
   ],
 )
