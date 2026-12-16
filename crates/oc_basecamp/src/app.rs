@@ -19,6 +19,7 @@ use crate::{
     page::Page,
     pages::PageContext,
     replays::Record,
+    upgrade,
 };
 
 pub struct App {
@@ -204,6 +205,13 @@ impl App {
                 });
             });
         });
+
+        // Player files saved by previous game versions (before games and minimaps are loaded)
+        let report = upgrade::upgrade_all(&self.app_dir);
+        for upgraded in report.upgraded {
+            println!("{upgraded}");
+        }
+        self.errors.extend(report.errors);
 
         let (battles, errors) = battle::load_all();
         self.battles = battles;

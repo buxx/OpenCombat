@@ -47,6 +47,7 @@ fn replays_page_lists_records() {
             name: "demo2".into(),
             version: 3,
         },
+        game_version: None,
     };
     oc_replay::Writer::create(&records.join("a.ocrec"), &header)
         .unwrap()

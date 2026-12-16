@@ -24,3 +24,7 @@ ctrlc.workspace = true
 [[bin]]
 name = "oc_record"
 path = "src/bin/oc_record.rs"
+
+[dev-dependencies]
+oc_world = { path = "../oc_world" }
+tempfile.workspace = true

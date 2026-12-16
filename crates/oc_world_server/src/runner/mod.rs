@@ -1,4 +1,3 @@
-use oc_root::format::RkyvFile;
 use oc_utils::true_;
 use std::{
     sync::{
@@ -176,7 +175,8 @@ impl<E: Client> Runner<E> {
         match &self.end {
             EndPolicy::None => {}
             EndPolicy::SaveMapPersistTo(path) => {
-                if let Err(error) = snapshot::State::from(world).save(path) {
+                if let Err(error) = oc_world::versioning::write(&snapshot::State::from(world), path)
+                {
                     tracing::error!("Save map persist: {error}");
                 }
             }

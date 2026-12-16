@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use directories::UserDirs;
 use oc_root::{
-    format::{FileError, read_ron, write_ron},
-    side::Side,
+    format::FileError,
+    side::{BySide, Side},
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
+
+pub mod versioning;
 
 const GAMES_PARENT_FOLDER: &str = "Games";
 const APP_FOLDER: &str = "Open Combat";
@@ -24,6 +26,8 @@ pub enum Error {
     NoHome,
     #[error(transparent)]
     File(#[from] FileError),
+    #[error(transparent)]
+    Version(#[from] versioning::VersionError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +49,12 @@ pub struct BattleGame {
     pub modified: DateTime<Utc>,
     #[serde(default)]
     pub status: BattleStatus,
+    /// Dead individuals count of each side (updated at battle end)
+    #[serde(default)]
+    pub deaths: BySide<usize>,
+    /// Spawn zones owned by each side at last battle end (`None` before first battle)
+    #[serde(default)]
+    pub spawns: Option<BySide<Vec<String>>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +101,8 @@ impl BattleGame {
             created: now,
             modified: now,
             status: BattleStatus::Fresh,
+            deaths: BySide::default(),
+            spawns: None,
         }
     }
 
@@ -166,7 +178,7 @@ impl Game {
 
     pub fn save(&self, app_dir: &Path) -> Result<PathBuf, Error> {
         let path = self.path(app_dir);
-        write_ron(&path, self)?;
+        versioning::write(&path, self)?;
         Ok(path)
     }
 }
@@ -179,15 +191,22 @@ pub fn load_all(app_dir: &Path) -> (Vec<Game>, Vec<String>) {
     let files = battle_game_files(&games_dir, &mut errors);
 
     for path in files {
-        match load(&path) {
+        match versioning::read(&path) {
             Ok(game) => games.push(game),
-            Err(error) => errors.push(error.to_string()),
+            Err(error) => errors.push(format!("Game '{}': {error}", path.display())),
         }
     }
 
     games.sort_by_key(|Game::Battle(game)| std::cmp::Reverse(game.modified));
 
     (games, errors)
+}
+
+/// Every game file (and errors)
+pub fn game_files(app_dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
+    let mut errors = vec![];
+    let files = battle_game_files(&games_dir(app_dir), &mut errors);
+    (files, errors)
 }
 
 /// Battle game files: `<games_dir>/Battle/<mod>/<battle>/<scenario>/<uuid>/game.ron`.
@@ -210,10 +229,6 @@ fn battle_game_files(games_dir: &Path, errors: &mut Vec<String>) -> Vec<PathBuf>
             vec![]
         }
     }
-}
-
-fn load(path: &Path) -> Result<Game, Error> {
-    Ok(read_ron(path)?)
 }
 
 /// Protect from battle or scenario which own "/" in its name

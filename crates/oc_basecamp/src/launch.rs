@@ -1,4 +1,3 @@
-use oc_root::format::RkyvFile;
 use std::{
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -11,7 +10,7 @@ use oc_battle::SquadPlace;
 use oc_deployment::deployment::{Deployment, individual::Status, weapon::Weapons};
 use oc_game::Game;
 use oc_mod::Mod;
-use oc_root::side::Side;
+use oc_root::side::{BySide, Side};
 use oc_root::uuids::SquadUuid;
 use oc_world::{
     snapshot::{IndividualState, State},
@@ -124,11 +123,12 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
     }
 
     let state = dir.join(WORLD_STATE_FILE);
+    let Game::Battle(battle_game) = game;
     let (spawns_a, spawns_b) = battle_spawn_zones(
-        &state,
+        battle_game.spawns.as_ref(),
         &scenario.side(Side::A).start_spawn_zones,
         &scenario.side(Side::B).start_spawn_zones,
-    )?;
+    );
     let spawns = |zones: &[SpawnZoneName]| {
         zones
             .iter()
@@ -216,20 +216,20 @@ pub fn start(ctx: &PageContext) -> Result<Child, String> {
         .map_err(|e| format!("Start {}: {e}", command.get_program().display()))
 }
 
-/// Spawn zones owned by side A and B at battle start: from world state saved by previous battle
-/// (`state` file) when it exists, elsewhere scenario start spawn zones.
+/// Spawn zones owned by side A and B at battle start: the ones owned at previous battle end
+/// (`game_spawns`) when any, elsewhere scenario start spawn zones.
 fn battle_spawn_zones(
-    state: &Path,
+    game_spawns: Option<&BySide<Vec<String>>>,
     a_start: &[SpawnZoneName],
     b_start: &[SpawnZoneName],
-) -> Result<(Vec<SpawnZoneName>, Vec<SpawnZoneName>), String> {
-    if !state.is_file() {
-        return Ok((a_start.to_vec(), b_start.to_vec()));
+) -> (Vec<SpawnZoneName>, Vec<SpawnZoneName>) {
+    match game_spawns {
+        Some(spawns) => {
+            let names = |names: &[String]| names.iter().cloned().map(SpawnZoneName).collect();
+            (names(&spawns.a), names(&spawns.b))
+        }
+        None => (a_start.to_vec(), b_start.to_vec()),
     }
-
-    let state =
-        State::load(state).map_err(|e| format!("Load world state '{}': {e}", state.display()))?;
-    Ok((state.spawns.a, state.spawns.b))
 }
 
 /// Battle gui binary: next to current executable, elsewhere from PATH
@@ -330,6 +330,13 @@ pub fn apply_world_state(app_dir: &Path, game: &mut Game, state: &State) -> Resu
     }
     deaths.save(&dir)?;
 
+    battle.deaths = deaths.counts();
+    battle.spawns = Some(
+        state
+            .spawns
+            .as_ref()
+            .map(|zones| zones.iter().map(|zone| zone.0.clone()).collect()),
+    );
     battle.update_status(state.flags.iter().map(|(_, ownership)| ownership.owner()));
 
     Ok(())
@@ -385,9 +392,6 @@ fn write_battle_deployment(
 
 #[cfg(test)]
 mod tests {
-    use oc_root::side::BySide;
-    use oc_world::flag::Flags;
-
     use super::*;
 
     fn names(values: &[&str]) -> Vec<SpawnZoneName> {
@@ -432,32 +436,17 @@ mod tests {
 
     #[test]
     fn first_battle_uses_scenario_start_spawn_zones() {
-        let dir = tempfile::tempdir().unwrap();
-        let state = dir.path().join(WORLD_STATE_FILE);
+        let spawns = battle_spawn_zones(None, &names(&["A1"]), &names(&["B1", "B2"]));
 
-        let spawns = battle_spawn_zones(&state, &names(&["A1"]), &names(&["B1", "B2"]));
-
-        assert_eq!(spawns, Ok((names(&["A1"]), names(&["B1", "B2"]))));
+        assert_eq!(spawns, (names(&["A1"]), names(&["B1", "B2"])));
     }
 
     #[test]
-    fn next_battle_uses_world_state_spawn_zones() {
-        let dir = tempfile::tempdir().unwrap();
-        let state = dir.path().join(WORLD_STATE_FILE);
-        State::new(
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            BySide::new(names(&["A1", "B1"]), names(&["B2"])),
-            vec![],
-            Flags::default(),
-        )
-        .save(&state)
-        .unwrap();
+    fn next_battle_uses_previous_battle_spawn_zones() {
+        let previous = BySide::new(vec!["A1".into(), "B1".into()], vec!["B2".into()]);
 
-        let spawns = battle_spawn_zones(&state, &names(&["A1"]), &names(&["B1", "B2"]));
+        let spawns = battle_spawn_zones(Some(&previous), &names(&["A1"]), &names(&["B1", "B2"]));
 
-        assert_eq!(spawns, Ok((names(&["A1", "B1"]), names(&["B2"]))));
+        assert_eq!(spawns, (names(&["A1", "B1"]), names(&["B2"])));
     }
 }

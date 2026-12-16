@@ -35,6 +35,11 @@ record file *args:
 record-embedded file *args:
     cargo run --bin oc_battle_gui -- embedded {{ args }} --record {{ file }}
 
+# Upgrade player files (games, world states, records, cache) to current game version. Optional
+# argument: application folder (default: the one in user home)
+upgrade *args:
+    cargo run -p oc_basecamp --bin oc_upgrade -- {{ args }}
+
 replay file *args:
     cargo run --bin oc_battle_gui -- replay {{ file }} {{ args }}
 
@@ -88,6 +93,21 @@ example-stress *args:
 
 test:
     cargo nextest run
+    just test-revisions
+    just test-migrations
+
+# Check versioned files (game.ron, world.ocws, records) fixtures: fails if a type changed without
+# a new revision, or if a revision has no fixture
+test-revisions:
+    cargo test -p oc_game --lib versioning::fixtures
+    cargo test -p oc_world --features tests --lib versioning::fixtures
+    cargo test -p oc_replay --lib versioning::fixtures
+
+# Run all versioned files tests (fixtures and migrations between revisions)
+test-migrations:
+    cargo test -p oc_game --lib versioning
+    cargo test -p oc_world --features tests --lib versioning
+    cargo test -p oc_replay --lib versioning
 
 # speed: when not empty, run tests with OC_SPEED=100. jobs: number of tests run in parallel
 test-e2e speed="" jobs="4":

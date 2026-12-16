@@ -6,7 +6,7 @@ use oc_mod::Mod;
 use oc_projectile::Projectile;
 use oc_root::{WorldConfig, battle::BattlePhase, side::BySide};
 use oc_world::{
-    snapshot::{Snapshot, State},
+    snapshot::Snapshot,
     spawn::SpawnZoneName,
     support::Supports,
     tile::{AlteredTile, Tile},
@@ -132,8 +132,9 @@ where
             uuids: Default::default(),
         };
         if let Some(path) = &self.persisted {
-            let state = State::load(path)?;
-            oc_world_server::generate::apply_persisted_map(&mut snapshot, state)
+            let state = oc_world::versioning::read(path)
+                .map_err(|e| Error::Persist(path.clone(), e.into()))?;
+            oc_world_server::generate::apply_from_persisted_map(&mut snapshot, state)
                 .map_err(|e| Error::Persist(path.clone(), e))?;
         }
         oc_world_server::generate::apply_orders(&mut snapshot, mod_);

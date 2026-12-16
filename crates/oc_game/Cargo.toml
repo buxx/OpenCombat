@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 oc_root = { path = "../oc_root" }
+oc_world = { path = "../oc_world" }
 serde = { workspace = true, features = ["derive"] }
 directories.workspace = true
 glob.workspace = true

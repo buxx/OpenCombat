@@ -8,7 +8,6 @@ use oc_deployment::deployment::{
 };
 use oc_individual::IndividualIndex;
 use oc_mod::Mod;
-use oc_root::format::RkyvFile;
 use oc_root::ids::Ids;
 use oc_root::uuids::SquadUuid;
 use oc_root::{
@@ -26,6 +25,7 @@ use oc_world::{
     snapshot::{Snapshot, State},
     spawn::SpawnZone,
     support::Supports,
+    versioning::StateFileError,
 };
 
 use crate::{index::Indexes, individual, runner::update::Update};
@@ -170,10 +170,17 @@ impl Generate {
             .with_supports(self.supports.clone())
             .with_phase(BattlePhase::Deployment);
         if let Some(path) = &self.persisted {
-            let state =
-                State::load(path).context(format!("Load persisted map {}", path.display()))?;
-            apply_persisted_map(&mut snapshot, state)
-                .context(format!("Apply persisted map {}", path.display()))?;
+            match oc_world::versioning::read(path) {
+                Ok(state) => apply_from_persisted_map(&mut snapshot, state)
+                    .context(format!("Apply persisted map {}", path.display()))?,
+                // Saved by another game version: battle starts on the pristine map
+                Err(error @ StateFileError::Incompatible { .. }) => {
+                    tracing::warn!("Persisted map ignored: {error}")
+                }
+                Err(error) => {
+                    return Err(error).context(format!("Load persisted map {}", path.display()));
+                }
+            }
         }
         snapshot.spawns = deployments
             .as_ref()
@@ -188,7 +195,7 @@ impl Generate {
 }
 
 /// Replace snapshot altered tiles, decor, craters and wrecks by persisted ones
-pub fn apply_persisted_map(snapshot: &mut Snapshot, state: State) -> anyhow::Result<()> {
+pub fn apply_from_persisted_map(snapshot: &mut Snapshot, state: State) -> anyhow::Result<()> {
     let expected = snapshot.tiles.len();
     for (name, len) in [
         ("altered tiles", state.altered_tiles.len()),

@@ -77,10 +77,9 @@ impl Args {
         }
 
         let (roots, connect) = match self.mode {
-            None => (Roots::under(&Roots::default_data_dir())?, None),
+            None => (client_roots(None)?, None),
             Some(Mode::Network { address, data_dir }) => {
-                let data_dir = data_dir.unwrap_or_else(Roots::default_data_dir);
-                (Roots::under(&data_dir)?, Some(Connect::Network(address)))
+                (client_roots(data_dir)?, Some(Connect::Network(address)))
             }
             Some(Mode::Replay { .. }) => unreachable!("Replay mode is handled before"),
             Some(Mode::Embedded(args)) => {
@@ -101,6 +100,16 @@ impl Args {
             .see_all_enemies(self.see_all_enemies)
             .build())
     }
+}
+
+/// Network client roots under `data_dir` (default: user data dir), with derived files and archives
+/// emptied when downloaded by another game version
+fn client_roots(data_dir: Option<PathBuf>) -> anyhow::Result<Roots> {
+    let roots = Roots::under(&data_dir.unwrap_or_else(Roots::default_data_dir))?;
+    roots
+        .ensure_cache_version()
+        .map_err(|e| anyhow::anyhow!("Check cache version of {}: {e}", roots.derived.display()))?;
+    Ok(roots)
 }
 
 fn replay_config(

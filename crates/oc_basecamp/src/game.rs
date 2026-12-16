@@ -1,16 +1,13 @@
 //! Game lifecycle: creation (when player choose its side), opening, update after a battle
-use oc_root::format::RkyvFile;
 use std::path::{Path, PathBuf};
 
 use oc_deployment::generator::Generator;
 use oc_game::{BattleGame, Game};
 use oc_mod::Mod;
 use oc_root::side::Side;
-use oc_world::snapshot::State;
 
 use crate::{
     battle::{Battle, Scenario},
-    deaths::Deaths,
     launch::{self, WORLD_STATE_FILE},
     minimap,
     mods::{MODS_FOLDER, ModInfo},
@@ -115,7 +112,7 @@ pub fn open(ctx: &mut PageContext, scenario: &Scenario, game: Game) -> Result<()
     let side = battle_game.side;
     let dir = game.dir(ctx.app_dir);
     let deployment = launch::load_deployment(&dir, side)?;
-    *ctx.deaths = Deaths::load(&dir)?.counts();
+    *ctx.deaths = battle_game.deaths;
 
     let scenario_side = scenario.side(side);
     let (count, defaults) = (scenario_side.squad_count, &scenario_side.default);
@@ -135,8 +132,8 @@ pub fn after_battle(
     battle: &Battle,
     mod_: &ModInfo,
 ) -> Result<(), String> {
-    let state =
-        State::load(&game.dir(app_dir).join(WORLD_STATE_FILE)).map_err(|e| e.to_string())?;
+    let state = oc_world::versioning::read(&game.dir(app_dir).join(WORLD_STATE_FILE))
+        .map_err(|e| e.to_string())?;
 
     launch::apply_world_state(app_dir, game, &state)?;
     minimap::generate_with_zones(

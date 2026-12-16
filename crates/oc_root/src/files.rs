@@ -178,8 +178,17 @@ impl Roots {
         }
     }
 
-    /// Create directories the server writes into
+    /// Empty derived files and archives directories when filled by another game version (see
+    /// [`crate::cache`])
+    pub fn ensure_cache_version(&self) -> std::io::Result<()> {
+        crate::cache::ensure_version(&self.derived)?;
+        crate::cache::ensure_version(&self.archives)?;
+        Ok(())
+    }
+
+    /// Create directories the server writes into (emptied when filled by another game version)
     pub fn ensure_server_dirs(&self) -> std::io::Result<()> {
+        self.ensure_cache_version()?;
         for dir in [
             self.derived.join("mods"),
             self.derived.join("worlds"),

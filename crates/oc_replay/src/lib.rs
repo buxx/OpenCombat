@@ -15,8 +15,10 @@ use oc_root::{
     side::Side,
 };
 
-const MAGIC: &[u8; 5] = b"OCREC";
-const VERSION: u8 = 4;
+pub mod versioning;
+
+use versioning::{GAME_VERSION, MAGIC, VERSION};
+
 const SIDE_A: u8 = 0;
 const SIDE_B: u8 = 1;
 const SERVER: u8 = 0;
@@ -30,8 +32,12 @@ pub enum Error {
     Io(#[from] io::Error),
     #[error("Not a record file")]
     NotARecord,
-    #[error("Unsupported version {0} (expected {1})")]
-    UnsupportedVersion(u8, u8),
+    #[error(
+        "Unsupported record version {0} (readable: {oldest}..={current}), recorded with another game version",
+        oldest = versioning::OLDEST_READABLE_VERSION,
+        current = versioning::VERSION
+    )]
+    UnsupportedVersion(u8),
     #[error("Invalid header: {0}")]
     Header(String),
     #[error("Encode/decode message: {0}")]
@@ -51,6 +57,8 @@ pub struct Header {
     pub mod_: Named,
     /// Map during record
     pub map: Named,
+    /// Game version which recorded
+    pub game_version: Option<String>,
 }
 
 /// Name and version of a mod or a map
@@ -85,6 +93,7 @@ impl Header {
                 name: config.meta.name.clone(),
                 version: config.meta.revision,
             },
+            game_version: Some(GAME_VERSION.to_string()),
         }
     }
 }
@@ -136,6 +145,11 @@ impl Writer {
             write_str(&mut file, &named.name)?;
             file.write_all(&named.version.to_le_bytes())?;
         }
+        // Empty when unknown
+        write_str(
+            &mut file,
+            header.game_version.as_deref().unwrap_or_default(),
+        )?;
 
         Ok(Self { file })
     }
@@ -258,14 +272,8 @@ impl Reader {
     pub fn open(path: &Path) -> Result<Self, Error> {
         let mut file = BufReader::new(File::open(path)?);
 
-        let mut magic = [0u8; 6];
-        file.read_exact(&mut magic)?;
-        if &magic[..5] != MAGIC {
-            return Err(Error::NotARecord);
-        }
-        if magic[5] != VERSION {
-            return Err(Error::UnsupportedVersion(magic[5], VERSION));
-        }
+        let version = versioning::read_version(&mut file)?;
+        versioning::check(version)?;
 
         let side = match read_array::<1>(&mut file)?[0] {
             SIDE_A => Side::A,
@@ -297,6 +305,7 @@ impl Reader {
             })
         };
         let (mod_, map) = (named()?, named()?);
+        let game_version = versioning::read_game_version(version, &mut file)?;
 
         Ok(Self {
             file,
@@ -306,6 +315,7 @@ impl Reader {
                 recorded,
                 mod_,
                 map,
+                game_version,
             },
         })
     }
@@ -418,6 +428,7 @@ mod tests {
                 name: "demo2".into(),
                 version: 7,
             },
+            game_version: Some(GAME_VERSION.to_string()),
         };
         let messages = [
             ToClient::Elapsed(Duration::from_secs(1), Duration::from_secs(60)),
@@ -438,6 +449,7 @@ mod tests {
         assert_eq!(reader.header().recorded, 1_700_000_000);
         assert_eq!(reader.header().mod_.to_string(), "std1@3");
         assert_eq!(reader.header().map.to_string(), "demo2@7");
+        assert_eq!(reader.header().game_version.as_deref(), Some(GAME_VERSION));
         assert!(matches!(
             &reader.header().source,
             Source::Local(roots) if roots.worlds == Path::new("/worlds")
@@ -454,5 +466,38 @@ mod tests {
             frames[1].message,
             ToClient::Elapsed(elapsed, _) if elapsed == Duration::from_secs(2)
         ));
+    }
+
+    #[test]
+    fn version_4_record_is_read() {
+        let path = std::env::temp_dir().join(format!("oc_replay_v4_{}.ocrec", std::process::id()));
+        let header = Header {
+            side: Side::A,
+            source: Source::Server("127.0.0.1:4255".parse().unwrap()),
+            recorded: 1_700_000_000,
+            mod_: Named {
+                name: "std1".into(),
+                version: 3,
+            },
+            map: Named {
+                name: "demo2".into(),
+                version: 7,
+            },
+            game_version: None,
+        };
+        let mut writer = Writer::create(&path, &header).unwrap();
+        writer.flush().unwrap();
+        drop(writer);
+        // Version 4 has no game version at header end
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[MAGIC.len()] = 4;
+        // (empty game version: only its length)
+        bytes.truncate(bytes.len() - 4);
+        std::fs::write(&path, bytes).unwrap();
+
+        let header = Reader::read_header(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(header.map.to_string(), "demo2@7");
+        assert_eq!(header.game_version, None);
     }
 }

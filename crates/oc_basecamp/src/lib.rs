@@ -12,6 +12,7 @@ mod mods;
 pub mod page;
 mod pages;
 mod replays;
+pub mod upgrade;
 
 pub const UI_ZOOM: f32 = 1.25;
 

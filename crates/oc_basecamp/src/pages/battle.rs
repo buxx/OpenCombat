@@ -104,13 +104,13 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
             ctx.game_name.clear();
             Some(Page::NewBattle)
         }
-        Action::Open(game) => open(ctx, game),
+        Action::Open(game) => open(ctx, *game),
     }
 }
 
 enum Action {
     NewGame,
-    Open(Game),
+    Open(Box<Game>),
 }
 
 fn open(ctx: &mut PageContext, game: Game) -> Option<Page> {
@@ -290,7 +290,7 @@ fn games_section(
             .on_hover_text("Continue this game")
             .clicked()
         {
-            next = Some(Action::Open(game.clone()));
+            next = Some(Action::Open(Box::new(game.clone())));
         }
     }
     if !any {

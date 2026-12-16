@@ -1,0 +1,11 @@
+Battle(BattleGame(
+    id: "6f1c5a3e-3f0a-4c4e-9a52-1d1f6b0c2a11",
+    name: Some("Fixture"),
+    mod_name: "std1",
+    battle_name: "Demo2",
+    scenario_name: "Scenario 1",
+    side: b,
+    created: "2026-01-01T10:00:00Z",
+    modified: "2026-01-02T10:00:00Z",
+    status: InProgress(2),
+))
