@@ -635,5 +635,11 @@ test-all-headless:
     just test
     just test-e2e-headless fast
 
+release level *args:
+    # Dry-run first to fail early (dirty tree, wrong branch...) before the long tests
+    cargo release "{{ level }}" {{ args }}
+    just test-all-headless
+    cargo release "{{ level }}" --execute --no-confirm {{ args }}
+
 list:
     just --list
