@@ -393,9 +393,17 @@ pub fn on_click(
     parents: Query<&ChildOf>,
     network: Res<crate::network::state::State>,
     input: Res<crate::ingame::input::State>,
+    entities: Query<Entity>,
 ) {
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
+
+    // Prevent drop order while moving cursor to place it
+    if !entities.contains(click.event_target()) {
+        tracing::trace!(name = "ingame-input-left-click-order-ignore-despawned-target");
+        click.propagate(false);
+        return;
+    }
 
     // Release after a map drag (right, or ctrl + left) is not an order click: keep pending orders
     if input.dragged(click.button) {

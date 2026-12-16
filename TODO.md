@@ -17,5 +17,4 @@ dieppe :
 ---
 
 - Les shell (ex. artillerie) font un trop gros carnage
-- il y a un bug, juste quand click sur ordre du menu, parfois l'ordre est donné et posé directement (pas le temps de le placer)
 - le sprite de feu quand vehicle tire gun n'est pas au bon endroit (tjs Nord)
