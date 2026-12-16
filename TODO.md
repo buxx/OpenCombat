@@ -9,11 +9,13 @@ dieppe :
 ----
 
 - Ca touche encore trop bien mais : cette fois il faut augmenter les saves des tuiles (pas forcément qsue quand hided)
-- Touche maj au lieu de CTRL pour plusieurs ordres (et relacher MAJ dois appliquer les ordres)
 - Implémenter le surrender
 - Trouver un moyen de donner quelques tuiles de spawn en plus ? Là où progression même si pas capturé de flag ?
-- LEs tranchés ne protèges pas assez des balles
-- IA se replie alors qu'elle est dans les tranchées
-- Corps a corps
-- Il reste parfois des soldats qui reste a rien faire malgrès ordre. Claude : jouer des parties IA vs IA et observer indiviuals si ça leur arrive
+- y LEs tranchés ne protèges pas assez des balles
 - Lister et implémenter le versionning là où il y en a besoin (saved games, etc)
+
+---
+
+- Les shell (ex. artillerie) font un trop gros carnage
+- il y a un bug, juste quand click sur ordre du menu, parfois l'ordre est donné et posé directement (pas le temps de le placer)
+- le sprite de feu quand vehicle tire gun n'est pas au bon endroit (tjs Nord)
