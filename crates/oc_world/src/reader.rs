@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     place::{Place, PlaceName},
-    spawn::SpawnZoneName,
+    spawn::{SpawnZoneName, duplicated_spawn_zone},
     tile::Tile,
 };
 use oc_geo::tile::WorldTileIndex;
@@ -50,6 +50,8 @@ pub enum MapReaderError {
     TileSetNotFound(String),
     #[error("Invalid tile set: {0}")]
     InvalidTileSet(String),
+    #[error("More than one spawn zone named '{0}'")]
+    DuplicatedSpawnZone(String),
     #[error("Tile error: {0}")]
     TileError(String),
     #[error("Terrain tile error: {0}")]
@@ -231,36 +233,17 @@ impl MapReader {
         let mut spawn_zones = vec![];
 
         for object in self.spawn_zones_layer()?.objects() {
-            let name = SpawnZoneName(object.name.to_string());
             let start = WorldVec2::new(object.x, object.y);
-
-            spawn_zones.push(match &object.shape {
-                tiled::ObjectShape::Rect { width, height } => {
-                    let (x, y) = (start.x, start.y);
-                    let points = vec![
-                        WorldVec2::new(x, y),
-                        WorldVec2::new(x + width, y),
-                        WorldVec2::new(x + width, y + height),
-                        WorldVec2::new(x, y + height),
-                    ];
-
-                    SpawnZone {
-                        name,
-                        start,
-                        points,
-                    }
-                }
+            let point = |x: f32, y: f32| WorldVec2::new(start.x + x, start.y + y);
+            let points = match &object.shape {
+                tiled::ObjectShape::Rect { width, height } => vec![
+                    start,
+                    point(*width, 0.),
+                    point(*width, *height),
+                    point(0., *height),
+                ],
                 tiled::ObjectShape::Polygon { points } => {
-                    let points: Vec<WorldVec2> = points
-                        .iter()
-                        .map(|(x, y)| WorldVec2::new(start.x + x, start.y + y))
-                        .collect();
-
-                    SpawnZone {
-                        name,
-                        start,
-                        points,
-                    }
+                    points.iter().map(|(x, y)| point(*x, *y)).collect()
                 }
                 _ => {
                     return Result::Err(MapReaderError::InvalidLayer(format!(
@@ -268,7 +251,17 @@ impl MapReader {
                         SPAWN_ZONES_LAYER_NAME,
                     )));
                 }
+            };
+
+            spawn_zones.push(SpawnZone {
+                name: SpawnZoneName::new(&object.name),
+                start,
+                points,
             })
+        }
+
+        if let Some(name) = duplicated_spawn_zone(&spawn_zones) {
+            return Err(MapReaderError::DuplicatedSpawnZone(name.0.clone()));
         }
 
         Ok(spawn_zones)

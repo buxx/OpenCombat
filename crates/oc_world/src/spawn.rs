@@ -48,6 +48,11 @@ impl SpawnZone {
     }
 }
 
+pub fn duplicated_spawn_zone(zones: &[SpawnZone]) -> Option<&SpawnZoneName> {
+    let mut names = zones.iter().map(|zone| &zone.name);
+    names.find(|name| zones.iter().filter(|zone| zone.name == **name).count() > 1)
+}
+
 /// Zones given to both sides are disputed: they are owned by none of them
 pub fn exclusive_spawn_zones(zones: &BySide<Vec<SpawnZone>>) -> BySide<Vec<SpawnZone>> {
     BySide::from_fn(|side| {
@@ -153,6 +158,18 @@ mod tests {
         assert_eq!(
             owned_spawn_zones(&zones, &b_owned, &flags, Side::B),
             names(&["Z2"])
+        );
+    }
+
+    #[test]
+    fn duplicated_zone_name() {
+        let unique = [zone("Z1", 0.), zone("Z2", 200.)];
+        let duplicated = [zone("Z1", 0.), zone("Z2", 200.), zone("Z2", 400.)];
+
+        assert_eq!(duplicated_spawn_zone(&unique), None);
+        assert_eq!(
+            duplicated_spawn_zone(&duplicated),
+            Some(&SpawnZoneName::new("Z2"))
         );
     }
 

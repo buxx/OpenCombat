@@ -1757,7 +1757,7 @@
   <object id="55" name="NorthEstCorner" x="2525" y="0">
    <polygon points="0,0 930,0 930,1500 325,1200 325,750 -25,600 0,500"/>
   </object>
-  <object id="56" name="WestRoad" x="3455" y="1500">
+  <object id="56" name="EstRoad" x="3455" y="1500">
    <polygon points="0,0 -279.996,-138.84 -375,0 -530,50 -635,195 -635,810 -905,1850 0,1600"/>
   </object>
   <object id="57" name="WoodsEnd" x="750" y="2300">
