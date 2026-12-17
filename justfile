@@ -188,6 +188,7 @@ test-e2e speed="" jobs="4":
         test-mortars-engage-moving-target
         test-mortars-grw34-reserve-assistant
         test-height-climb
+        test-ai-tank-hunt
         test-ai-trench-hold
         test-melee-kill
         test-vehicles-tank-move-forward
@@ -469,6 +470,9 @@ test-mortars-engage-moving-target:
 
 test-mortars-grw34-reserve-assistant:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- mortars grw34-reserve-assistant --test
+
+test-ai-tank-hunt:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- ai-tank-hunt --test
 
 test-ai-trench-hold:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- ai-trench --test

@@ -7,15 +7,18 @@ pub mod combat;
 pub mod command;
 pub mod defensive;
 pub mod kind;
+pub mod lazy;
 pub mod offensive;
 pub mod pace;
 pub mod perception;
 pub mod ratio;
 pub mod support;
+pub mod tank_hunt;
 
 pub use command::Command;
 pub use defensive::Defensive;
 pub use kind::AiKind;
+pub use lazy::Lazy;
 pub use offensive::Offensive;
 pub use perception::Perception;
 

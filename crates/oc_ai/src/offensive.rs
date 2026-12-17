@@ -1,6 +1,7 @@
 //! Offensive, rule based, AI. For each squad, during fight:
 //!
-//! - if it sees an enemy nearby: take cover nearby, then engage it (see [`crate::combat`])
+//! - if it has an anti-tank weapon and an enemy tank is known: hunt it (see [`crate::tank_hunt`])
+//! - else if it sees an enemy nearby: take cover nearby, then engage it (see [`crate::combat`])
 //! - else if a squad in combat is near: help it
 //! - else: move to a flag not controlled by the side (neutral, enemy or contested), squads being
 //!   spread over these flags. For a contested flag: move to the nearest enemy inside it (see
@@ -27,7 +28,7 @@ use crate::{
     command::Command,
     pace::Pace,
     perception::{Perception, SquadView},
-    support,
+    support, tank_hunt,
 };
 
 /// Distance (meters) under which a squad keeps its current capture move (avoid path changes
@@ -101,7 +102,7 @@ impl Commander for Offensive {
     }
 }
 
-/// Orders for each given squad: combat orders (take cover and engage, help) else capture order
+/// Orders for each given squad: tank hunt, combat orders (take cover and engage, help) else capture order
 /// (hold order when `regroup`). None when squad is not in combat and no flag is left to capture.
 pub(crate) fn decide<'a>(
     perception: &Perception,
@@ -116,8 +117,11 @@ pub(crate) fn decide<'a>(
                 .known_threat(squad.position, combat::CLOSE_COMBAT_DISTANCE)
                 .is_none()
     };
+    let hunts = tank_hunt::orders(perception, squads);
+    let hunts_tank = |squad: &SquadView| hunts.iter().any(|(s, _)| s.index == squad.index);
     let (fighting, free): (Vec<_>, Vec<_>) = squads
         .iter()
+        .filter(|squad| !hunts_tank(squad))
         .map(|squad| match disengage(squad) {
             true => (*squad, None),
             false => (*squad, combat::orders(perception, squad, engagements)),
@@ -128,6 +132,11 @@ pub(crate) fn decide<'a>(
     fighting
         .into_iter()
         .chain(capture_orders(perception, free, regroup))
+        .chain(
+            hunts
+                .into_iter()
+                .map(|(squad, orders)| (squad, Some(orders))),
+        )
         .collect()
 }
 
@@ -219,6 +228,7 @@ mod tests {
                 vehicle: false,
                 members: 4,
                 in_trench: false,
+                anti_tank: None,
             }],
             enemies: vec![],
             flags: vec![
@@ -240,6 +250,7 @@ mod tests {
             candidates: vec![],
             covers: vec![],
             lazy_covers: Default::default(),
+            stalks: Default::default(),
         }
     }
 
@@ -310,11 +321,13 @@ mod tests {
                 index: IndividualIndex(7),
                 position: WorldVec2::new(100.0, 0.0),
                 seen_by: vec![SquadIndex(3)],
+                vehicle: None,
             },
             EnemyView {
                 index: IndividualIndex(8),
                 position: WorldVec2::new(500.0, 0.0),
                 seen_by: vec![SquadIndex(3)],
+                vehicle: None,
             },
         ];
         let commands = Offensive::default().tick(&perception);
@@ -347,6 +360,7 @@ mod tests {
             index: IndividualIndex(7),
             position: WorldVec2::new(100.0, 0.0),
             seen_by: vec![SquadIndex(3)],
+            vehicle: None,
         }];
         perception
     }
@@ -512,6 +526,7 @@ mod tests {
             index: IndividualIndex(7),
             position: WorldVec2::new(100.0, 20.0),
             seen_by: vec![SquadIndex(42)],
+            vehicle: None,
         }];
         perception
     }
@@ -568,6 +583,7 @@ mod tests {
             index: IndividualIndex(7),
             position: WorldVec2::new(100.0, 20.0),
             seen_by: vec![],
+            vehicle: None,
         }]);
         assert_eq!(
             Offensive::default().tick(&perception),
@@ -617,6 +633,7 @@ mod tests {
             index: IndividualIndex(7),
             position: WorldVec2::new(150.0, 0.0),
             seen_by: vec![SquadIndex(4)],
+            vehicle: None,
         }];
 
         // Helping squad advances toward the enemy engaged by helped squad (crawls: enemy is
@@ -701,6 +718,7 @@ mod tests {
             index: IndividualIndex(7),
             position: WorldVec2::new(180.0, 0.0),
             seen_by: vec![SquadIndex(3)],
+            vehicle: None,
         }];
         assert_eq!(
             Offensive::default().tick(&perception),

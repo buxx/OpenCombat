@@ -10,8 +10,8 @@
 //! under fire from far enemies (see [`HIDE_DISTANCE`]) or from enemies they don't see hide, else
 //! engage enemies they see nearby from their position, else defend facing the enemy
 //! (they never leave their flag, to take cover or help other squads). Other squads attack like
-//! [`crate::Offensive`] squads (and defend when no flag is left to capture). Supports are
-//! requested on groups of known enemies (see [`crate::support`]).
+//! [`crate::Offensive`] squads, hunting tanks included (and defend when no flag is left to
+//! capture). Supports are requested on groups of known enemies (see [`crate::support`]).
 use glam::Vec2;
 use oc_individual::{order::Order, squad::SquadIndex};
 use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters};
@@ -241,7 +241,8 @@ fn front_score(candidate: &Candidate, anchor: WorldVec2, front: Option<WorldVec2
         * FRONT_WEIGHT
 }
 
-/// Nearest squad of each owned flag, most exposed flags first (a squad defends one flag only)
+/// Nearest squad of each owned flag, most exposed flags first (a squad defends one flag only).
+/// Anti-tank squads are kept free to hunt tanks while there are other squads.
 fn defenders(perception: &Perception) -> Vec<SquadIndex> {
     let mut defenders: Vec<SquadIndex> = vec![];
 
@@ -250,11 +251,14 @@ fn defenders(perception: &Perception) -> Vec<SquadIndex> {
         owned_flags(perception),
         perception.enemy_front(),
     ) {
-        let free = perception
-            .squads
-            .iter()
-            .filter(|s| !defenders.contains(&s.index));
-        if let Some(squad) = perception.nearest(flag, free, |s| s.position) {
+        let nearest = |anti_tank: bool| {
+            let free = perception
+                .squads
+                .iter()
+                .filter(|s| s.anti_tank.is_some() == anti_tank && !defenders.contains(&s.index));
+            perception.nearest(flag, free, |s| s.position)
+        };
+        if let Some(squad) = nearest(false).or_else(|| nearest(true)) {
             defenders.push(squad.index);
         }
     }
@@ -461,6 +465,7 @@ mod tests {
             vehicle: false,
             members: 4,
             in_trench: false,
+            anti_tank: None,
         }
     }
 
@@ -500,7 +505,22 @@ mod tests {
             candidates: vec![],
             covers: vec![],
             lazy_covers: Default::default(),
+            stalks: Default::default(),
         }
+    }
+
+    #[test]
+    fn anti_tank_squads_defend_only_when_alone() {
+        let mut perception = perception(BattlePhase::Fight);
+        perception.squads[0].anti_tank = Some(crate::perception::AntiTank {
+            range: Meters(100.0),
+            targets: vec![],
+        });
+        assert_eq!(defenders(&perception), vec![SquadIndex(0)]);
+
+        // Farther from the flag
+        perception.squads.push(squad(1, 100.0));
+        assert_eq!(defenders(&perception), vec![SquadIndex(1)]);
     }
 
     #[test]
@@ -652,6 +672,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, -100.0),
             seen_by: vec![SquadIndex(0)],
+            vehicle: None,
         }];
         assert_eq!(
             Defensive::default().tick(&perception),
@@ -671,6 +692,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, y),
             seen_by: vec![],
+            vehicle: None,
         }];
         // Near shooter, not seen: hide facing it
         let hide = Order::Hide(Direction::from_points2d(Vec2::ZERO, Vec2::new(0.0, y)));
@@ -697,6 +719,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, y),
             seen_by: vec![],
+            vehicle: None,
         };
         // Far enemy: hide facing it
         perception.enemies = vec![enemy(-(HIDE_DISTANCE + Meters(50.0)).0)];
@@ -731,6 +754,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, -80.0),
             seen_by: vec![],
+            vehicle: None,
         }];
         perception.covers = vec![
             // Current position: poor cover
@@ -778,6 +802,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, -80.0),
             seen_by: vec![],
+            vehicle: None,
         }];
         perception.covers = vec![
             // Current position: good cover (trench, walls, etc.)
@@ -821,6 +846,7 @@ mod tests {
             index: IndividualIndex(9),
             position: WorldVec2::new(0.0, -80.0),
             seen_by: vec![],
+            vehicle: None,
         }];
         perception.covers = vec![
             // Current position: poor cover (trench not known as cover candidate)

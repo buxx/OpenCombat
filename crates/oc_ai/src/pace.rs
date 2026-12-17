@@ -83,6 +83,7 @@ mod tests {
             candidates: vec![],
             covers: vec![],
             lazy_covers: Default::default(),
+            stalks: Default::default(),
         }
     }
 

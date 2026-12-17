@@ -191,7 +191,11 @@ pub fn engage_orders(
 
 /// Orders to take cover against `enemy`: defend facing it when squad is in cover (or no cover is
 /// found), else run to the best cover nearby then defend facing it from there
-fn cover_orders(perception: &Perception, squad: &SquadView, enemy: WorldVec2) -> Vec<Order> {
+pub(crate) fn cover_orders(
+    perception: &Perception,
+    squad: &SquadView,
+    enemy: WorldVec2,
+) -> Vec<Order> {
     let defend =
         |from: WorldVec2| Order::Defend(Direction::from_points2d(from.into(), enemy.into()));
 

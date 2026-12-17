@@ -136,6 +136,7 @@ mod tests {
             index: IndividualIndex(i),
             position: WorldVec2::new(x, y),
             seen_by: vec![SquadIndex(0)],
+            vehicle: None,
         }
     }
 
@@ -164,6 +165,7 @@ mod tests {
                 vehicle: false,
                 members: 4,
                 in_trench: false,
+                anti_tank: None,
             }],
             enemies: vec![
                 enemy(1, 195.0, 0.0),
@@ -179,6 +181,7 @@ mod tests {
             candidates: vec![],
             covers: vec![],
             lazy_covers: Default::default(),
+            stalks: Default::default(),
         }
     }
 

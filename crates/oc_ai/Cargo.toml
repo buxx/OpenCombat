@@ -18,8 +18,12 @@ oc_utils = { path = "../oc_utils" }
 oc_world = { path = "../oc_world" }
 oc_mod = { path = "../oc_mod" }
 oc_individual = { path = "../oc_individual" }
+oc_vehicle = { path = "../oc_vehicle" }
 glam.workspace = true
 rustc-hash.workspace = true
 tracing.workspace = true
 serde.workspace = true
 clap = { workspace = true, optional = true }
+
+[dev-dependencies]
+rstest.workspace = true

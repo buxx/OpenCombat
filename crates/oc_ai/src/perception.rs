@@ -1,11 +1,15 @@
-use crate::ratio::{BattleProgress, Cover, Morale};
+use crate::{
+    lazy::Lazy,
+    ratio::{BattleProgress, Cover, Morale},
+};
 use glam::Vec2;
-use oc_individual::{IndividualIndex, Status, order::Order, squad::SquadIndex};
+use oc_individual::{Individual, IndividualIndex, Status, order::Order, squad::SquadIndex};
 use oc_root::{battle::BattlePhase, geo::WorldVec2, physics::Meters, side::Side};
 use oc_utils::{
     d2::{self, Angle},
     polygon::Polygon,
 };
+use oc_vehicle::VehicleIndex;
 use oc_world::{
     World,
     flag::{Flag, Ownership},
@@ -44,46 +48,26 @@ pub struct Perception<'a> {
     /// Cover positions computed only when a decision needs them (see
     /// [`Perception::with_lazy_covers`])
     pub lazy_covers: LazyCovers<'a>,
+    /// Concealed ways of anti-tank squads to known tanks (see [`Perception::with_stalks`])
+    pub stalks: LazyStalks<'a>,
 }
 
-/// Cover positions of squads, computed (once) the first time they are asked: computing them is
-/// expensive and most decisions don't need them
-#[derive(Clone, Default)]
-pub struct LazyCovers<'a> {
-    squads: std::collections::HashMap<SquadIndex, std::cell::OnceCell<Vec<Candidate>>>,
-    compute: Option<std::rc::Rc<dyn Fn(SquadIndex) -> Vec<Candidate> + 'a>>,
-}
+/// Cover positions of squads
+pub type LazyCovers<'a> = Lazy<'a, SquadIndex, Vec<Candidate>>;
 
-impl<'a> LazyCovers<'a> {
-    /// Covers of given `squads`, computed with `compute`
-    pub fn new(
-        squads: impl IntoIterator<Item = SquadIndex>,
-        compute: impl Fn(SquadIndex) -> Vec<Candidate> + 'a,
-    ) -> Self {
-        Self {
-            squads: squads
-                .into_iter()
-                .map(|squad| (squad, std::cell::OnceCell::new()))
-                .collect(),
-            compute: Some(std::rc::Rc::new(compute)),
-        }
-    }
+/// Concealed ways of anti-tank squads to tanks (see [`Stalk`]), None when there is none
+pub type LazyStalks<'a> = Lazy<'a, (SquadIndex, VehicleIndex), Option<Stalk>>;
 
-    /// Covers of `squad` (computed at first call), empty if squad has no cover to compute
-    pub fn of(&self, squad: SquadIndex) -> &[Candidate] {
-        match (self.squads.get(&squad), &self.compute) {
-            (Some(cell), Some(compute)) => cell.get_or_init(|| compute(squad)),
-            _ => &[],
-        }
-    }
-}
+/// Way of an anti-tank squad, out of enemies view, to a position from which it can fire on a tank
+/// (the last step)
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stalk(pub Vec<StalkStep>);
 
-impl std::fmt::Debug for LazyCovers<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LazyCovers")
-            .field("squads", &self.squads)
-            .finish_non_exhaustive()
-    }
+#[derive(Debug, Clone, PartialEq)]
+pub struct StalkStep {
+    pub position: WorldVec2,
+    /// Squad must crawl to this step (it would be seen standing up)
+    pub sneak: bool,
 }
 
 /// Position where a squad leader can be placed during deployment, or can take cover during fight
@@ -128,6 +112,17 @@ pub struct SquadView {
     pub members: u8,
     /// Most of active members stand in a trench (see [`World::in_trench`])
     pub in_trench: bool,
+    /// Anti-tank weapons of the squad, None if it has none (or no more ammunition)
+    pub anti_tank: Option<AntiTank>,
+}
+
+/// Usable anti-tank weapons of a squad
+#[derive(Debug, Clone, PartialEq)]
+pub struct AntiTank {
+    /// Greatest weapon range
+    pub range: Meters,
+    /// Vehicles crew members on which a gunner can fire now (he sees them, in weapon range)
+    pub targets: Vec<IndividualIndex>,
 }
 
 /// Enemy individual currently seen by the side
@@ -138,6 +133,8 @@ pub struct EnemyView {
     /// Squads of the side with at least one member seeing this enemy (empty for a remembered
     /// enemy, at its last seen position)
     pub seen_by: Vec<SquadIndex>,
+    /// Vehicle in which this enemy is embarked
+    pub vehicle: Option<VehicleIndex>,
 }
 
 /// Support (artillery, etc.) of the side
@@ -196,6 +193,7 @@ impl<'w> Perception<'w> {
             candidates: vec![],
             covers: vec![],
             lazy_covers: LazyCovers::default(),
+            stalks: LazyStalks::default(),
         }
     }
 
@@ -265,6 +263,12 @@ impl<'w> Perception<'w> {
         self
     }
 
+    /// Set concealed ways of anti-tank squads to tanks
+    pub fn with_stalks(mut self, stalks: LazyStalks<'w>) -> Self {
+        self.stalks = stalks;
+        self
+    }
+
     /// True if an enemy is seen by members of `squad`
     pub fn in_contact(&self, squad: SquadIndex) -> bool {
         self.enemies.iter().any(|e| e.seen_by.contains(&squad))
@@ -276,7 +280,7 @@ impl<'w> Perception<'w> {
             .iter()
             .filter(move |(s, _)| *s == squad)
             .map(|(_, c)| c)
-            .chain(self.lazy_covers.of(squad))
+            .chain(self.lazy_covers.get(squad).into_iter().flatten())
     }
 
     /// Distance between two positions
@@ -354,7 +358,60 @@ fn squads(world: &World, side: Side) -> Vec<SquadView> {
             vehicle: world.is_embarked(s.leader()),
             members: s.members.len().min(u8::MAX as usize) as u8,
             in_trench: in_trench(world, s),
+            anti_tank: anti_tank(world, s),
         })
+        .collect()
+}
+
+/// Usable anti-tank weapons of operational members of squad
+fn anti_tank(world: &World, squad: &oc_individual::squad::Squad) -> Option<AntiTank> {
+    let gunners: Vec<(IndividualIndex, Meters)> = squad
+        .members
+        .iter()
+        .filter_map(|i| Some((*i, anti_tank_range(world, world.individual(*i))?)))
+        .collect();
+    let range = gunners
+        .iter()
+        .map(|(_, range)| *range)
+        .max_by(Meters::total_cmp)?;
+    let targets = gunners
+        .iter()
+        .flat_map(|(gunner, range)| anti_tank_targets(world, *gunner, *range))
+        .collect();
+    Some(AntiTank { range, targets })
+}
+
+/// Range of individual anti-tank weapon, None if it can't use it (no weapon, no ammunition, etc.)
+fn anti_tank_range(world: &World, individual: &Individual) -> Option<Meters> {
+    let weapon = individual.weapons.anti_tank.as_ref()?;
+    let type_ = world.mod_.weapon(weapon.i);
+    let loadable = weapon.filled.is_some() || individual.compatible_magazine(type_).is_some();
+    (individual.status.is_target() && loadable).then_some(())?;
+    type_.range()
+}
+
+/// Enemies embarked in a vehicle seen by `gunner` within `range`
+fn anti_tank_targets(
+    world: &World,
+    gunner: IndividualIndex,
+    range: Meters,
+) -> Vec<IndividualIndex> {
+    let from = world.individual(gunner);
+    let range = range.pixels(&world.w);
+    let visibilities = world.visibilities.for_(gunner).iter();
+    world
+        .individuals()
+        .iter()
+        .zip(visibilities)
+        .enumerate()
+        .filter(|(_, (target, visibility))| {
+            visibility.visible
+                && target.side != from.side
+                && target.is_embarked()
+                && target.status.is_target()
+                && from.position.distance(target.position) <= range
+        })
+        .map(|(i, _)| IndividualIndex(i as u64))
         .collect()
 }
 
@@ -420,6 +477,7 @@ fn enemies(world: &World, side: Side) -> Vec<EnemyView> {
                 index,
                 position: individual.position.to_vec2(),
                 seen_by,
+                vehicle: individual.embarked.map(|(vehicle, _)| vehicle),
             })
         })
         .collect()
