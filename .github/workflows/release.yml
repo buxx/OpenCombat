@@ -53,10 +53,12 @@ jobs:
             libxi-dev libxrandr-dev libvulkan-dev
 
       - uses: dtolnay/rust-toolchain@stable
-      # One cache key per OS (rust-cache appends OS + arch to the shared key)
+      # One cache key per runner image: rust-cache only appends runner.os
+      # ("Linux") + arch, so objects compiled on another image (other glibc
+      # headers, e.g. __isoc23_* symbols from glibc 2.38+) would be reused
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release
+          shared-key: release-${{ matrix.os }}
 
       - name: Build all binaries
         run: cargo build --release --workspace --bins --no-default-features
