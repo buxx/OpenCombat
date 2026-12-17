@@ -10,7 +10,6 @@ use oc_network::ToServer;
 use oc_root::WcfgFrom;
 use oc_root::WorldConfig;
 use oc_root::geo::{ScreenVec2, WorldVec2};
-use oc_root::physics::Meters;
 use oc_root::y::V;
 use oc_utils::d2::Direction;
 use oc_utils::let_ok;
@@ -31,11 +30,13 @@ use crate::ingame::lov::DespawnLov;
 use crate::ingame::lov::LovPalette;
 use crate::ingame::lov::SetBeginningLovs;
 use crate::ingame::lov::SpawnLovProfile;
+use crate::ingame::mortar;
 use crate::ingame::path::ComputeDisplayPaths;
 use crate::ingame::path::SpawnPathProfile;
 use crate::ingame::path::SpawnPathProfileKey;
 use crate::ingame::vehicle::VehicleIndex;
 use crate::network::output::ToServerEvent;
+use crate::sprites::{SpriteRect, order::SquadOrderSprite};
 use crate::states::GameConfig;
 use crate::utils::drag::Phantom;
 use crate::utils::hover::Hovered;
@@ -77,18 +78,14 @@ pub fn system(
 
     return_if!(maybe_cancel(&mut commands, &buttons, &keys, &mut ingame));
     // When cursor is over an opposite vehicle, lov are computed from anti-tank weapon owners
-    let anti_tank = network
-        .identity
-        .as_ref()
-        .is_some_and(|identity| {
-            vehicle_hovered(&world, identity.side.opposite(), &vehicles, &hover_map)
-        })
-        .then_some(&g.mod_);
+    let on_vehicle = network.identity.as_ref().is_some_and(|identity| {
+        vehicle_hovered(&world, identity.side.opposite(), &vehicles, &hover_map)
+    });
     // TODO: maybe too CPU consumer (compute it not at each frames ?)
     show(
         w,
         &g.mod_,
-        anti_tank,
+        on_vehicle,
         point,
         order,
         &mut commands,
@@ -105,7 +102,7 @@ pub fn system(
 fn show(
     w: &WorldConfig,
     mod_: &oc_mod::Mod,
-    anti_tank: Option<&oc_mod::Mod>,
+    on_vehicle: bool,
     point: WorldVec2,
     order: &OrderType,
     commands: &mut Commands,
@@ -127,20 +124,13 @@ fn show(
             commands.trigger(ComputeDisplayPaths(spawns));
         }
         OrderType::Engage | OrderType::Suppress => {
-            let spawns = lov_profiles(
-                ingame,
-                world,
-                drag,
-                position_markers,
-                None,
-                anti_tank,
-                Some(mod_),
-            );
+            let kind = LovKind::Fire { on_vehicle };
+            let spawns = lov_profiles(mod_, kind, ingame, world, drag, position_markers);
             commands.trigger(SetBeginningLovs(spawns));
         }
         OrderType::Grenade | OrderType::Smoke => {
-            let max = Some(oc_individual::behavior::THROW_MAX_DISTANCE);
-            let spawns = lov_profiles(ingame, world, drag, position_markers, max, None, None);
+            let kind = LovKind::Throw;
+            let spawns = lov_profiles(mod_, kind, ingame, world, drag, position_markers);
             commands.trigger(SetBeginningLovs(spawns));
         }
     }
@@ -159,18 +149,26 @@ fn rotate_direction_markers(
     }
 }
 
-/// Lov profiles of selected (or dragged) squads. When `anti_tank` is given (cursor is over an
-/// opposite vehicle), lov start from squad members owning an anti-tank weapon and fade to black
-/// until its range (from leader if there is none). When `mortar` is given, squads with a mortar have an
-/// orange/red lov (see [`LovPalette::Mortar`]) from their leader until mortar range.
+/// What lov are displayed for
+#[derive(Debug, Clone, Copy)]
+enum LovKind {
+    /// Grenade, smoke: from squad leader, until the throw distance
+    Throw,
+    /// Engage, suppress. When `on_vehicle` (cursor is over an opposite vehicle), lov start from
+    /// squad members owning an anti-tank weapon and fade to black until its range. If there is
+    /// none, or not on vehicle, lov start from squad leader: until the mortar range with
+    /// [`LovPalette::Mortar`] for squads with a mortar, else without limit.
+    Fire { on_vehicle: bool },
+}
+
+/// Lov profiles of selected (or dragged) squads
 fn lov_profiles(
+    mod_: &oc_mod::Mod,
+    kind: LovKind,
     state: &crate::ingame::state::State,
     world: &crate::world::World,
     drag: &Query<&Phantom>,
     markers: &Query<&PositionSquadOrder>,
-    max_distance: Option<Meters>,
-    anti_tank: Option<&oc_mod::Mod>,
-    mortar: Option<&oc_mod::Mod>,
 ) -> Vec<SpawnLovProfile> {
     let mut profiles = vec![];
 
@@ -178,37 +176,24 @@ fn lov_profiles(
     for squad in state.selected_squads().iter().filter(|_| drag.is_empty()) {
         tracing::trace!(name = "ingame-input-left-click-lov-selected-squads-squad", squad=?squad);
         let_some!(squad = world.squad(*squad), continue);
-        profiles.extend(squad_lov_profiles(
-            world,
-            squad,
-            max_distance,
-            anti_tank,
-            mortar,
-        ));
+        profiles.extend(squad_lov_profiles(mod_, kind, world, squad));
     }
 
     for dragged in drag {
         let_ok!(marker = markers.get(dragged.0), continue);
         let PositionSquadOrder(squad, _) = marker;
         let_some!(squad = world.squad(*squad), continue);
-        profiles.extend(squad_lov_profiles(
-            world,
-            squad,
-            max_distance,
-            anti_tank,
-            mortar,
-        ));
+        profiles.extend(squad_lov_profiles(mod_, kind, world, squad));
     }
 
     profiles
 }
 
 fn squad_lov_profiles(
+    mod_: &oc_mod::Mod,
+    kind: LovKind,
     world: &crate::world::World,
     squad: &oc_individual::squad::Squad,
-    max_distance: Option<Meters>,
-    anti_tank: Option<&oc_mod::Mod>,
-    mortar: Option<&oc_mod::Mod>,
 ) -> Vec<SpawnLovProfile> {
     let profile = |individual: &oc_individual::Individual, max, fade, palette| SpawnLovProfile {
         start: individual.position.into(),
@@ -219,7 +204,7 @@ fn squad_lov_profiles(
         palette,
     };
 
-    if let Some(mod_) = anti_tank {
+    if let LovKind::Fire { on_vehicle: true } = kind {
         let profiles: Vec<_> = squad
             .members
             .iter()
@@ -243,14 +228,19 @@ fn squad_lov_profiles(
 
     let_some!(leader = world.individual(squad.leader()), return vec![]);
 
-    // Squad with a mortar: lov from its leader (observer) until the mortar range
-    if let Some(mod_) = mortar
-        && let Some(mortar) = squad_mortar(mod_, world, squad)
-    {
-        return vec![profile(leader, mortar.range(), false, LovPalette::Mortar)];
-    }
+    let (max, palette) = match kind {
+        LovKind::Throw => (
+            Some(oc_individual::behavior::THROW_MAX_DISTANCE),
+            LovPalette::Standard,
+        ),
+        // Squad with a mortar: lov from its leader (observer) until the mortar range
+        LovKind::Fire { .. } => match mortar::squad_mortar(mod_, world, squad) {
+            Some(mortar) => (mortar.range(), LovPalette::Mortar),
+            None => (None, LovPalette::Standard),
+        },
+    };
 
-    vec![profile(leader, max_distance, false, LovPalette::Standard)]
+    vec![profile(leader, max, false, palette)]
 }
 
 fn path_profiles(
@@ -615,8 +605,7 @@ pub fn on_set_left_click(
 #[derive(Debug, Component)]
 pub struct OrderCursor;
 
-/// Draw under cursor the sprite of order which would be given: engage if there is an
-/// individual under it, else suppress.
+/// Draw under cursor the sprite of order which would be given (see [`cursor_order_sprite`])
 #[allow(clippy::too_many_arguments)]
 pub fn cursor_sprite(
     mut commands: Commands,
@@ -627,49 +616,40 @@ pub fn cursor_sprite(
     mode: Res<LeftClick>,
     dragging: Res<crate::utils::drag::Cursor>,
     world: Res<crate::world::World>,
+    ingame: Res<crate::ingame::state::State>,
     network: Res<crate::network::state::State>,
     individuals: Query<(&IndividualIndex, &Hovered)>,
     vehicles: Query<&VehicleIndex>,
     hover_map: Res<HoverMap>,
     mut cursors: Query<(Entity, &mut Sprite, &mut Transform), With<OrderCursor>>,
 ) {
-    use crate::sprites::{SpriteRect, order::SquadOrderSprite};
-
-    // When dragging an existing marker, its phantom is the only sprite to show
-    let LeftClickMode::Order(
+    let order = match &mode.0 {
+        // When dragging an existing marker, its phantom is the only sprite to show
+        LeftClickMode::Order(order) if dragging.0.is_none() => Some(order),
+        _ => None,
+    };
+    let Some(
         order @ (OrderType::Engage | OrderType::Suppress | OrderType::Grenade | OrderType::Smoke),
-    ) = &mode.0
+    ) = order
     else {
         for (entity, _, _) in &cursors {
             commands.entity(entity).despawn();
         }
         return;
     };
-    if dragging.0.is_some() {
-        for (entity, _, _) in &cursors {
-            commands.entity(entity).despawn();
-        }
-        return;
-    }
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
     let_some!(cursor = window.cursor_position(), return);
     let point = cursor_to!(cursor, camera, &g.w, WorldVec2);
 
     let opposite = identity.side.opposite();
-    let rect = match order {
-        OrderType::Grenade => SquadOrderSprite::Grenade,
-        OrderType::Smoke => SquadOrderSprite::Smoke,
-        _ if opposite_hovered(&world, opposite, &individuals, &vehicles, &hover_map)
-            || world
-                .trace_nearest(point, TRACE_PICK_RADIUS, opposite)
-                .is_some() =>
-        {
-            SquadOrderSprite::Engage
-        }
-        _ => SquadOrderSprite::Suppress,
-    }
-    .rect();
+    let vehicle = vehicle_hovered(&world, opposite, &vehicles, &hover_map);
+    let individual = individual_hovered(&world, opposite, &individuals)
+        || world
+            .trace_nearest(point, TRACE_PICK_RADIUS, opposite)
+            .is_some();
+    let mortar = mortar::any_squad_mortar(&g.mod_, &world, ingame.selected_squads());
+    let rect = cursor_order_sprite(order, vehicle, individual, mortar).rect();
     let translation: Vec3 = ScreenVec2::from_(point, &g.w)
         .extend(crate::ingame::draw::Z_SQUAD_ORDER)
         .into();
@@ -697,15 +677,22 @@ pub fn cursor_sprite(
     }
 }
 
-fn opposite_hovered(
-    world: &crate::world::World,
-    side: oc_root::side::Side,
-    individuals: &Query<(&IndividualIndex, &Hovered)>,
-    vehicles: &Query<&VehicleIndex>,
-    hover_map: &HoverMap,
-) -> bool {
-    individual_hovered(world, side, individuals)
-        || vehicle_hovered(world, side, vehicles, hover_map)
+/// Sprite of `order` which would be given with an opposite `vehicle` or `individual` under the
+/// cursor: engage it, else suppress. Squads with a `mortar` fire with it, except on vehicles.
+fn cursor_order_sprite(
+    order: &OrderType,
+    vehicle: bool,
+    individual: bool,
+    mortar: bool,
+) -> SquadOrderSprite {
+    match order {
+        OrderType::Grenade => SquadOrderSprite::Grenade,
+        OrderType::Smoke => SquadOrderSprite::Smoke,
+        _ if vehicle => SquadOrderSprite::Engage,
+        _ if mortar => SquadOrderSprite::Mortar,
+        _ if individual => SquadOrderSprite::Engage,
+        _ => SquadOrderSprite::Suppress,
+    }
 }
 
 fn individual_hovered(
@@ -737,18 +724,21 @@ pub fn despawn_cursor_sprite(mut commands: Commands, cursors: Query<Entity, With
     }
 }
 
-/// Mortar (mod weapon) of a squad member able to act, if any
-fn squad_mortar<'a>(
-    mod_: &'a oc_mod::Mod,
-    world: &crate::world::World,
-    squad: &oc_individual::squad::Squad,
-) -> Option<&'a oc_mod::weapons::IndexedWeapon> {
-    squad
-        .members
-        .iter()
-        .filter_map(|i| world.individual(*i))
-        .filter(|individual| individual.can_act())
-        .filter_map(|individual| individual.weapons.support.as_ref())
-        .map(|weapon| mod_.weapon(weapon.i))
-        .find(|weapon| weapon.is_mortar())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_sprite_of_mortar_squads() {
+        let sprite = |vehicle, individual, mortar| {
+            cursor_order_sprite(&OrderType::Engage, vehicle, individual, mortar)
+        };
+
+        assert_eq!(sprite(false, false, true), SquadOrderSprite::Mortar);
+        assert_eq!(sprite(false, true, true), SquadOrderSprite::Mortar);
+        // Mortars don't fire on vehicles
+        assert_eq!(sprite(true, false, true), SquadOrderSprite::Engage);
+        assert_eq!(sprite(false, true, false), SquadOrderSprite::Engage);
+        assert_eq!(sprite(false, false, false), SquadOrderSprite::Suppress);
+    }
 }

@@ -6,6 +6,7 @@ use oc_mod::illustration::Illustration;
 use crate::sprites::IntoIndividualSprite;
 use crate::sprites::{IntoSprite, SpriteRect};
 
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SquadOrderSprite {
     Idle,
     Move,
@@ -15,6 +16,8 @@ pub enum SquadOrderSprite {
     Suppress,
     Grenade,
     Smoke,
+    /// Engage or suppress given to a squad firing with its mortar
+    Mortar,
     Defend,
     Hide,
 }
@@ -50,110 +53,47 @@ impl IntoSprite<SquadOrderSprite> for Order {
     }
 }
 
+/// Sprites grid of an UI file area
+struct Grid {
+    start: Vec2,
+    cell: Vec2,
+}
+
+impl Grid {
+    fn rect(&self, column: u8, row: u8) -> Rect {
+        let start = self.start + self.cell * Vec2::new(column.into(), row.into());
+        Rect::from_corners(start, start + self.cell)
+    }
+}
+
+const POSITIONS: Grid = Grid {
+    start: Vec2::new(0., 145.),
+    cell: Vec2::new(11., 11.),
+};
+const DIRECTIONS: Grid = Grid {
+    start: Vec2::new(0., 190.),
+    cell: Vec2::new(50., 45.),
+};
+#[cfg(feature = "debug")]
+const INDIVIDUAL_POSITIONS: Grid = Grid {
+    start: Vec2::new(22., 145.),
+    cell: Vec2::new(11., 11.),
+};
+
 impl SpriteRect for SquadOrderSprite {
     fn rect(&self) -> Rect {
-        const POSITION_START_X: f32 = 0.;
-        const POSITION_START_Y: f32 = 145.;
-        const POSITION_WIDTH: f32 = 11.;
-        const POSITION_HEIGHT: f32 = 11.;
-
-        const DIRECTION_START_X: f32 = 0.;
-        const DIRECTION_START_Y: f32 = 190.;
-        const DIRECTION_WIDTH: f32 = 50.;
-        const DIRECTION_HEIGHT: f32 = 45.;
-
         match self {
             SquadOrderSprite::Idle => Rect::EMPTY, // Should never happen
-            SquadOrderSprite::Move => {
-                const INDEX: f32 = 0.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::MoveFast => {
-                const INDEX: f32 = 1.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Crawl => {
-                const INDEX: f32 = 2.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Engage => {
-                const INDEX: f32 = 3.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Suppress => {
-                const INDEX: f32 = 3.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Grenade => {
-                const INDEX: f32 = 0.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Smoke => {
-                const INDEX: f32 = 1.;
-                let start_y = POSITION_START_Y + (INDEX * POSITION_HEIGHT);
-                Rect::new(
-                    POSITION_START_X + POSITION_WIDTH,
-                    start_y,
-                    POSITION_START_X + POSITION_WIDTH + POSITION_WIDTH,
-                    start_y + POSITION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Defend => {
-                const INDEX: f32 = 1.;
-                let start_y = DIRECTION_START_Y + (INDEX * DIRECTION_HEIGHT);
-                Rect::new(
-                    DIRECTION_START_X,
-                    start_y,
-                    DIRECTION_START_X + DIRECTION_WIDTH,
-                    start_y + DIRECTION_HEIGHT,
-                )
-            }
-            SquadOrderSprite::Hide => {
-                const INDEX: f32 = 0.;
-                let start_y = DIRECTION_START_Y + (INDEX * DIRECTION_HEIGHT);
-                Rect::new(
-                    DIRECTION_START_X,
-                    start_y,
-                    DIRECTION_START_X + DIRECTION_WIDTH,
-                    start_y + DIRECTION_HEIGHT,
-                )
-            }
+            SquadOrderSprite::Move => POSITIONS.rect(0, 0),
+            SquadOrderSprite::MoveFast => POSITIONS.rect(0, 1),
+            SquadOrderSprite::Crawl => POSITIONS.rect(0, 2),
+            SquadOrderSprite::Engage => POSITIONS.rect(0, 3),
+            SquadOrderSprite::Grenade => POSITIONS.rect(1, 0),
+            SquadOrderSprite::Smoke => POSITIONS.rect(1, 1),
+            SquadOrderSprite::Mortar => POSITIONS.rect(1, 2),
+            SquadOrderSprite::Suppress => POSITIONS.rect(1, 3),
+            SquadOrderSprite::Hide => DIRECTIONS.rect(0, 0),
+            SquadOrderSprite::Defend => DIRECTIONS.rect(0, 1),
         }
     }
 }
@@ -179,27 +119,20 @@ impl IntoIndividualSprite<IndividualOrderSprite> for Order {
 #[cfg(feature = "debug")]
 impl SpriteRect for IndividualOrderSprite {
     fn rect(&self) -> Rect {
-        const START_X: f32 = 22.;
-        const START_Y: f32 = 145.;
-        const WIDTH: f32 = 11.;
-        const HEIGHT: f32 = 11.;
-
-        let (column, i) = match self {
-            IndividualOrderSprite::Idle => return Rect::EMPTY, // Should never happen
-            IndividualOrderSprite::Move => (0, 0),
-            IndividualOrderSprite::MoveFast => (0, 1),
-            IndividualOrderSprite::Crawl => (0, 2),
-            IndividualOrderSprite::Engage => (0, 3),
-            IndividualOrderSprite::Suppress => (0, 3),
-            IndividualOrderSprite::Grenade => (1, 0),
-            IndividualOrderSprite::Smoke => (1, 1),
-            IndividualOrderSprite::Defend => return Rect::EMPTY, // Should never happen
-            IndividualOrderSprite::Hide => return Rect::EMPTY,   // Should never happen
-        };
-
-        let start_x = START_X + (column as f32 * WIDTH);
-        let start_y = START_Y + (i as f32 * HEIGHT);
-        Rect::new(start_x, start_y, start_x + WIDTH, start_y + HEIGHT)
+        match self {
+            IndividualOrderSprite::Move => INDIVIDUAL_POSITIONS.rect(0, 0),
+            IndividualOrderSprite::MoveFast => INDIVIDUAL_POSITIONS.rect(0, 1),
+            IndividualOrderSprite::Crawl => INDIVIDUAL_POSITIONS.rect(0, 2),
+            IndividualOrderSprite::Engage | IndividualOrderSprite::Suppress => {
+                INDIVIDUAL_POSITIONS.rect(0, 3)
+            }
+            IndividualOrderSprite::Grenade => INDIVIDUAL_POSITIONS.rect(1, 0),
+            IndividualOrderSprite::Smoke => INDIVIDUAL_POSITIONS.rect(1, 1),
+            // Should never happen
+            IndividualOrderSprite::Idle
+            | IndividualOrderSprite::Defend
+            | IndividualOrderSprite::Hide => Rect::EMPTY,
+        }
     }
 }
 
@@ -207,5 +140,26 @@ impl SpriteRect for Illustration {
     fn rect(&self) -> Rect {
         let (x, y) = (self.x as f32, self.y as f32);
         Rect::new(x, y, x + self.width as f32, y + self.height as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn squad_order_rects() {
+        assert_eq!(
+            SquadOrderSprite::Engage.rect(),
+            Rect::new(0., 178., 11., 189.)
+        );
+        assert_eq!(
+            SquadOrderSprite::Mortar.rect(),
+            Rect::new(11., 167., 22., 178.)
+        );
+        assert_eq!(
+            SquadOrderSprite::Defend.rect(),
+            Rect::new(0., 235., 50., 280.)
+        );
     }
 }

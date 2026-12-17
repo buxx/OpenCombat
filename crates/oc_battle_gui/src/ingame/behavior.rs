@@ -7,7 +7,7 @@ use oc_network::{SquadMessage, ToServer};
 use oc_physics::update::bevy::SetPositionEvent;
 use oc_root::WcfgFrom;
 use oc_root::geo::{ScreenVec2, ScreenVec3};
-use oc_root::{geo::WorldVec2, y::V};
+use oc_root::{geo::WorldVec2, side::Side, y::V};
 use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
 use oc_world::trace::TargetIndividual;
 use rustc_hash::FxHashMap;
@@ -19,11 +19,12 @@ use crate::{
         draw::{self, UI_FILE, Z_SQUAD_ORDER},
         input::left_click::{LeftClickMode, LeftClickModeType, SetLeftClick, order::PendingOrder},
         lov::DespawnLov,
+        mortar,
         path::ComputeDisplayPaths,
         region::{ForgottenRegion, ListeningRegion},
     },
     network::output::ToServerEvent,
-    sprites::{IntoSprite, SpriteRect, order::SquadOrderSprite},
+    sprites::{IntoSprite, SpriteRect},
     states::{AppState, GameConfig},
     utils::{
         drag::{self, DragPlugin, Dragged, Dragging, Phantom},
@@ -184,13 +185,15 @@ pub fn on_spawn_squad_order_marker_phantom(
     asset_server: Res<AssetServer>,
     query: Query<&mut PositionSquadOrder>,
     world: Res<crate::world::World>,
+    g: Res<GameConfig>,
 ) {
+    let_some!(g = &g.0, return);
     let_ok!(order = query.get(event.0.0), return);
     let (squad, order) = (order.0, order.1);
     let_some!(squad = world.squad(squad), return);
     let_some!(order = squad.orders.get_r(order.0 as usize), return);
     let image = asset_server.load(UI_FILE);
-    let rect = order.sprite().rect();
+    let rect = mortar::order_sprite(&g.mod_, &world, squad, order).rect();
     let marker = event.0;
     let sprite = Sprite {
         image,
@@ -242,16 +245,18 @@ fn engage_orders(
         return None;
     }
 
-    let target = world.individual_nearest(point, DROP_RADIUS, identity.side.opposite());
-    tracing::trace!(name = "ingame-behavior-engage-orders-drop", point=?point, target=?target);
-
-    // If order dropped on individual, engage, else, suppress
-    orders[i] = match target {
-        Some(target) => Order::Engage(target),
-        None => Order::Suppress(point),
-    };
+    orders[i] = engage_order(point, world, identity.side.opposite());
+    tracing::trace!(name = "ingame-behavior-engage-orders-drop", point=?point, order=?orders[i]);
 
     Some(orders)
+}
+
+/// Order when dropped at `point`: engage the `opposite` individual there, else suppress
+fn engage_order(point: WorldVec2, world: &crate::world::World, opposite: Side) -> Order {
+    match world.individual_nearest(point, DROP_RADIUS, opposite) {
+        Some(target) => Order::Engage(target),
+        None => Order::Suppress(point),
+    }
 }
 
 pub fn on_enter_drag_direction_squad_order_marker(
@@ -362,12 +367,8 @@ fn update_dragged_engage_sprites(
             continue;
         }
 
-        let target = world.individual_nearest(point, DROP_RADIUS, identity.side.opposite());
-        let rect = match target {
-            Some(_) => SquadOrderSprite::Engage,
-            None => SquadOrderSprite::Suppress,
-        }
-        .rect();
+        let order = engage_order(point, &world, identity.side.opposite());
+        let rect = mortar::order_sprite(&g.mod_, &world, squad, &order).rect();
         if sprite.rect != Some(rect) {
             sprite.rect = Some(rect);
         }
@@ -426,33 +427,7 @@ fn on_refresh_squad_orders(event: On<RefreshSquadsOrdersEvent>, mut commands: Co
 
     // Despawn all then spawn all to ensure a total refresh
     commands.trigger(DespawnSquadOrders(i));
-
-    let spawns: Vec<_> = orders_
-        .iter()
-        .rev()
-        .enumerate()
-        .filter_map(|(o, order)| match order {
-            Order::Idle => None,
-            Order::MoveTo(_)
-            | Order::MoveFastTo(_)
-            | Order::SneakTo(_)
-            | Order::Engage(_)
-            | Order::Suppress(_)
-            | Order::Grenade(_)
-            | Order::Smoke(_) => Some(SpawnSquadOrder::Position(
-                i,
-                OrderIndex::from(o),
-                order.clone(),
-            )),
-            Order::Defend(_) | Order::Hide(_) => {
-                Some(SpawnSquadOrder::Direction(i, order.clone(), false))
-            }
-        })
-        .collect();
-
-    for spawn in spawns {
-        commands.trigger(spawn);
-    }
+    commands.trigger(SpawnSquadOrders(i, orders_.clone()));
 }
 
 #[cfg(feature = "debug")]
@@ -545,7 +520,11 @@ fn on_spawn_squad_order(
     let_some!(g = &g.0, return);
     let image = asset_server.load(UI_FILE);
     let (squad, order) = (event.squad(), event.order());
-    let rect = order.sprite().rect();
+    let sprite = match world.squad(squad) {
+        Some(squad) => mortar::order_sprite(&g.mod_, &world, squad, order),
+        None => order.sprite(),
+    };
+    let rect = sprite.rect();
 
     tracing::trace!(name = "ingame-behavior-on-spawn-squad-orders-spawn", i=?squad, event=?event);
 

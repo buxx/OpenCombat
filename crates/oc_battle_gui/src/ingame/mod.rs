@@ -55,6 +55,7 @@ pub mod init;
 pub mod input;
 pub mod interior;
 pub mod lov;
+pub mod mortar;
 pub mod path;
 pub mod physics;
 pub mod projectile;
