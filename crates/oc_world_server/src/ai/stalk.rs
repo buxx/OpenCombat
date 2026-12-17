@@ -20,6 +20,7 @@ use oc_geo::tile::WorldTileIndex;
 use oc_individual::{BodyGesture, squad::SquadIndex};
 use oc_lov::Modifier;
 use oc_root::{
+    WorldConfig,
     geo::{WorldVec2, WorldVec3},
     physics::Meters,
 };
@@ -66,25 +67,24 @@ const SEEN_FACTOR: f32 = 10.0;
 const FIRING_SEEN_COST: Meters = Meters(60.0);
 /// Extra cost of a firing position without any protection from the tank
 const FIRING_UNPROTECTED_COST: Meters = Meters(30.0);
-/// AI ticks during which a way is reused (while the tank stays in the same [`TANK_CELL`])
-const CACHE_TICKS: u64 = 20;
-/// Size of the area where a tank is considered as not moving
-const TANK_CELL: Meters = Meters(15.0);
+/// Minimal duration (game time) between two searches of a squad, whatever happens meanwhile (tank
+/// moves, other tank, etc.): a search is expensive
+const SEARCH_INTERVAL: Duration = Duration::from_secs(60);
 
-/// Ways by squad and vehicle, for a tank area and a ticks period
-pub type StalksCache = KeyedCache<(SquadIndex, VehicleIndex), ((i64, i64), u64), Option<Stalk>>;
+/// Last searched way of each squad, with the vehicle it goes to
+pub type StalksCache = KeyedCache<SquadIndex, (), (VehicleIndex, Option<Stalk>)>;
 
-pub fn cache() -> StalksCache {
-    KeyedCache::new(Duration::MAX)
+pub fn cache(w: &WorldConfig) -> StalksCache {
+    KeyedCache::new(SEARCH_INTERVAL.div_f32(w.speed()))
 }
 
-/// Ways of each anti-tank squad to each known tank (computed when asked)
+/// Ways of each anti-tank squad to each known tank, computed when asked and at most each
+/// [`SEARCH_INTERVAL`] by squad (no way to another tank meanwhile)
 pub fn lazy<'w>(
     world: &'w World,
     indexes: &'w Indexes,
     perception: &Perception,
     cache: Arc<StalksCache>,
-    tick: u64,
 ) -> LazyStalks<'w> {
     let tanks = tank_hunt::tanks(perception);
     let squads: Vec<(SquadIndex, WorldVec2, AntiTank)> = perception
@@ -101,13 +101,11 @@ pub fn lazy<'w>(
     Lazy::new(keys, move |(squad, vehicle)| {
         let (_, position, anti_tank) = squads.iter().find(|(s, _, _)| *s == squad)?;
         let tank = tanks.iter().find(|t| t.vehicle == vehicle)?;
-        let area = TANK_CELL.pixels(&world.w);
-        let area = [tank.position.x, tank.position.y].map(|v| (v / area).floor() as i64);
-        let key = ((area[0], area[1]), tick / CACHE_TICKS);
-        cache.get_or_insert_with((squad, vehicle), key, || {
+        let (searched, stalk) = cache.get_or_insert_with(squad, (), || {
             let search = Search::new(world, indexes, *position, tank, anti_tank.range, &enemies);
-            search?.stalk()
-        })
+            (vehicle, search.and_then(Search::stalk))
+        });
+        stalk.filter(|_| searched == vehicle)
     })
 }
 
@@ -431,7 +429,7 @@ mod tests {
     use oc_geo::tile::TileXy;
     use oc_individual::IndividualIndex;
     use oc_mod::vehicle::CrewRole;
-    use oc_root::{WcfgFrom, WorldConfig, side::Side};
+    use oc_root::{WcfgFrom, side::Side};
     use oc_utils::d2::{Direction, Xy};
     use oc_world::tile::AlteredTile;
     use rstest::rstest;
@@ -560,6 +558,44 @@ mod tests {
                 Some(VehicleIndex(0))
             ));
         });
+    }
+
+    /// Cached result is used while a squad has searched recently, for this vehicle only
+    #[test]
+    fn one_search_by_squad_and_interval() {
+        let w = WorldConfig::new(100, 100);
+        let world = world(&w, &[ALONG]);
+        let indexes = Indexes::new(&world, &w);
+        let mut perception = Perception::from_world(&world, Side::A);
+        perception.squads[0].position = at(SQUAD);
+        perception.squads[0].anti_tank = Some(AntiTank {
+            range: RANGE,
+            targets: vec![],
+        });
+        let enemy = |vehicle| EnemyView {
+            index: IndividualIndex(0),
+            position: at(TANK),
+            seen_by: vec![],
+            vehicle: Some(VehicleIndex(vehicle)),
+        };
+        perception.enemies = vec![enemy(0), enemy(1)];
+        let cache = Arc::new(cache(&w));
+        let squad = perception.squads[0].index;
+        let found = |perception: &Perception, vehicle: u64| {
+            let stalks = lazy(&world, &indexes, perception, cache.clone());
+            stalks
+                .get((squad, VehicleIndex(vehicle)))
+                .cloned()
+                .flatten()
+        };
+
+        let way = found(&perception, 0);
+        assert!(way.is_some());
+
+        // Tank moved: same way. Other tank: no search yet.
+        perception.enemies[0].position = at((80., 60.));
+        assert_eq!(found(&perception, 0), way);
+        assert_eq!(found(&perception, 1), None);
     }
 
     #[test]

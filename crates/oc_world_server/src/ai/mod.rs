@@ -55,7 +55,8 @@ pub struct Ai {
     /// Interior wall positions (cover candidates during fight), computed at first fight tick
     walls: Option<Arc<Vec<WorldVec2>>>,
     covers: Arc<CoversCache>,
-    stalks: Arc<StalksCache>,
+    /// Ways of anti-tank squads, created at first fight tick
+    stalks: Option<Arc<StalksCache>>,
     /// Fight ticks counter
     fight_ticks: u64,
     /// For each squad: active members count at last fight tick and last tick it was shot at
@@ -81,7 +82,7 @@ impl Ai {
             deployment: None,
             walls: None,
             covers: Arc::new(covers::cache()),
-            stalks: Arc::new(stalk::cache()),
+            stalks: None,
             fight_ticks: 0,
             fire: HashMap::new(),
             seen: HashMap::new(),
@@ -145,7 +146,11 @@ impl Ai {
             self.covers.clone(),
             tick,
         );
-        let stalks = stalk::lazy(world, indexes, &perception, self.stalks.clone(), tick);
+        let stalks = self
+            .stalks
+            .get_or_insert_with(|| Arc::new(stalk::cache(&world.w)))
+            .clone();
+        let stalks = stalk::lazy(world, indexes, &perception, stalks);
         perception.with_lazy_covers(covers).with_stalks(stalks)
     }
 

@@ -15,14 +15,14 @@ use oc_vehicle::VehicleIndex;
 
 use crate::{
     combat,
-    perception::{AntiTank, EnemyView, Perception, SquadView, Stalk},
+    perception::{AntiTank, EnemyView, Perception, SquadView, Stalk, StalkStep},
 };
 
 /// Distance (meters) under which a squad is sent to a known tank
 pub const HUNT_DISTANCE: Meters = Meters(300.0);
 /// Distance (meters) of enemy infantry under which a squad fights it instead of hunting
 pub const INFANTRY_DISTANCE: Meters = Meters(40.0);
-/// Distance (meters) from its firing position under which a hidden squad has reached it
+/// Distance (meters) from a step of its way under which a squad has reached it
 const REACHED_DISTANCE: Meters = Meters(10.0);
 /// Cost reduction (meters) of the squad already hunting a tank (avoid to change of hunter)
 const KEEP_BONUS: Meters = Meters(50.0);
@@ -142,8 +142,10 @@ fn hunting(perception: &Perception, squad: &SquadView, anti_tank: &AntiTank, tan
 
 /// Orders of squad sent to `tank`: go to a firing position out of enemies view, else wait hidden
 fn hunt_orders(perception: &Perception, squad: &SquadView, tank: &Tank) -> Vec<Order> {
-    match perception.stalks.get((squad.index, tank.vehicle)) {
-        Some(Some(stalk)) => {
+    let stalk = perception.stalks.get((squad.index, tank.vehicle));
+    match stalk.and_then(Option::as_ref) {
+        // Ways are rarely searched: tank can have left the range of the firing position
+        Some(stalk) if reaches(perception, squad, stalk, tank) => {
             crate::instrument(perception, squad, "tank_stalk");
             stalk_orders(perception, squad, tank, stalk)
         }
@@ -154,7 +156,16 @@ fn hunt_orders(perception: &Perception, squad: &SquadView, tank: &Tank) -> Vec<O
     }
 }
 
-/// Follow `stalk` then hide facing the tank. Squad already following it keeps its orders.
+/// True if `tank` is in weapon range from the end of `stalk`
+fn reaches(perception: &Perception, squad: &SquadView, stalk: &Stalk, tank: &Tank) -> bool {
+    let (Some(anti_tank), Some(end)) = (&squad.anti_tank, stalk.0.last()) else {
+        return false;
+    };
+    perception.meters(end.position, tank.position) <= anti_tank.range
+}
+
+/// Follow `stalk` then hide facing the tank. Squad already following it keeps its orders, an
+/// interrupted one resumes from the step it is near.
 fn stalk_orders(
     perception: &Perception,
     squad: &SquadView,
@@ -177,7 +188,12 @@ fn stalk_orders(
     });
     match following {
         true => squad.orders.clone(),
-        false => [moves, vec![hide(end, tank)]].concat(),
+        false => {
+            let near =
+                |s: &StalkStep| perception.meters(squad.position, s.position) <= REACHED_DISTANCE;
+            let resume = stalk.0.iter().rposition(near).unwrap_or(0);
+            [&moves[resume..], &[hide(end, tank)]].concat()
+        }
     }
 }
 
@@ -217,7 +233,7 @@ mod tests {
     use super::*;
     use crate::{
         Command, Commander, Lazy, Offensive,
-        perception::{FlagView, StalkStep},
+        perception::FlagView,
         ratio::{BattleProgress, Morale},
     };
     use oc_world::flag::Ownership;
@@ -348,6 +364,32 @@ mod tests {
             orders_of(&perception, 0),
             Some(vec![Order::MoveTo(p(1000., 0.))])
         );
+    }
+
+    #[test]
+    fn interrupted_squad_resumes_from_the_near_step() {
+        let mut perception = with_stalk(perception(vec![squad(0, 0., Some(100.))]));
+        perception.squads[0].position = p(52., 82.);
+        assert_eq!(
+            orders_of(&perception, 0).expect("Squad must move")[0],
+            Order::MoveTo(p(50., 80.))
+        );
+
+        perception.squads[0].position = p(118., 42.);
+        assert_eq!(
+            orders_of(&perception, 0).expect("Squad must move")[0],
+            Order::SneakTo(p(120., 40.))
+        );
+    }
+
+    #[test]
+    fn no_approach_when_tank_left_the_firing_position_range() {
+        let mut perception = with_stalk(perception(vec![squad(0, 0., Some(100.))]));
+        perception.enemies[0].position = p(240., 0.);
+
+        let orders = orders_of(&perception, 0).expect("Squad must have orders");
+
+        assert!(matches!(orders[..], [Order::Hide(_)]), "{orders:?}");
     }
 
     #[test]
