@@ -34,7 +34,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # ubuntu-22.04 (glibc 2.35) instead of ubuntu-latest: binaries built
+        # on a newer glibc refuse to start on older distributions
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
