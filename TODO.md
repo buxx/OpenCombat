@@ -1,3 +1,0 @@
-- Ajouter bruit char qui roule / maneauvre
-- Implémenter le surrender
-- Trouver un moyen de donner quelques tuiles de spawn en plus ? Là où progression même si pas capturé de flag ?

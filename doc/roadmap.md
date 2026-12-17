@@ -162,3 +162,13 @@
 - [ ] Multiplayer through GUI instead complex CLIs
 - [ ] More than 2 players (team play, several players per side)
 - [ ] Enhanced multiplayer (more user friendly, password management, firewall management, etc)
+
+## Short-term todos
+
+- [ ] Add the sound of a tank rolling/maneuvering
+- [ ] Implement surrender/ceasefire
+- [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
+- [ ] Vehicles: Adjust trajectory? Run into walls, houses, etc.
+- [ ] Dieppe: More anti-tank units for the Axis
+- [ ] More explosion sprites and sounds
+- [ ] Artillery: Can shells destroy tanks?
