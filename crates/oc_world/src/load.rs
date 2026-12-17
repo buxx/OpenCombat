@@ -64,7 +64,7 @@ impl WorldLoader {
         });
         let flags = Flags::from_control(flags, &side_spawn_zones.a, &side_spawn_zones.b);
         // Flags of shared zones are owned by both sides, but zones themselves by none
-        let side_spawn_zones = exclusive_spawn_zones(side_spawn_zones);
+        let side_spawn_zones = exclusive_spawn_zones(&side_spawn_zones);
 
         tracing::debug!("World built");
         Ok(World {

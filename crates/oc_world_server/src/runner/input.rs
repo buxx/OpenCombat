@@ -1,8 +1,7 @@
 use std::sync::{Arc, mpsc::Sender};
 
 use derive_more::Constructor;
-use oc_deployment::deployment::Deployments as Deployment;
-use oc_deployment::deployment::place::PlacementPolicy;
+use oc_deployment::deployment::{formation, place::PlacementPolicy};
 use oc_geo::region::WorldRegionIndex;
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::order::Order;
@@ -368,7 +367,7 @@ pub fn set_leader_position_with_orders(
     let policy = vehicle
         .map(|vehicle| PlacementPolicy::from(world.vehicle(vehicle)))
         .unwrap_or(PlacementPolicy::Squad);
-    let mut places = Deployment::members_positions(
+    let mut places = formation::members_positions(
         &world.w,
         &world.mod_,
         tiles,

@@ -1,37 +1,31 @@
 use oc_utils::index::AtIndex;
-use std::collections::HashSet;
 use std::path::Path;
 
 use anyhow::Context;
 use derive_more::{Deref, DerefMut};
-use glam::Vec2;
 use oc_geo::region::WorldRegionIndex;
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use oc_geo::tile::WorldTileIndex;
 use oc_individual::Xp;
-use oc_individual::{
-    Individual, IndividualIndex, Weapon,
-    squad::{Squad, SquadFormation},
-};
+use oc_individual::{Individual, IndividualIndex, Weapon, squad::Squad};
 use oc_mod::{Mod, illustration::IllustrationKind};
 use oc_root::{
     WcfgFrom, WorldConfig,
     geo::WorldVec2,
-    material::MaterialKind,
     side::{BySide, Side},
-    y::V,
 };
-use oc_utils::{
-    d2::{Angle, Xy},
-    polygon::Polygon,
+use oc_utils::d2::Angle;
+use oc_world::{
+    snapshot::Snapshot,
+    spawn::{SpawnZone, exclusive_spawn_zones},
+    tile::Tile,
 };
-use oc_world::{snapshot::Snapshot, spawn::SpawnZone, tile::Tile};
 use serde::{Deserialize, Serialize};
 
 use crate::deployment::place::{PlacementPolicy, Placer};
 
-/// Chassis (and turret) orientation of deployed vehicles
 pub const VEHICLE_DEPLOYMENT_DIRECTION: oc_utils::d2::Direction = oc_utils::d2::Direction::NORTH;
 
+pub mod formation;
 pub mod individual;
 pub mod magazine;
 pub mod place;
@@ -85,10 +79,17 @@ impl Deployments {
         snapshot.uuids.individuals.clear();
         snapshot.uuids.squads.clear();
         let mut i: u64 = 0;
+        let spawns = self.placement_spawns();
 
         for (side, deployment) in self.iter() {
+            let spawns = &spawns[side];
+            if spawns.is_empty() && !deployment.squads.is_empty() {
+                anyhow::bail!("Side {side:?} must own at least one not shared spawn zone");
+            }
             for squad in &deployment.squads {
-                self.fill_squad(w, mod_, snapshot, placer, &mut i, side, squad, tiles)?;
+                self.fill_squad(
+                    w, mod_, snapshot, placer, &mut i, side, spawns, squad, tiles,
+                )?;
             }
         }
 
@@ -102,8 +103,12 @@ impl Deployments {
         Ok(())
     }
 
+    fn placement_spawns(&self) -> BySide<Vec<SpawnZone>> {
+        exclusive_spawn_zones(&self.as_ref().map(|deployment| deployment.spawns.clone()))
+    }
+
     #[allow(clippy::too_many_arguments)]
-    pub fn fill_squad(
+    fn fill_squad(
         &self,
         w: &WorldConfig,
         mod_: &Mod,
@@ -111,6 +116,7 @@ impl Deployments {
         placer: &Placer,
         i: &mut u64,
         side: Side,
+        spawns: &[SpawnZone],
         squad: &squad::Squad,
         tiles: &[Tile],
     ) -> Result<(), anyhow::Error> {
@@ -128,10 +134,9 @@ impl Deployments {
             None => PlacementPolicy::Squad,
         };
         let mut individuals = vec![];
-        let spawns = &self[side].spawns;
         let occupied: Vec<WorldVec2> = snapshot.squads.iter().map(|s| s.position).collect();
         let position = placer.place(w, mod_, tiles, spawns, squad.uuid, &occupied, &policy);
-        let places = Self::members_positions(
+        let places = formation::members_positions(
             w,
             mod_,
             tiles,
@@ -243,89 +248,6 @@ impl Deployments {
         );
 
         Ok(())
-    }
-
-    /// With `PlacementPolicy::Squad`, members are placed on the best opacity tile near their
-    /// formation place. Formation is a line along `angle` (0.0 for horizontal), leader at
-    /// `position`. With `PlacementPolicy::Vehicle`, members are embarked at `position`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn members_positions(
-        w: &WorldConfig,
-        mod_: &Mod,
-        tiles: &[Tile],
-        spawns: &[SpawnZone],
-        position: WorldVec2,
-        angle: Angle,
-        count: usize,
-        policy: &PlacementPolicy,
-    ) -> Vec<WorldVec2> {
-        if matches!(policy, PlacementPolicy::Vehicle { .. }) {
-            return vec![position; count];
-        }
-
-        let reference = Vec2::new(position.x, position.y);
-        let places = SquadFormation::Line.positions(w, V::Server, reference, angle, count);
-        let mut taken: HashSet<WorldTileIndex> = HashSet::new();
-
-        places
-            .into_iter()
-            .map(|slot| {
-                let slot = WorldVec2::new(slot.x, slot.y);
-                Self::best_tile_position(w, mod_, tiles, spawns, slot, position, &mut taken)
-            })
-            .collect()
-    }
-
-    // Warning: AI generated
-    /// Take the free tile with the best opacity within `formation_tiles_radius_placement`
-    /// tiles of `slot`, and mark it as taken. Returns the tile center.
-    fn best_tile_position(
-        w: &WorldConfig,
-        mod_: &Mod,
-        tiles: &[Tile],
-        spawns: &[SpawnZone],
-        place: WorldVec2,
-        fallback: WorldVec2,
-        taken: &mut HashSet<WorldTileIndex>,
-    ) -> WorldVec2 {
-        let radius = w.formation_tiles_radius_placement() as i64;
-        let TileXy(Xy(cx, cy)) = TileXy::from_(place, w);
-        let mut best: Option<(f32, WorldTileIndex, TileXy)> = None;
-
-        for y in (cy as i64 - radius)..=(cy as i64 + radius) {
-            for x in (cx as i64 - radius)..=(cx as i64 + radius) {
-                if x < 0 || y < 0 || x >= w.world_width() as i64 || y >= w.world_height() as i64 {
-                    continue;
-                }
-                let xy = TileXy(Xy(x as u64, y as u64));
-                let index = WorldTileIndex::from_(xy, w);
-                let tile = tiles.at(index);
-                if taken.contains(&index) || tile.allow.deny(MaterialKind::Individual) {
-                    continue;
-                }
-                // Members must stay in owned spawn zones
-                let [px, py] = xy.point(w);
-                let half = w.geo_pixels_per_tile() as f32 / 2.;
-                let center = WorldVec2::new(px + half, py + half);
-                if !spawns.iter().any(|s| s.contains(center)) {
-                    continue;
-                }
-
-                let opacity = mod_.nature(tile.nature).opacity;
-                if best.is_none_or(|(best_opacity, _, _)| opacity > best_opacity) {
-                    best = Some((opacity, index, xy));
-                }
-            }
-        }
-
-        // No free walkable tile around in spawn zones: stay on squad position
-        let Some((_, index, xy)) = best else {
-            return fallback;
-        };
-        taken.insert(index);
-        let [x, y] = xy.point(w);
-        let half = w.geo_pixels_per_tile() as f32 / 2.;
-        WorldVec2::new(x + half, y + half)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -478,6 +400,7 @@ mod tests {
 
     use oc_mod::{nature::NatureIndex, vehicle::CrewRole};
     use oc_root::geo::WorldVec3;
+    use oc_world::spawn::SpawnZoneName;
 
     use super::*;
     use crate::deployment::vehicle::{CrewMember, Vehicle};
@@ -485,6 +408,28 @@ mod tests {
     fn mod_() -> Mod {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
         Mod::load(&path, None).unwrap()
+    }
+
+    fn tiles(w: &WorldConfig, mod_: &Mod) -> Vec<Tile> {
+        let traversability = &mod_.nature(NatureIndex(0)).traversability;
+        (0..w.tiles_count())
+            .map(|i| Tile::new(WorldTileIndex(i), NatureIndex(0), 0, traversability.clone()))
+            .collect()
+    }
+
+    /// Squad of `count` individuals without equipment
+    fn squad(mod_: &Mod, count: usize) -> squad::Squad {
+        let illustrations = &mod_.illustrations;
+        let mut squad = squad::Squad::new();
+        squad.illustration = illustrations.ingame_squads[0].name.clone();
+        squad.individuals = (0..count)
+            .map(|_| {
+                let mut individual = individual::Individual::new();
+                individual.illustration = illustrations.ingame_individuals[0].name.clone();
+                individual
+            })
+            .collect();
+        squad
     }
 
     fn individual_with_magazine(magazine: magazine::Magazine) -> individual::Individual {
@@ -535,17 +480,73 @@ mod tests {
         assert!(result.is_err());
     }
 
+    fn zone(name: &str, x: f32) -> SpawnZone {
+        let corner = |dx, dy| WorldVec2::new(x + dx, dy);
+        SpawnZone {
+            name: SpawnZoneName::new(name),
+            start: corner(0., 0.),
+            points: vec![
+                corner(0., 0.),
+                corner(50., 0.),
+                corner(50., 50.),
+                corner(0., 50.),
+            ],
+        }
+    }
+
+    #[test]
+    fn mobilize_does_not_place_in_shared_zones() {
+        // Given
+        let mod_ = mod_();
+        let w = WorldConfig::new(30, 10);
+        let tiles = tiles(&w, &mod_);
+        let shared = zone("shared", 50.);
+        let mut deployments =
+            Deployments::default().with_spawns(vec![shared.clone(), zone("own", 0.)], vec![shared]);
+        deployments.a.squads = (0..3).map(|_| squad(&mod_, 2)).collect();
+        // First squad is even assigned to the shared zone
+        let disputed = WorldVec2::new(75., 25.);
+        let assigned = vec![(deployments.a.squads[0].uuid, disputed)];
+        let placer = Placer::new(vec![disputed, WorldVec2::new(25., 25.)]).with_assigned(assigned);
+        let mut snapshot = Snapshot::empty(w.clone());
+
+        // When
+        deployments
+            .mobilize(&w, &mod_, &mut snapshot, &placer, &tiles)
+            .unwrap();
+
+        // Then
+        assert_eq!(snapshot.individuals.len(), 6);
+        for individual in &snapshot.individuals {
+            let position: WorldVec2 = individual.position.into();
+            assert!(position.x <= 50., "{position:?} is out of own zone");
+        }
+    }
+
+    #[test]
+    fn mobilize_without_exclusive_zone_fails() {
+        // Given
+        let mod_ = mod_();
+        let w = WorldConfig::new(30, 10);
+        let shared = vec![zone("shared", 0.)];
+        let mut deployments = Deployments::default().with_spawns(shared.clone(), shared);
+        deployments.a.squads = vec![squad(&mod_, 1)];
+        let placer = Placer::new(vec![WorldVec2::new(25., 25.)]);
+        let mut snapshot = Snapshot::empty(w.clone());
+
+        // When
+        let result = deployments.mobilize(&w, &mod_, &mut snapshot, &placer, &tiles(&w, &mod_));
+
+        // Then
+        assert!(result.is_err());
+    }
+
     #[test]
     fn fill_vehicle_embarks_crew() {
         // Given
         let mod_ = mod_();
         let w = WorldConfig::new(10, 10);
-        let tiles: Vec<Tile> = (0..w.tiles_count())
-            .map(|i| {
-                let traversability = mod_.nature(NatureIndex(0)).traversability.clone();
-                Tile::new(WorldTileIndex(i), NatureIndex(0), 0, traversability)
-            })
-            .collect();
+        let tiles = tiles(&w, &mod_);
         let mut squad = squad::Squad::new();
         squad.individuals = (0..3).map(|_| individual::Individual::new()).collect();
         let mut vehicle = Vehicle::new("Tank1".to_string());

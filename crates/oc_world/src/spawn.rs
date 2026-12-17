@@ -49,24 +49,15 @@ impl SpawnZone {
 }
 
 /// Zones given to both sides are disputed: they are owned by none of them
-pub fn exclusive_spawn_zones(zones: BySide<Vec<SpawnZone>>) -> BySide<Vec<SpawnZone>> {
-    let shared =
-        |zone: &SpawnZone, others: &[SpawnZone]| others.iter().any(|z| z.name == zone.name);
-
-    let a = zones
-        .a
-        .iter()
-        .filter(|z| !shared(z, &zones.b))
-        .cloned()
-        .collect();
-    let b = zones
-        .b
-        .iter()
-        .filter(|z| !shared(z, &zones.a))
-        .cloned()
-        .collect();
-
-    BySide::new(a, b)
+pub fn exclusive_spawn_zones(zones: &BySide<Vec<SpawnZone>>) -> BySide<Vec<SpawnZone>> {
+    BySide::from_fn(|side| {
+        let others = &zones[side.opposite()];
+        zones[side]
+            .iter()
+            .filter(|zone| !others.iter().any(|other| other.name == zone.name))
+            .cloned()
+            .collect()
+    })
 }
 
 /// Names of `zones` owned by `side` according to flags. A zone is owned when each flag in it
@@ -172,7 +163,7 @@ mod tests {
             vec![zone("Z2", 200.), zone("Z3", 400.)],
         );
 
-        let zones = exclusive_spawn_zones(zones)
+        let zones = exclusive_spawn_zones(&zones)
             .map(|zones| zones.into_iter().map(|zone| zone.name).collect::<Vec<_>>());
 
         assert_eq!(zones.a, names(&["Z1"]));

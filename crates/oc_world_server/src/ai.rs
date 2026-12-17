@@ -7,8 +7,7 @@ use oc_ai::{
     perception::{Candidate, CandidateKind, EnemyView, LazyCovers, centroid},
     ratio::Cover,
 };
-use oc_deployment::deployment::Deployments as Deployment;
-use oc_deployment::deployment::place::PlacementPolicy;
+use oc_deployment::deployment::{formation, place::PlacementPolicy};
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{BodyGesture, Individual, IndividualIndex, squad::SquadIndex};
 use oc_root::material::MaterialKind;
@@ -701,7 +700,7 @@ fn biggest_squad_size(world: &World, side: Side) -> usize {
 /// `angle`, are placed inside `side` spawn zones
 fn squad_fits(world: &World, side: Side, position: WorldVec2, angle: Angle, count: usize) -> bool {
     let zones = world.spawn_zones(side);
-    Deployment::members_positions(
+    formation::members_positions(
         &world.w,
         &world.mod_,
         &world.tiles,
