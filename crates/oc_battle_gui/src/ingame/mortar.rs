@@ -33,13 +33,13 @@ pub fn any_squad_mortar(mod_: &Mod, world: &World, squads: &[SquadIndex]) -> boo
         .any(|squad| squad_mortar(mod_, world, squad).is_some())
 }
 
-/// Mortar (mod weapon) of a squad member able to act, if any
+/// Mortar (mod weapon) of a squad member able to act and to fire with it (not indoor), if any
 pub fn squad_mortar<'a>(mod_: &'a Mod, world: &World, squad: &Squad) -> Option<&'a IndexedWeapon> {
     squad
         .members
         .iter()
         .filter_map(|i| world.individual(*i))
-        .filter(|individual| individual.can_act())
+        .filter(|individual| individual.can_act() && !world.is_indoor(individual))
         .filter_map(|individual| individual.weapons.support.as_ref())
         .map(|weapon| mod_.weapon(weapon.i))
         .find(|weapon| weapon.is_mortar())

@@ -21,6 +21,7 @@ use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     crater::Crater,
     decor::Decor,
+    interior::{self, Interior},
     support::SupportType,
     tile::{AlteredTile, Tile},
     trace::{IndividualTraces, TargetIndividual},
@@ -129,6 +130,7 @@ pub struct World {
     pub vehicles_refs: FxHashMap<VehicleIndex, WorldRegionIndex>,
     pub tiles: Index<WorldTileIndex, Tile>,
     pub altered_tiles: Index<WorldTileIndex, AlteredTile>,
+    pub interiors: Vec<Interior>,
     pub decor: Index<WorldTileIndex, Decor>,
     /// Smoke opacity (255 is 1.0) of tiles with smoke
     pub smoke: Index<WorldTileIndex, Percent>,
@@ -336,6 +338,14 @@ impl World {
 
     pub fn remove_individuals(&mut self, region: WorldRegionIndex) {
         self.individuals.remove(&region);
+    }
+
+    pub fn is_indoor(&self, individual: &Individual) -> bool {
+        let altered = self
+            .altered_tiles
+            .get(&individual.region)
+            .is_some_and(|tiles| tiles.contains_key(&individual.tile));
+        !altered && interior::in_interior(&self.interiors, individual.position.into())
     }
 
     pub fn individual(&self, i: IndividualIndex) -> Option<&Individual> {

@@ -13,7 +13,7 @@ use oc_root::behavior::FatigueState;
 use oc_root::files::Files;
 use oc_utils::bevy::EntityMapping;
 use oc_utils::{every, let_ok, let_some};
-use oc_world_server::individual::mortar::MORTAR_ASSISTANT_DISTANCE;
+use oc_world_server::individual::mortar::assistant::MORTAR_ASSISTANT_DISTANCE;
 use std::time::Duration;
 
 const ROW_BG: Color = Color::srgb(0.2, 0.25, 0.2);

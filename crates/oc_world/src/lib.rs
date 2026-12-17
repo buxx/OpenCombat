@@ -147,6 +147,12 @@ impl World {
                 .any(|(interior, occupied)| !occupied && interior.contains(target.position.into()))
     }
 
+    /// True if individual is under the roof of an interior (altered tiles are opened to the sky)
+    pub fn is_indoor(&self, individual: &Individual) -> bool {
+        self.altered_tiles.at(individual.tile).is_none()
+            && interior::in_interior(&self.interiors, individual.position.into())
+    }
+
     /// Spawn zones owned by given side
     pub fn spawn_zones(&self, side: Side) -> &[crate::spawn::SpawnZone] {
         &self.side_spawn_zones[side]

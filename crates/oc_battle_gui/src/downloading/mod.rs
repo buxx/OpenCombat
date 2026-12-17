@@ -56,7 +56,9 @@ fn download(
     }
 
     let map = oc_world::reader::MapReader::new(&files.world_dir()).unwrap(); // TODO
-    for interior in map.interiors().unwrap() {
+    world_.interiors = map.interiors().unwrap();
+
+    for interior in &world_.interiors {
         ensure_file(files, File::Interior(interior.id)).unwrap(); // TODO
         // TODO: when quit ingame state, must despawn
         ingame::interior::spawn(&mut commands, &assets, files, &g.w, interior.clone());

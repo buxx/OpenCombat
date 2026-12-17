@@ -19,6 +19,10 @@ impl Interior {
     }
 }
 
+pub fn in_interior(interiors: &[Interior], position: WorldVec2) -> bool {
+    interiors.iter().any(|interior| interior.contains(position))
+}
+
 impl Polygon for Interior {
     fn points(&self) -> &[WorldVec2] {
         &self.points
