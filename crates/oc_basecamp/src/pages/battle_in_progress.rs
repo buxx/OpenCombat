@@ -54,7 +54,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     }
 }
 
-fn update_deployments(ui: &egui::Ui, ctx: &mut PageContext) {
+/// Update the current game with the battle end state, then reopen it
+pub fn update_deployments(ui: &egui::Ui, ctx: &mut PageContext) {
     let Some(mut current) = ctx.current_game.take() else {
         return;
     };

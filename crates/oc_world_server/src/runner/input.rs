@@ -20,6 +20,7 @@ use oc_world::{
     tile::IntoTiles,
 };
 
+use crate::routing::Listening;
 use crate::{
     index::Indexes, individual, network::IntoNetworkInsert, runner::update::Update, state::State,
     utils::subject::IntoSubject,
@@ -276,8 +277,24 @@ impl<'a, E: Client> Dealer<'a, E> {
     }
 
     fn fight(&self) -> Vec<Update> {
-        // FIXME BS NOW: Against AI: fight immediately; Against human both must want fight to fight
-        vec![Update::SetBattlePhase(BattlePhase::Fight)]
+        let listeners = self.state.listeners();
+        // Unidentified client (like examples): no side to wait for
+        let Some(side) = listeners.identity(&self.endpoint).map(|i| i.side) else {
+            return crate::world::Processor::new(&self.state.world())
+                .fight(None, crate::world::Opponent::Absent);
+        };
+
+        let opposite = side.opposite();
+        let opponent = if self.ais.contains(&opposite) {
+            crate::world::Opponent::Ai
+        } else if listeners.find(Listening::Side(opposite)).is_empty() {
+            crate::world::Opponent::Absent
+        } else {
+            crate::world::Opponent::Human
+        };
+        drop(listeners);
+
+        crate::world::Processor::new(&self.state.world()).fight(Some(side), opponent)
     }
 
     fn cease_fire(&self) -> Vec<Update> {

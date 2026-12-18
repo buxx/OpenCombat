@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use oc_root::identity::Identity;
 
 use crate::network::state::State;
-use crate::network::{input::NetworkMessageReceiver, start_network};
+use crate::network::{input::NetworkMessageReceiver, start_network, start_relay_network};
 use crate::replay::Replay;
 use crate::states::AppState;
 use crate::{error::OkOrSendError, network::output::ToServerSender};
@@ -39,6 +39,15 @@ pub fn on_connect(
             let (output_tx, output_rx) = channel();
 
             start_network(*socket, input_tx, output_rx).ok_or_send(commands);
+
+            to_server.0 = Some(output_tx);
+            network_message.0 = Some(Arc::new(Mutex::new(input_rx)));
+        }
+        crate::config::Connect::Relay(relay, code) => {
+            let (input_tx, input_rx) = channel();
+            let (output_tx, output_rx) = channel();
+
+            start_relay_network(*relay, code.clone(), input_tx, output_rx);
 
             to_server.0 = Some(output_tx);
             network_message.0 = Some(Arc::new(Mutex::new(input_rx)));

@@ -19,6 +19,17 @@ const CEASE_FIRE_AI_LOSSES: f32 = 15.;
 /// Against AI, cease-fire is always accepted after this part of the battle duration
 const CEASE_FIRE_PROGRESS: f32 = 0.65;
 
+/// Who plays the side opposite to the one asking to start the fight
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opponent {
+    /// Computer: always ready to fight
+    Ai,
+    /// Connected player: must ask to fight too
+    Human,
+    /// Nobody to wait for (no AI, no connected player)
+    Absent,
+}
+
 #[derive(Constructor)]
 pub struct Processor<'a> {
     world: &'a World,
@@ -172,6 +183,35 @@ impl Processor<'_> {
             Update::SetBattlePhase(BattlePhase::End(End::Time(result))),
             Update::End,
         ]
+    }
+
+    /// `side` asks to end deployment. Fight starts when its opponent asked it too (or is AI, or
+    /// absent). `side` is `None` for unidentified clients (fight starts immediately).
+    pub fn fight(&self, side: Option<Side>, opponent: Opponent) -> Vec<Update> {
+        if self.world.phase != BattlePhase::Deployment {
+            return vec![];
+        }
+
+        let Some(side) = side else {
+            return vec![Update::SetBattlePhase(BattlePhase::Fight)];
+        };
+
+        let accepted = match opponent {
+            Opponent::Ai | Opponent::Absent => true,
+            Opponent::Human => *self.world.fight.get(side.opposite()),
+        };
+
+        if accepted {
+            tracing::debug!(name="world-fight", side=?side);
+            return vec![Update::SetBattlePhase(BattlePhase::Fight)];
+        }
+
+        if *self.world.fight.get(side) {
+            return vec![];
+        }
+
+        tracing::debug!(name="world-fight-requested", side=?side);
+        vec![Update::RequestFight(side)]
     }
 
     pub fn cease_fire(&self, side: Side, ais: &[Side]) -> Vec<Update> {
@@ -412,6 +452,84 @@ mod tests {
         assert!(
             Processor::new(&world)
                 .cease_fire(Side::A, &[Side::B])
+                .is_empty()
+        );
+    }
+
+    fn deployment() -> World {
+        let mut world = world(0., 0);
+        world.phase = BattlePhase::Deployment;
+        world.start = None;
+        world
+    }
+
+    const FIGHT: Update = Update::SetBattlePhase(BattlePhase::Fight);
+
+    #[test]
+    fn test_fight_immediately_against_ai() {
+        let world = deployment();
+        let updates = Processor::new(&world).fight(Some(Side::A), Opponent::Ai);
+        assert_eq!(updates, vec![FIGHT]);
+    }
+
+    #[test]
+    fn test_fight_immediately_without_opponent() {
+        let world = deployment();
+        let updates = Processor::new(&world).fight(Some(Side::A), Opponent::Absent);
+        assert_eq!(updates, vec![FIGHT]);
+    }
+
+    #[test]
+    fn test_fight_immediately_for_unidentified_client() {
+        let world = deployment();
+        let updates = Processor::new(&world).fight(None, Opponent::Human);
+        assert_eq!(updates, vec![FIGHT]);
+    }
+
+    #[test]
+    fn test_fight_against_human_waits_for_opponent() {
+        let world = deployment();
+        let updates = Processor::new(&world).fight(Some(Side::A), Opponent::Human);
+        assert_eq!(updates, vec![Update::RequestFight(Side::A)]);
+    }
+
+    #[test]
+    fn test_fight_request_not_repeated() {
+        let mut world = deployment();
+        world.fight.a = true;
+        let updates = Processor::new(&world).fight(Some(Side::A), Opponent::Human);
+        assert!(updates.is_empty(), "{updates:?}");
+    }
+
+    #[test]
+    fn test_fight_starts_when_both_humans_want_it() {
+        let mut world = deployment();
+        world.fight.a = true;
+        let updates = Processor::new(&world).fight(Some(Side::B), Opponent::Human);
+        assert_eq!(updates, vec![FIGHT]);
+    }
+
+    #[test]
+    fn test_fight_starts_when_waiting_opponent_left() {
+        let mut world = deployment();
+        world.fight.a = true;
+        let updates = Processor::new(&world).fight(Some(Side::A), Opponent::Absent);
+        assert_eq!(updates, vec![FIGHT]);
+    }
+
+    #[test]
+    fn test_fight_ignored_out_of_deployment() {
+        let mut world = deployment();
+        world.phase = BattlePhase::Fight;
+        world.fight.b = true;
+        assert!(
+            Processor::new(&world)
+                .fight(Some(Side::A), Opponent::Human)
+                .is_empty()
+        );
+        assert!(
+            Processor::new(&world)
+                .fight(Some(Side::A), Opponent::Ai)
                 .is_empty()
         );
     }

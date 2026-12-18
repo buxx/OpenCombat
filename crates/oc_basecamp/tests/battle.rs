@@ -8,7 +8,6 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::accesskit::Role;
 use egui_kittest::{Harness, kittest::Queryable};
 use oc_basecamp::{app::App, page::Page};
 
@@ -23,8 +22,8 @@ fn solo_battle_test1_starts_and_exits() {
     let mut basecamp = common::start_with(move |app| app.with_battle_args(battle_args));
     let harness = &mut basecamp.harness;
 
-    select_mod(harness, "tests1");
-    click_through(
+    common::select_mod(harness, "tests1");
+    common::click_through(
         harness,
         &[
             ("Solo", Page::Solo),
@@ -49,8 +48,8 @@ fn solo_battle_test1_killed_squad_is_no_more_available() {
     let mut basecamp = common::start_with(move |app| app.with_battle_args(battle_args));
     let harness = &mut basecamp.harness;
 
-    select_mod(harness, "tests1");
-    click_through(
+    common::select_mod(harness, "tests1");
+    common::click_through(
         harness,
         &[
             ("Solo", Page::Solo),
@@ -66,14 +65,14 @@ fn solo_battle_test1_killed_squad_is_no_more_available() {
     // Both squads available (and placed in default slots), with their soldiers
     assert_squads(harness, &[("Riffle", "oo"), ("Assault", "ooo")]);
 
-    click_through(harness, &[("Start battle", Page::BattleInProgress)]);
+    common::click_through(harness, &[("Start battle", Page::BattleInProgress)]);
     wait_battle_end(harness);
 
     // Back on choose squads page: killed squad is no more available
     assert_only_assault(harness);
 
     // Same when the game is reopened from the scenario games list
-    click_through(harness, &[("Battle", Page::Battle)]);
+    common::click_through(harness, &[("Battle", Page::Battle)]);
     harness.get_by_label_contains("(Allied)").click();
     harness.run_ok();
     assert_eq!(
@@ -94,8 +93,8 @@ fn solo_battle_test1_all_flags_owned_is_finished() {
     let mut basecamp = common::start_with(move |app| app.with_battle_args(battle_args));
     let harness = &mut basecamp.harness;
 
-    select_mod(harness, "tests1");
-    click_through(
+    common::select_mod(harness, "tests1");
+    common::click_through(
         harness,
         &[
             ("Solo", Page::Solo),
@@ -112,7 +111,7 @@ fn solo_battle_test1_all_flags_owned_is_finished() {
     harness.get_by_label("Victory");
 
     // Same when the game is reopened from the scenario games list
-    click_through(harness, &[("Battle", Page::Battle)]);
+    common::click_through(harness, &[("Battle", Page::Battle)]);
     harness.get_by_label_contains("(Allied)").click();
     harness.run_ok();
     assert_eq!(
@@ -131,26 +130,6 @@ fn assert_only_assault(harness: &Harness<'static, App>) {
         "killed squad 'Riffle' still shown"
     );
     assert!(harness.query_by_label("oo").is_none());
-}
-
-fn select_mod(harness: &mut Harness<'static, App>, name: &str) {
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run_ok();
-    harness.get_by_label(name).click();
-    harness.run_ok();
-}
-
-fn click_through(harness: &mut Harness<'static, App>, steps: &[(&str, Page)]) {
-    for (label, page) in steps {
-        harness.get_by_label(label).click();
-        harness.run_ok();
-        assert_eq!(
-            harness.state().page(),
-            *page,
-            "after clicking '{label}' (errors: {:?})",
-            harness.state().error_messages()
-        );
-    }
 }
 
 /// Each squad is shown in squads list and in its (default) slot, with one "o" by soldier

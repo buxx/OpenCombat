@@ -7,10 +7,11 @@ use crate::{
     network::output::ToServerEvent,
 };
 
-/// End the battle as soon as game config is received, then exit. Before ending, kill
-/// `kill_squads` squads (side, nth squad of this side) and give all flags to `own_flags` side.
+/// Exit when battle ends. With `end`, end the battle as soon as game config is received: before,
+/// kill `kill_squads` squads (side, nth squad of this side) and give all flags to `own_flags` side.
 #[derive(Default, Clone)]
 pub struct AutoEndPlugin {
+    pub end: bool,
     pub kill_squads: Vec<(Side, u32)>,
     pub own_flags: Option<Side>,
 }
@@ -23,10 +24,12 @@ struct OwnFlags(Option<Side>);
 
 impl Plugin for AutoEndPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(KillSquads(self.kill_squads.clone()))
-            .insert_resource(OwnFlags(self.own_flags))
-            .add_observer(on_game_config)
-            .add_observer(on_end_resume);
+        app.add_observer(on_end_resume);
+        if self.end {
+            app.insert_resource(KillSquads(self.kill_squads.clone()))
+                .insert_resource(OwnFlags(self.own_flags))
+                .add_observer(on_game_config);
+        }
     }
 }
 

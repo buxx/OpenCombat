@@ -12,17 +12,25 @@ pub mod battle_in_progress;
 pub mod campaign;
 pub mod choose_squads;
 pub mod home;
+pub mod host_game;
+pub mod join_game;
 pub mod multiplayer;
+pub mod multiplayer_battle;
+pub mod multiplayer_squads;
 pub mod new_battle;
 pub mod prepare_battle;
 pub mod replays;
 pub mod solo;
+
+/// Hover text of relay address fields
+const RELAY_ADDRESS_HINT: &str = "Host name or IP, with ':port' (7100 when none)";
 
 use crate::{
     battle::{Battle, Scenario},
     launch::AiChoice,
     map::Map,
     mods::ModInfo,
+    multiplayer::Multiplayer,
     page::Page,
     replays::Record,
 };
@@ -52,6 +60,7 @@ pub struct PageContext<'a> {
     pub ais: &'a mut BySide<AiChoice>,
     pub records: &'a mut Option<Vec<Record>>,
     pub replay_processes: &'a mut Vec<Child>,
+    pub multiplayer: &'a mut Multiplayer,
 }
 
 impl<'a> PageContext<'a> {
@@ -66,6 +75,19 @@ impl<'a> PageContext<'a> {
         let scenario = battle.scenarios().get((*self.selected_scenario)?)?;
         Some((battle, scenario))
     }
+}
+
+/// Spinner while a host or join attempt waits for the relay. Returns true when cancelled.
+pub fn connecting_row(ui: &mut egui::Ui, what: &str) -> bool {
+    // Polled again soon: the result comes from another thread
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(100));
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.label(what);
+        ui.button("Cancel").clicked()
+    })
+    .inner
 }
 
 pub fn button_row(ui: &mut egui::Ui, items: [(&str, Page); 2]) -> Option<Page> {

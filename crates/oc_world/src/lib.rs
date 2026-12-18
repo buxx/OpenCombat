@@ -99,6 +99,8 @@ pub struct World {
     pub supports: Supports,
     pub pending_supports: Vec<PendingSupport>,
     pub support_realized: FxHashMap<(Side, SupportType), Instant>,
+    /// Sides which asked to start the fight (during deployment)
+    pub fight: BySide<bool>,
     pub cease_fire: BySide<bool>,
     pub tiles: Vec<Tile>,
     pub altered_tiles: Vec<Option<AlteredTile>>,

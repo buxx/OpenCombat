@@ -72,6 +72,7 @@ pub enum Update {
     AddSmokeCloud(SmokeCloud),
     UpdateSmoke,
     RemoveDecor(Vec<WorldTileIndex>),
+    RequestFight(Side),
     RequestCeaseFire(Side),
     /// Side cease-fire request was refused (by AI)
     RefuseCeaseFire(Side),
@@ -177,6 +178,7 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
         Update::SetBattlePhase(phase) => state.set_battle_phase(phase),
         Update::UpdateFlags(flags) => state.update_flags(flags),
         Update::UpdateMorale(morale) => state.update_morale(morale),
+        Update::RequestFight(side) => state.request_fight(side),
         Update::RequestCeaseFire(side) => state.request_cease_fire(side),
         Update::RefuseCeaseFire(side) => {
             vec![(Listening::Side(side), vec![ToClient::CeaseFireRefused])]
@@ -519,6 +521,11 @@ impl<E: Client> super::State<E> {
     fn set_battle_phase(&self, phase: BattlePhase) -> Vec<(Listening, Vec<ToClient>)> {
         self.world_mut().set_phase(phase);
         vec![(Listening::Any, vec![ToClient::SetBattlePhase(phase)])]
+    }
+
+    fn request_fight(&self, side: Side) -> Vec<(Listening, Vec<ToClient>)> {
+        *self.world_mut().fight.get_mut(side) = true;
+        vec![(Listening::Any, vec![ToClient::FightRequested(side)])]
     }
 
     fn request_cease_fire(&self, side: Side) -> Vec<(Listening, Vec<ToClient>)> {

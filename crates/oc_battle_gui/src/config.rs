@@ -35,6 +35,8 @@ pub struct Config_ {
 #[derive(Debug, Clone)]
 pub enum Connect {
     Network(SocketAddr),
+    /// Room of a relay server (files are local, under roots)
+    Relay(SocketAddr, oc_relay::protocol::RoomCode),
     Embedded(Sender<ToServer>, Arc<Mutex<Receiver<NetworkMessage>>>),
     Replay(Replay),
 }
@@ -49,7 +51,7 @@ impl From<Connect> for Connection {
     fn from(value: Connect) -> Self {
         match value {
             Connect::Network(addr) => Connection::Network(addr),
-            Connect::Embedded(_, _) => Connection::Embedded,
+            Connect::Embedded(_, _) | Connect::Relay(_, _) => Connection::Embedded,
             Connect::Replay(replay) => match replay.source {
                 oc_replay::Source::Server(address) => Connection::Network(address),
                 oc_replay::Source::Local(_) => Connection::Embedded,

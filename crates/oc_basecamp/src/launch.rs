@@ -1,4 +1,6 @@
 use std::{
+    ffi::OsString,
+    net::SocketAddr,
     path::{Path, PathBuf},
     process::{Child, Command},
 };
@@ -10,6 +12,7 @@ use oc_battle::SquadPlace;
 use oc_deployment::deployment::{Deployment, individual::Status, weapon::Weapons};
 use oc_game::Game;
 use oc_mod::Mod;
+use oc_relay::protocol::RoomCode;
 use oc_root::side::{BySide, Side};
 use oc_root::uuids::SquadUuid;
 use oc_world::{
@@ -27,7 +30,8 @@ use crate::{
 
 /// Open Combat World State: world state saved by battle at its end
 pub const WORLD_STATE_FILE: &str = "world.ocws";
-const BATTLE_GUI_BIN: &str = "oc_battle_gui";
+pub const BATTLE_GUI_BIN: &str = "oc_battle_gui";
+const WORLD_SERVER_BIN: &str = "oc_world_server";
 const SERVER_CACHE_FOLDER: &str = "server";
 
 /// Deployment file name (in game folder) of the squads engaged in battle by given side
@@ -102,115 +106,179 @@ pub fn default_slots(
     slots
 }
 
+/// Start the solo battle of the current game: battle gui with an embedded world server
 pub fn start(ctx: &PageContext) -> Result<Child, String> {
-    let game = ctx.current_game.as_ref().ok_or("No current game")?;
-    let (battle, scenario) = ctx.selected().ok_or("No scenario selected")?;
     let player = (*ctx.selected_side).ok_or("No side selected")?;
-    let dir = game.dir(ctx.app_dir);
+    let slots = solo_slots(ctx, player)?;
 
-    let mut places = vec![];
-    for side in [Side::A, Side::B] {
-        let slots = if side == player {
-            ctx.squad_slots.clone()
-        } else {
-            let deployment = load_deployment(&dir, side)?;
-            let (count, defaults) = side_defaults(scenario, side);
-            default_slots(&deployment, defaults, count)
-        };
-
-        let deployment = write_battle_deployment(&dir, side, &slots)?;
-        places.extend(squad_places(&deployment, &scenario.side(side).places));
+    let mut command = Command::new(bin(BATTLE_GUI_BIN));
+    command
+        .args(["--side", side_arg(player)])
+        .args(ctx.battle_args)
+        .arg("embedded")
+        .args(server_args(ctx, &slots)?)
+        .args(ai_args(ctx, player)?)
+        .env("BEVY_ASSET_ROOT", current_dir()?);
+    if *ctx.record {
+        command
+            .arg("--record")
+            .arg(replays::new_record_path(ctx.app_dir)?);
     }
 
-    let state = dir.join(WORLD_STATE_FILE);
+    spawn(command)
+}
+
+/// Start the world server of the multiplayer battle of the current game, in the room `room` of
+/// `relay`. `slots`: squads engaged by each side.
+pub fn start_relay_server(
+    ctx: &PageContext,
+    slots: &BySide<Vec<Option<usize>>>,
+    relay: SocketAddr,
+    room: &RoomCode,
+) -> Result<Child, String> {
+    let mut command = Command::new(bin(WORLD_SERVER_BIN));
+    command
+        .args(server_args(ctx, slots)?)
+        .args(["--relay", &relay.to_string(), "--room", &room.0]);
+    spawn(command)
+}
+
+/// Start a battle gui playing `side` in the battle of the room `room` of `relay`
+pub fn join_relay_battle(
+    app_dir: &Path,
+    battle_args: &[String],
+    side: Side,
+    relay: SocketAddr,
+    room: &RoomCode,
+) -> Result<Child, String> {
+    let mut command = Command::new(bin(BATTLE_GUI_BIN));
+    command
+        .args(["--side", side_arg(side)])
+        .args(battle_args)
+        .args(["relay", &relay.to_string(), &room.0])
+        .args(["--mods", MODS_FOLDER, "--worlds", MAPS_FOLDER])
+        .arg("--cache")
+        .arg(server_cache(app_dir))
+        .env("BEVY_ASSET_ROOT", current_dir()?);
+    spawn(command)
+}
+
+/// Player squads are the chosen ones, opposite side ones are the scenario default ones
+fn solo_slots(ctx: &PageContext, player: Side) -> Result<BySide<Vec<Option<usize>>>, String> {
+    let game = ctx.current_game.as_ref().ok_or("No current game")?;
+    let (_, scenario) = ctx.selected().ok_or("No scenario selected")?;
+    let opponent = player.opposite();
+    let deployment = load_deployment(&game.dir(ctx.app_dir), opponent)?;
+    let scenario_side = scenario.side(opponent);
+    let defaults = default_slots(
+        &deployment,
+        &scenario_side.default,
+        scenario_side.squad_count,
+    );
+
+    Ok(BySide::from_fn(|side| match side == player {
+        true => ctx.squad_slots.clone(),
+        false => defaults.clone(),
+    }))
+}
+
+/// World server arguments of the current game battle with `slots` squads of each side: battle
+/// deployments are written in game folder. Battle end state is saved in game folder.
+fn server_args(
+    ctx: &PageContext,
+    slots: &BySide<Vec<Option<usize>>>,
+) -> Result<Vec<OsString>, String> {
+    let game = ctx.current_game.as_ref().ok_or("No current game")?;
+    let (battle, scenario) = ctx.selected().ok_or("No scenario selected")?;
     let Game::Battle(battle_game) = game;
-    let (spawns_a, spawns_b) = battle_spawn_zones(
+    let dir = game.dir(ctx.app_dir);
+    let spawns = battle_spawn_zones(
         battle_game.spawns.as_ref(),
         &scenario.side(Side::A).start_spawn_zones,
         &scenario.side(Side::B).start_spawn_zones,
     );
-    let spawns = |zones: &[SpawnZoneName]| {
-        zones
-            .iter()
-            .map(|zone| zone.0.as_str())
-            .collect::<Vec<_>>()
-            .join(",")
-    };
-    let supports = |side: &str, support: &oc_world::support::Support| {
-        support
-            .iter()
-            .flat_map(|(type_, count)| {
-                [
-                    format!("--support-{side}"),
-                    format!("{}={count}", type_.name()),
-                ]
-            })
-            .collect::<Vec<_>>()
-    };
-    let order = |side: &str, order: Option<oc_deployment::deployment::place::OrderPolicy>| {
-        order
-            .map(|order| vec![format!("--order-{side}"), order.arg_name().to_string()])
-            .unwrap_or_default()
-    };
-    let letter = |side: Side| match side {
-        Side::A => "a",
-        Side::B => "b",
-    };
-    let side = letter(player);
-    let ais = [Side::A, Side::B]
+
+    let mut args: Vec<OsString> = vec![
+        Path::new(MODS_FOLDER).join(ctx.selected_mod).into(),
+        Path::new(MAPS_FOLDER).join(battle.map()).into(),
+    ];
+    for side in [Side::A, Side::B] {
+        let deployment = write_battle_deployment(&dir, side, slots.get(side))?;
+        let letter = side_arg(side);
+        let scenario_side = scenario.side(side);
+        args.push(format!("--deployment-{letter}").into());
+        args.push(dir.join(battle_deployment_file(side)).into());
+        args.push(format!("--spawns-{letter}").into());
+        args.push(zone_names(spawns.get(side)).into());
+        for (type_, count) in scenario_side.supports.iter() {
+            args.push(format!("--support-{letter}").into());
+            args.push(format!("{}={count}", type_.name()).into());
+        }
+        if let Some(order) = scenario_side.order {
+            args.push(format!("--order-{letter}").into());
+            args.push(order.arg_name().into());
+        }
+        for (uuid, place) in squad_places(&deployment, &scenario_side.places) {
+            args.push("--place".into());
+            args.push(format!("{uuid}={place}").into());
+        }
+    }
+
+    let state = dir.join(WORLD_STATE_FILE);
+    if state.is_file() {
+        args.push("--persisted".into());
+        args.push(state.clone().into());
+    }
+    args.push(format!("--end=save-map-persist-to:{}", state.display()).into());
+    args.push("--cache".into());
+    args.push(server_cache(ctx.app_dir).into());
+
+    Ok(args)
+}
+
+/// AI arguments of sides played by an AI (debug feature can change them)
+fn ai_args(ctx: &PageContext, player: Side) -> Result<Vec<String>, String> {
+    let (_, scenario) = ctx.selected().ok_or("No scenario selected")?;
+    Ok([Side::A, Side::B]
         .into_iter()
         .filter_map(|side| {
             let kind = ctx.ais.get(side).resolve(side, player, scenario)?;
             Some([
-                format!("--ai-{}", letter(side)),
+                format!("--ai-{}", side_arg(side)),
                 kind.arg_name().to_string(),
             ])
         })
         .flatten()
-        .collect::<Vec<_>>();
-    let cwd = std::env::current_dir().map_err(|e| format!("Current folder: {e}"))?;
-    let cache = oc_game::cache_dir(ctx.app_dir).join(SERVER_CACHE_FOLDER);
-    let record = (*ctx.record)
-        .then(|| replays::new_record_path(ctx.app_dir))
-        .transpose()?;
+        .collect())
+}
 
-    let mut command = Command::new(battle_gui_bin());
-    command
-        .args(["--side", side])
-        .args(ctx.battle_args)
-        .arg("embedded")
-        .arg(Path::new(MODS_FOLDER).join(ctx.selected_mod))
-        .arg(Path::new(MAPS_FOLDER).join(battle.map()))
-        .arg("--deployment-a")
-        .arg(dir.join(battle_deployment_file(Side::A)))
-        .arg("--deployment-b")
-        .arg(dir.join(battle_deployment_file(Side::B)))
-        .args(["--spawns-a", &spawns(&spawns_a)])
-        .args(["--spawns-b", &spawns(&spawns_b)])
-        .args(supports("a", &scenario.side(Side::A).supports))
-        .args(supports("b", &scenario.side(Side::B).supports))
-        .args(order("a", scenario.side(Side::A).order))
-        .args(order("b", scenario.side(Side::B).order))
-        .args(
-            places
-                .iter()
-                .flat_map(|(uuid, place)| ["--place".to_string(), format!("{uuid}={place}")]),
-        )
-        .arg("--cache")
-        .arg(cache)
-        .args(ais)
-        .arg(format!("--end=save-map-persist-to:{}", state.display()))
-        // Gui assets are in the `assets` folder of current folder (like mods, maps, etc.)
-        .env("BEVY_ASSET_ROOT", cwd);
-
-    if state.is_file() {
-        command.arg("--persisted").arg(&state);
+/// Side letter of command line arguments (like `--side a`)
+fn side_arg(side: Side) -> &'static str {
+    match side {
+        Side::A => "a",
+        Side::B => "b",
     }
+}
 
-    if let Some(record) = record {
-        command.arg("--record").arg(record);
-    }
+fn zone_names(zones: &[SpawnZoneName]) -> String {
+    zones
+        .iter()
+        .map(|zone| zone.0.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
+}
 
+/// Derived files of world servers (shared by battle guis of relay battles)
+fn server_cache(app_dir: &Path) -> PathBuf {
+    oc_game::cache_dir(app_dir).join(SERVER_CACHE_FOLDER)
+}
+
+/// Gui assets are in the `assets` folder of current folder (like mods, maps, etc.)
+fn current_dir() -> Result<PathBuf, String> {
+    std::env::current_dir().map_err(|e| format!("Current folder: {e}"))
+}
+
+fn spawn(mut command: Command) -> Result<Child, String> {
     command
         .spawn()
         .map_err(|e| format!("Start {}: {e}", command.get_program().display()))
@@ -222,20 +290,24 @@ fn battle_spawn_zones(
     game_spawns: Option<&BySide<Vec<String>>>,
     a_start: &[SpawnZoneName],
     b_start: &[SpawnZoneName],
-) -> (Vec<SpawnZoneName>, Vec<SpawnZoneName>) {
+) -> BySide<Vec<SpawnZoneName>> {
     match game_spawns {
-        Some(spawns) => {
-            let names = |names: &[String]| names.iter().cloned().map(SpawnZoneName).collect();
-            (names(&spawns.a), names(&spawns.b))
-        }
-        None => (a_start.to_vec(), b_start.to_vec()),
+        Some(spawns) => BySide::from_fn(|side| {
+            spawns
+                .get(side)
+                .iter()
+                .cloned()
+                .map(SpawnZoneName)
+                .collect()
+        }),
+        None => BySide::new(a_start.to_vec(), b_start.to_vec()),
     }
 }
 
-/// Battle gui binary: next to current executable, elsewhere from PATH
+/// Binary `name`: next to current executable, elsewhere from PATH
 #[cfg(not(feature = "debug"))]
-pub fn battle_gui_bin() -> PathBuf {
-    let name = format!("{BATTLE_GUI_BIN}{}", std::env::consts::EXE_SUFFIX);
+pub fn bin(name: &str) -> PathBuf {
+    let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     std::env::current_exe()
         .ok()
         .map(|exe| exe.with_file_name(&name))
@@ -243,11 +315,11 @@ pub fn battle_gui_bin() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// Debug battle gui binary: searched in `target/debug` of current executable, current folder
-/// or sources ancestors
+/// Debug binary `name`: searched in `target/debug` of current executable, current folder or
+/// sources ancestors
 #[cfg(feature = "debug")]
-pub fn battle_gui_bin() -> PathBuf {
-    let name = format!("{BATTLE_GUI_BIN}{}", std::env::consts::EXE_SUFFIX);
+pub fn bin(name: &str) -> PathBuf {
+    let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let starts = [
         std::env::current_exe().ok(),
         std::env::current_dir().ok(),
@@ -262,11 +334,6 @@ pub fn battle_gui_bin() -> PathBuf {
         .map(|target| target.join("debug").join(&name))
         .find(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
-}
-
-fn side_defaults(scenario: &Scenario, side: Side) -> (usize, &[String]) {
-    let side = scenario.side(side);
-    (side.squad_count, &side.default)
 }
 
 fn squad_places(deployment: &Deployment, places: &[SquadPlace]) -> Vec<(SquadUuid, String)> {
@@ -438,7 +505,7 @@ mod tests {
     fn first_battle_uses_scenario_start_spawn_zones() {
         let spawns = battle_spawn_zones(None, &names(&["A1"]), &names(&["B1", "B2"]));
 
-        assert_eq!(spawns, (names(&["A1"]), names(&["B1", "B2"])));
+        assert_eq!(spawns, BySide::new(names(&["A1"]), names(&["B1", "B2"])));
     }
 
     #[test]
@@ -447,6 +514,6 @@ mod tests {
 
         let spawns = battle_spawn_zones(Some(&previous), &names(&["A1"]), &names(&["B1", "B2"]));
 
-        assert_eq!(spawns, (names(&["A1", "B1"]), names(&["B2"])));
+        assert_eq!(spawns, BySide::new(names(&["A1", "B1"]), names(&["B2"])));
     }
 }

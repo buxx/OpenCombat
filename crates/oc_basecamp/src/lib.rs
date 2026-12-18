@@ -9,6 +9,7 @@ mod map;
 mod map_view;
 mod minimap;
 mod mods;
+mod multiplayer;
 pub mod page;
 mod pages;
 mod replays;

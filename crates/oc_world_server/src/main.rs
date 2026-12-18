@@ -1,11 +1,18 @@
 // derive_more::Constructor triggers a false positive
 #![allow(clippy::redundant_field_names)]
 
-use std::{net::SocketAddr, sync::Arc, sync::mpsc::channel};
+use std::{
+    net::SocketAddr,
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
+};
 
 use clap::Parser;
 use message_io::network::Endpoint;
-use oc_root::static_::StaticSource;
+use oc_relay::protocol::RoomCode;
+use oc_root::{Client, static_::StaticSource};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
@@ -13,10 +20,14 @@ use tracing_subscriber::EnvFilter;
 use oc_world_server::tracker::Tracker;
 use oc_world_server::{
     args::ServerArgs,
+    bridge::Event,
+    config::ServerConfig,
     network::{self, NetworkConfig},
+    relay,
     runner::Runner,
-    state,
+    state::{self, State},
     static_::Static,
+    utils::context::Outgoing,
 };
 
 #[derive(Parser, Debug, Clone)]
@@ -27,6 +38,15 @@ pub struct Args {
 
     #[clap(long("static"), default_value = "0.0.0.0:6590")]
     pub static_: SocketAddr,
+
+    /// Host the battle in a room of this relay server (like `oc.bux.fr` or `127.0.0.1:7100`)
+    /// instead of listening players. Players must have the mod and world files.
+    #[clap(long, conflicts_with_all = ["host", "static_"], value_parser = oc_relay::address::parse)]
+    pub relay: Option<SocketAddr>,
+
+    /// Code of the relay room (default: chosen by the relay)
+    #[clap(long, requires = "relay")]
+    pub room: Option<String>,
 
     #[command(flatten)]
     pub server: ServerArgs,
@@ -39,23 +59,50 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     setup_logging()?;
 
-    #[cfg(feature = "tracker")]
-    let tracker = Tracker::default();
+    match args.relay {
+        Some(relay) => serve_through_relay(&args, relay),
+        None => serve_directly(&args),
+    }
+}
 
+/// Players connect to this server, and download files from it
+fn serve_directly(args: &Args) -> anyhow::Result<()> {
     let network = NetworkConfig { host: args.host };
-    let (config, map) = args
-        .server
-        .server_config(StaticSource::Remote(args.static_.port()), None)?;
-    let state = state::init::<Endpoint>(config.clone(), &map)?;
-    let state = Arc::new(state);
-
+    let (config, state) = prepare::<Endpoint>(args, StaticSource::Remote(args.static_.port()))?;
     let (input, output) = network::listen(network.clone());
     {
-        let state = state.clone();
-        let config = config.clone();
-        std::thread::spawn(move || Static::new(state, network.clone(), config).serve(args.static_));
+        let (state, config, static_) = (state.clone(), config.clone(), args.static_);
+        std::thread::spawn(move || Static::new(state, network, config).serve(static_));
     }
 
+    run_until_interrupted(args, config, state, input, output)
+}
+
+/// Players join the room of a relay, with their own copy of files
+fn serve_through_relay(args: &Args, relay: SocketAddr) -> anyhow::Result<()> {
+    let (config, state) = prepare(args, StaticSource::Local)?;
+    let code = args.room.clone().map(RoomCode);
+    let room = relay::host::open_room(relay, code)?;
+
+    run_until_interrupted(args, config, state, room.input, room.output)
+}
+
+fn prepare<E: Client>(
+    args: &Args,
+    static_: StaticSource,
+) -> anyhow::Result<(ServerConfig, Arc<State<E>>)> {
+    let (config, map) = args.server.server_config(static_, None)?;
+    let state = state::init::<E>(config.clone(), &map)?;
+    Ok((config, Arc::new(state)))
+}
+
+fn run_until_interrupted<E: Client>(
+    args: &Args,
+    config: ServerConfig,
+    state: Arc<State<E>>,
+    input: Receiver<Event<E>>,
+    output: Sender<Outgoing<E>>,
+) -> anyhow::Result<()> {
     let (ready, _) = channel();
     let (stop_tx, stop_rx) = channel();
     let end = args.server.end.clone();
@@ -66,7 +113,7 @@ fn main() -> anyhow::Result<()> {
             state,
             output,
             #[cfg(feature = "tracker")]
-            tracker,
+            Tracker::default(),
             #[cfg(feature = "debug")]
             None,
             end,

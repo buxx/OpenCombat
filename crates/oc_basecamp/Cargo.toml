@@ -22,6 +22,8 @@ oc_battle = { path = "../oc_battle" }
 oc_game = { path = "../oc_game" }
 oc_deployment = { path = "../oc_deployment" }
 oc_replay = { path = "../oc_replay" }
+oc_relay = { path = "../oc_relay" }
+tracing.workspace = true
 eframe = "0.36"
 serde.workspace = true
 ron.workspace = true

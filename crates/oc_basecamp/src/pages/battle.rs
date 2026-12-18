@@ -131,7 +131,7 @@ fn is_listed(ctx: &PageContext, battle: &Battle) -> bool {
     *ctx.show_all_battles || is_compatible(battle, ctx.maps, ctx.selected_mod)
 }
 
-fn is_compatible(battle: &Battle, maps: &[Map], selected_mod: &str) -> bool {
+pub fn is_compatible(battle: &Battle, maps: &[Map], selected_mod: &str) -> bool {
     maps.iter()
         .find(|m| m.name == battle.map())
         .and_then(|map| {

@@ -1,5 +1,6 @@
 use eframe::egui;
 
+use oc_deployment::deployment::Deployment;
 use oc_game::{BattleStatus, Game};
 
 use crate::{game, launch, map_view, page::Page};
@@ -24,37 +25,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     let map_path = game::minimap_path(ctx.app_dir, current);
     let mod_info = ctx.selected_mod_info();
 
-    // Label and soldiers count of each squad
-    let squads: Vec<(&str, usize)> = deployment
-        .squads
-        .iter()
-        .map(|squad| (squad.label.as_str(), squad.individuals.len()))
-        .collect();
-
-    egui::Panel::left("squads_list")
-        .resizable(true)
-        .default_size(220.0)
-        .show(ui, |ui| {
-            ui.strong("Squads");
-
-            ui.separator();
-
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (index, (label, soldiers)) in squads.iter().enumerate() {
-                    let placed = ctx.squad_slots.contains(&Some(index));
-                    ui.horizontal(|ui| {
-                        let button = egui::Button::selectable(false, *label);
-                        let response = ui.add_enabled(!placed, button);
-                        ui.label(soldiers_text(*soldiers));
-                        if response.clicked()
-                            && let Some(slot) = ctx.squad_slots.iter_mut().find(|s| s.is_none())
-                        {
-                            *slot = Some(index);
-                        }
-                    });
-                }
-            });
-        });
+    squads_panel(ui, deployment, ctx.squad_slots, true);
 
     #[cfg(feature = "debug")]
     let (player, scenario) = (*ctx.selected_side, ctx.selected().map(|(_, s)| s));
@@ -87,26 +58,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
             deaths(ui, *ctx.deaths, mod_info);
         });
 
-        ui.strong("Slots");
-        ui.separator();
-
-        for (number, slot) in ctx.squad_slots.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(format!("{}.", number + 1));
-                match slot.and_then(|index| squads.get(index)) {
-                    Some((label, soldiers)) => {
-                        ui.label(*label);
-                        ui.label(soldiers_text(*soldiers));
-                        if ui.button("Remove").clicked() {
-                            *slot = None;
-                        }
-                    }
-                    None => {
-                        ui.weak("empty");
-                    }
-                }
-            });
-        }
+        slots(ui, deployment, ctx.squad_slots, true);
     });
 
     if !start {
@@ -158,7 +110,7 @@ fn ai_choices(
 }
 
 /// Dead individuals count of each side (named by mod when known)
-fn deaths(
+pub fn deaths(
     ui: &mut egui::Ui,
     deaths: oc_root::side::BySide<usize>,
     mod_info: Option<&crate::mods::ModInfo>,
@@ -176,6 +128,70 @@ fn deaths(
             },
         );
         ui.label(format!("{name}: {count}"));
+    }
+}
+
+/// Left panel listing `deployment` squads: a click puts the squad in the first empty slot
+pub fn squads_panel(
+    ui: &mut egui::Ui,
+    deployment: &Deployment,
+    slots: &mut [Option<usize>],
+    editable: bool,
+) {
+    egui::Panel::left("squads_list")
+        .resizable(true)
+        .default_size(220.0)
+        .show(ui, |ui| {
+            ui.strong("Squads");
+            ui.separator();
+
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for (index, squad) in deployment.squads.iter().enumerate() {
+                    let placed = slots.contains(&Some(index));
+                    ui.horizontal(|ui| {
+                        let button = egui::Button::selectable(false, &squad.label);
+                        let response = ui.add_enabled(editable && !placed, button);
+                        ui.label(soldiers_text(squad.individuals.len()));
+                        if response.clicked()
+                            && let Some(slot) = slots.iter_mut().find(|s| s.is_none())
+                        {
+                            *slot = Some(index);
+                        }
+                    });
+                }
+            });
+        });
+}
+
+/// Squads in slots, removable
+pub fn slots(
+    ui: &mut egui::Ui,
+    deployment: &Deployment,
+    slots: &mut [Option<usize>],
+    editable: bool,
+) {
+    ui.strong("Slots");
+    ui.separator();
+
+    for (number, slot) in slots.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(format!("{}.", number + 1));
+            match slot.and_then(|index| deployment.squads.get(index)) {
+                Some(squad) => {
+                    ui.label(&squad.label);
+                    ui.label(soldiers_text(squad.individuals.len()));
+                    if ui
+                        .add_enabled(editable, egui::Button::new("Remove"))
+                        .clicked()
+                    {
+                        *slot = None;
+                    }
+                }
+                None => {
+                    ui.weak("empty");
+                }
+            }
+        });
     }
 }
 
