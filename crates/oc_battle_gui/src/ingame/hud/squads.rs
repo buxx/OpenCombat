@@ -184,9 +184,11 @@ pub fn outline_selected_cells(
 ) {
     for (entity, cell) in &cells {
         if selection.selected_squads.contains(&cell.0) {
-            commands
-                .entity(entity)
-                .try_insert(Outline::new(px(1), Val::ZERO, CELL_OUTLINE_SELECTED));
+            commands.entity(entity).try_insert(Outline::new(
+                px(1),
+                Val::ZERO,
+                CELL_OUTLINE_SELECTED,
+            ));
         } else {
             commands.entity(entity).try_remove::<Outline>();
         }

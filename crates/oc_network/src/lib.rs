@@ -18,6 +18,7 @@ use oc_root::{
     battle::BattlePhase,
     geo::{WorldVec2, WorldVec3},
     identity::Identity,
+    side::Side,
     static_::StaticSource,
 };
 use oc_utils::percent::Percent;
@@ -65,6 +66,8 @@ pub enum ToClient {
     SetSupportCount(SupportType, u8),
     SupportExecuted(SupportType),
     Collision(WorldVec3, std::time::Duration), // Duration is lag
+    CeaseFireRequested(Side),
+    CeaseFireRefused,
 }
 
 impl From<Individual> for ToClient {
@@ -96,6 +99,7 @@ pub enum ToServer {
     Squad(SquadIndex, SquadMessage),
     Fight,
     RequestSupport(SupportType, WorldVec2),
+    CeaseFire,
     #[cfg(feature = "debug")]
     DebugExplosion(oc_mod::shell::ShellIndex, WorldVec2),
     #[cfg(feature = "debug")]

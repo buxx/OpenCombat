@@ -31,6 +31,7 @@ pub struct Dealer<'a, E: Client> {
     _mod: &'a Mod,
     output: &'a Sender<crate::utils::context::Outgoing<E>>,
     endpoint: E,
+    ais: &'a [oc_root::side::Side],
 }
 
 impl<'a, E: Client> Dealer<'a, E> {
@@ -45,6 +46,7 @@ impl<'a, E: Client> Dealer<'a, E> {
             ToServer::ExplodeProjectile(spawn) => self.spawn_projectiles(spawn),
             ToServer::Squad(squad, message) => self.squad_message(squad, message),
             ToServer::Fight => self.fight(),
+            ToServer::CeaseFire => self.cease_fire(),
             ToServer::RequestSupport(type_, position) => self.request_support(type_, position),
             #[cfg(feature = "debug")]
             ToServer::DebugExplosion(shell, position) => {
@@ -276,6 +278,14 @@ impl<'a, E: Client> Dealer<'a, E> {
     fn fight(&self) -> Vec<Update> {
         // FIXME BS NOW: Against AI: fight immediately; Against human both must want fight to fight
         vec![Update::SetBattlePhase(BattlePhase::Fight)]
+    }
+
+    fn cease_fire(&self) -> Vec<Update> {
+        let Some(identity) = self.state.listeners().identity(&self.endpoint).cloned() else {
+            return vec![];
+        };
+
+        crate::world::Processor::new(&self.state.world()).cease_fire(identity.side, self.ais)
     }
 
     fn request_support(&self, type_: SupportType, position: WorldVec2) -> Vec<Update> {

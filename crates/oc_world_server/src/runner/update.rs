@@ -27,6 +27,7 @@ use oc_root::explosion::Explosion;
 use oc_root::geo::WorldVec2;
 use oc_root::geo::WorldVec3;
 use oc_root::side::BySide;
+use oc_root::side::Side;
 use oc_root::{Client, WcfgFrom, WcfgInto, WorldConfig};
 use oc_world::crater::Crater;
 use oc_world::flag::Flags;
@@ -71,6 +72,9 @@ pub enum Update {
     AddSmokeCloud(SmokeCloud),
     UpdateSmoke,
     RemoveDecor(Vec<WorldTileIndex>),
+    RequestCeaseFire(Side),
+    /// Side cease-fire request was refused (by AI)
+    RefuseCeaseFire(Side),
     End,
 }
 
@@ -173,6 +177,10 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
         Update::SetBattlePhase(phase) => state.set_battle_phase(phase),
         Update::UpdateFlags(flags) => state.update_flags(flags),
         Update::UpdateMorale(morale) => state.update_morale(morale),
+        Update::RequestCeaseFire(side) => state.request_cease_fire(side),
+        Update::RefuseCeaseFire(side) => {
+            vec![(Listening::Side(side), vec![ToClient::CeaseFireRefused])]
+        }
         Update::UpdateElapsed(elapsed, duration) => state.update_elapsed(elapsed, duration),
         Update::PlaySoundWithGeo(sound, position, region, bus) => {
             state.play_sound(sound, position, region, bus)
@@ -511,6 +519,11 @@ impl<E: Client> super::State<E> {
     fn set_battle_phase(&self, phase: BattlePhase) -> Vec<(Listening, Vec<ToClient>)> {
         self.world_mut().set_phase(phase);
         vec![(Listening::Any, vec![ToClient::SetBattlePhase(phase)])]
+    }
+
+    fn request_cease_fire(&self, side: Side) -> Vec<(Listening, Vec<ToClient>)> {
+        *self.world_mut().cease_fire.get_mut(side) = true;
+        vec![(Listening::Any, vec![ToClient::CeaseFireRequested(side)])]
     }
 
     fn update_flags(&self, flags: Flags) -> Vec<(Listening, Vec<ToClient>)> {

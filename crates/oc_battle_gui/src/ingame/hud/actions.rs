@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use oc_network::ToServer;
 use oc_utils::bevy::button::{self, ButtonActive, ButtonColors};
 
 use crate::{
@@ -6,8 +7,26 @@ use crate::{
         BattlePhase,
         decor::{DecorsToggled, ToggleDecors},
     },
+    network::output::ToServerEvent,
     window::{ActiveWindow, ToggleWindow},
 };
+
+const CEASE_FIRE_BLINK_COLORS: [Color; 2] = [Color::WHITE, Color::srgb(1., 0.6, 0.)];
+const CEASE_FIRE_BLINK_PERIOD_SECS: f32 = 0.5;
+const CEASE_FIRE_REFUSED_COLOR: Color = Color::srgb(1., 0.15, 0.15);
+const CEASE_FIRE_REFUSED_SECS: f32 = 1.;
+
+#[derive(Debug, Event)]
+pub struct CeaseFireRequested;
+
+#[derive(Debug, Default, Resource)]
+pub struct CeaseFirePending(pub bool);
+
+#[derive(Debug, Event)]
+pub struct CeaseFireRefused;
+
+#[derive(Debug, Default, Resource)]
+pub struct CeaseFireRefusedAt(pub Option<f32>);
 
 const BUTTON_COLORS: ButtonColors = ButtonColors {
     normal: Color::srgb(0.25, 0.25, 0.25),
@@ -150,8 +169,7 @@ fn on_battle_phase_click(
         }
         BattlePhase::End => {}
         BattlePhase::Fight => {
-            // FIXME: surrender
-            tracing::debug!("Surrender");
+            commands.trigger(ToServerEvent(ToServer::CeaseFire));
         }
     }
 }
@@ -161,4 +179,45 @@ pub fn update_fight_button(
     mut text: Single<&mut Text, With<ActionButtonText>>,
 ) {
     text.0 = phase.hud_button_label().to_string();
+}
+
+pub fn on_cease_fire_requested(_: On<CeaseFireRequested>, mut pending: ResMut<CeaseFirePending>) {
+    pending.0 = true;
+}
+
+pub fn on_cease_fire_refused(
+    _: On<CeaseFireRefused>,
+    time: Res<Time>,
+    mut refused: ResMut<CeaseFireRefusedAt>,
+) {
+    refused.0 = Some(time.elapsed_secs());
+}
+
+pub fn blink_cease_fire_button(
+    time: Res<Time>,
+    pending: Res<CeaseFirePending>,
+    refused: Res<CeaseFireRefusedAt>,
+    mut color: Single<&mut TextColor, With<ActionButtonText>>,
+) {
+    let now = time.elapsed_secs();
+    if refused.0.is_some_and(|at| now - at < CEASE_FIRE_REFUSED_SECS) {
+        color.0 = CEASE_FIRE_REFUSED_COLOR;
+        return;
+    }
+
+    let phase = match pending.0 {
+        true => (now / CEASE_FIRE_BLINK_PERIOD_SECS) as usize % 2,
+        false => 0,
+    };
+    color.0 = CEASE_FIRE_BLINK_COLORS[phase];
+}
+
+pub fn reset_cease_fire(
+    mut pending: ResMut<CeaseFirePending>,
+    mut refused: ResMut<CeaseFireRefusedAt>,
+    mut color: Single<&mut TextColor, With<ActionButtonText>>,
+) {
+    pending.0 = false;
+    refused.0 = None;
+    color.0 = CEASE_FIRE_BLINK_COLORS[0];
 }

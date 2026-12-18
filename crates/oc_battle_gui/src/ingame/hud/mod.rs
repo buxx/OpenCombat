@@ -49,8 +49,17 @@ impl Plugin for HudPlugin {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
+            .add_systems(
+                Update,
+                actions::blink_cease_fire_button.run_if(in_state(BattlePhase::Fight)),
+            )
             .add_systems(OnEnter(BattlePhase::Fight), actions::update_fight_button)
+            .add_systems(OnExit(BattlePhase::Fight), actions::reset_cease_fire)
             .init_resource::<remaining::Remaining>()
+            .init_resource::<actions::CeaseFirePending>()
+            .init_resource::<actions::CeaseFireRefusedAt>()
+            .add_observer(actions::on_cease_fire_requested)
+            .add_observer(actions::on_cease_fire_refused)
             .add_observer(supports::on_set_support_count)
             .add_observer(supports::on_support_executed)
             .add_observer(squad::spawn_rows)

@@ -12,6 +12,13 @@ use oc_world::{
     morale::Morale,
 };
 
+/// Against AI, cease-fire is accepted after this part of the battle duration if AI lost enough
+const CEASE_FIRE_AI_LOSSES_PROGRESS: f32 = 0.5;
+/// Against AI, cease-fire is accepted after previous progress when AI lost this percent of soldiers
+const CEASE_FIRE_AI_LOSSES: f32 = 15.;
+/// Against AI, cease-fire is always accepted after this part of the battle duration
+const CEASE_FIRE_PROGRESS: f32 = 0.65;
+
 #[derive(Constructor)]
 pub struct Processor<'a> {
     world: &'a World,
@@ -167,6 +174,49 @@ impl Processor<'_> {
         ]
     }
 
+    pub fn cease_fire(&self, side: Side, ais: &[Side]) -> Vec<Update> {
+        if self.world.phase != BattlePhase::Fight {
+            return vec![];
+        }
+
+        let opposite = side.opposite();
+        let accepted = if ais.contains(&opposite) {
+            self.ai_accepts_cease_fire(opposite)
+        } else {
+            *self.world.cease_fire.get(opposite)
+        };
+
+        if !accepted {
+            tracing::debug!(name="world-cease-fire-not-accepted", side=?side);
+            if ais.contains(&opposite) {
+                return vec![Update::RefuseCeaseFire(side)];
+            }
+            if *self.world.cease_fire.get(side) {
+                return vec![];
+            }
+            return vec![Update::RequestCeaseFire(side)];
+        }
+
+        tracing::debug!(name="world-cease-fire", side=?side);
+        let result = self.battle_result();
+        vec![
+            Update::SetBattlePhase(BattlePhase::End(End::CeaseFire(result))),
+            Update::End,
+        ]
+    }
+
+    fn ai_accepts_cease_fire(&self, ai: Side) -> bool {
+        let Some(elapsed) = self.world.elapsed() else {
+            return false;
+        };
+        let duration = self.world.duration;
+        let losses = 100. - self.side_morale(ai);
+
+        elapsed >= duration.mul_f32(CEASE_FIRE_PROGRESS)
+            || (elapsed >= duration.mul_f32(CEASE_FIRE_AI_LOSSES_PROGRESS)
+                && losses >= CEASE_FIRE_AI_LOSSES)
+    }
+
     fn battle_result(&self) -> oc_root::battle::Result {
         let morale = self.compute_morale();
         oc_root::battle::Result::from_morale(
@@ -208,5 +258,161 @@ impl Processor<'_> {
             (true, true) if morale.a <= morale.b => Some(Side::A),
             (true, true) => Some(Side::B),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use ::tests::{individual::TestIndividual, world::TestWorld};
+    use oc_root::{WorldConfig, geo::WorldVec3};
+    use oc_world::World;
+
+    use super::*;
+
+    const DURATION: Duration = Duration::from_secs(1000);
+
+    /// Fight started since `progress` of its duration, with 10 individuals by side, `dead` of
+    /// side B are dead.
+    fn world(progress: f32, dead: usize) -> World {
+        let w = WorldConfig::new(100, 100);
+        let individuals = [Side::A, Side::B]
+            .into_iter()
+            .flat_map(|side| (0..10).map(move |_| side))
+            .map(|side| {
+                TestIndividual::builder()
+                    .side(side)
+                    .position(WorldVec3::new(10., 10., 0.))
+                    .build()
+                    .make(&w)
+            })
+            .collect();
+        let elapsed = DURATION.mul_f32(progress).div_f32(w.speed());
+        let mut world = TestWorld::builder()
+            .duration(DURATION)
+            .start(Instant::now() - elapsed)
+            .individuals(individuals)
+            .build()
+            .make(&w);
+        world
+            .individuals
+            .iter_mut()
+            .filter(|i| i.side == Side::B)
+            .take(dead)
+            .for_each(|i| i.status = oc_individual::Status::Dead);
+        world
+    }
+
+    fn ended(updates: &[Update]) -> bool {
+        matches!(
+            updates,
+            [
+                Update::SetBattlePhase(BattlePhase::End(End::CeaseFire(_))),
+                Update::End
+            ]
+        )
+    }
+
+    #[test]
+    fn test_ai_refuses_cease_fire_before_half_duration() {
+        // Given: AI (B) lost half of its soldiers, but battle is at 40%
+        let world = world(0.4, 5);
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[Side::B]);
+
+        // Then
+        assert_eq!(updates, vec![Update::RefuseCeaseFire(Side::A)]);
+    }
+
+    #[test]
+    fn test_ai_refuses_cease_fire_after_half_duration_without_enough_losses() {
+        // Given: battle at 60%, AI lost 10% of its soldiers
+        let world = world(0.6, 1);
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[Side::B]);
+
+        // Then
+        assert_eq!(updates, vec![Update::RefuseCeaseFire(Side::A)]);
+    }
+
+    #[test]
+    fn test_ai_accepts_cease_fire_after_half_duration_with_enough_losses() {
+        // Given: battle at 60%, AI lost 20% of its soldiers
+        let world = world(0.6, 2);
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[Side::B]);
+
+        // Then
+        assert!(ended(&updates), "{updates:?}");
+    }
+
+    #[test]
+    fn test_ai_accepts_cease_fire_after_three_quarters_duration() {
+        // Given: battle at 80%, AI didn't lost anyone
+        let world = world(0.8, 0);
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[Side::B]);
+
+        // Then
+        assert!(ended(&updates), "{updates:?}");
+    }
+
+    #[test]
+    fn test_human_cease_fire_is_recorded_when_opposite_did_not_request() {
+        // Given
+        let world = world(0.1, 0);
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[]);
+
+        // Then
+        assert_eq!(updates, vec![Update::RequestCeaseFire(Side::A)]);
+    }
+
+    #[test]
+    fn test_human_cease_fire_is_not_recorded_twice() {
+        // Given
+        let mut world = world(0.1, 0);
+        world.cease_fire.a = true;
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[]);
+
+        // Then
+        assert!(updates.is_empty());
+    }
+
+    #[test]
+    fn test_human_cease_fire_ends_battle_when_opposite_requested() {
+        // Given
+        let mut world = world(0.1, 0);
+        world.cease_fire.b = true;
+
+        // When
+        let updates = Processor::new(&world).cease_fire(Side::A, &[]);
+
+        // Then
+        assert!(ended(&updates), "{updates:?}");
+    }
+
+    #[test]
+    fn test_cease_fire_ignored_out_of_fight() {
+        // Given
+        let mut world = world(0.9, 0);
+        world.phase = BattlePhase::Deployment;
+        world.cease_fire.b = true;
+
+        // When / Then
+        assert!(Processor::new(&world).cease_fire(Side::A, &[]).is_empty());
+        assert!(
+            Processor::new(&world)
+                .cease_fire(Side::A, &[Side::B])
+                .is_empty()
+        );
     }
 }

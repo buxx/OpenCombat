@@ -6,6 +6,7 @@ use oc_projectile::network::Projectile;
 use oc_root::{Wcfg, files, static_::StaticSource};
 use oc_vehicle::network::Vehicle;
 
+use crate::ingame::hud::actions::{CeaseFireRefused, CeaseFireRequested};
 use crate::ingame::hud::supports::{SetSupportCountEvent, SupportExecutedEvent};
 use crate::world::InsertWrecks;
 use crate::{
@@ -190,5 +191,13 @@ pub fn on_to_client(
         }
         ToClient::SupportExecuted(type_) => commands.trigger(SupportExecutedEvent(type_.clone())),
         ToClient::Collision(position, lag) => commands.trigger(CollisionEvent(*position, *lag)),
+        ToClient::CeaseFireRequested(side) => {
+            tracing::debug!(name="ingame-input-cease-fire-requested", side=?side);
+            commands.trigger(CeaseFireRequested)
+        }
+        ToClient::CeaseFireRefused => {
+            tracing::debug!(name = "ingame-input-cease-fire-refused");
+            commands.trigger(CeaseFireRefused)
+        }
     }
 }

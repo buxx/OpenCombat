@@ -81,7 +81,8 @@
 - [x] Smoke effect 
 - [x] Line of sight and fog of war (enemies visible only when seen)
 - [x] Last seen soldiers markers and targets
-- [x] Building interiors (visible when a soldier is inside)
+- [x] Building interiors (roughly)
+- [ ] Building interiors (reals floors)
 - [ ] Obstacles (barbed wire, mines, tank traps)
 - [ ] Destroyable bridges
 - [ ] Weather and time of day (night, rain, fog)
@@ -116,7 +117,7 @@
 - [x] Soldier details panel (status, morale, fatigue, experience, weapons)
 - [x] Soldier details panel enhanced (no display bugs, readability)
 - [ ] End of battle result screen (casualties, kills, flags, per soldier stats)
-- [ ] Surrender
+- [x] Surrender/Cease fire
 - [ ] Events loggings
 
 ## Immersion
@@ -166,7 +167,7 @@
 ## Short-term todos
 
 - [ ] Add the sound of a tank rolling/maneuvering
-- [ ] Implement surrender/ceasefire
+- [x] Implement surrender/ceasefire
 - [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
 - [ ] Vehicles: Adjust trajectory? Run into walls, houses, etc.
 - [ ] Dieppe: More anti-tank units for the Axis

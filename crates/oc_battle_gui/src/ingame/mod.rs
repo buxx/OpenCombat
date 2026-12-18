@@ -137,7 +137,7 @@ impl BattlePhase {
     fn hud_button_label(&self) -> &str {
         match self {
             BattlePhase::Deployment => "Fight",
-            BattlePhase::Fight => "Surrender",
+            BattlePhase::Fight => "Cease-fire",
             BattlePhase::End => "End",
         }
     }

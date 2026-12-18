@@ -25,6 +25,7 @@ impl BattlePhase {
 pub enum End {
     Time(Result),
     Morale(Side, Result),
+    CeaseFire(Result),
 }
 
 #[oc_derive::archivable(serde)]

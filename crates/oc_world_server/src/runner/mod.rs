@@ -402,6 +402,7 @@ impl<E: Client> Runner<E> {
         let meta = self.state.world().meta().clone();
         let static_ = self.config.static_.clone();
         let persist_end = self.end.persists();
+        let ais: Vec<Side> = self.ais.iter().map(|config| config.side).collect();
 
         let ctx = self.context();
 
@@ -430,7 +431,8 @@ impl<E: Client> Runner<E> {
                     // answering others so clients can still display the final state
                     Event::Message(_, message) if ctx.stopped() && !read_only(&message) => {}
                     Event::Message(endpoint, message) => {
-                        for update_ in Dealer::new(&state, &mod_, &output, endpoint).deal(message) {
+                        let dealer = Dealer::new(&state, &mod_, &output, endpoint, &ais);
+                        for update_ in dealer.deal(message) {
                             update::update(&ctx, update_);
                         }
                     }
