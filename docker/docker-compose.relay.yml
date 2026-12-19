@@ -3,7 +3,7 @@
 
 services:
   relay:
-    image: oc_relay:latest
+    image: buxx/oc_relay:latest
     restart: unless-stopped
     command: ["--config", "/relay.toml"]
     ports: ["7100:7100"] # = `port` of oc_relay.toml
