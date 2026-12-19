@@ -1,31 +1,17 @@
-# Open Combat relay server deployment
+# Open Combat relay server (image: `just build-docker-relay`)
 # Start: docker compose -f docker/docker-compose.relay.yml up -d
-# Image built by `just build-docker-relay` (or by `up --build` with the build section below)
 
 services:
   relay:
     image: oc_relay:latest
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.relay
-    container_name: oc_relay
     restart: unless-stopped
-    command: ["--config", "/etc/oc_relay/relay.toml"]
-    ports:
-      # Must match `port` of relay.toml
-      - "7100:7100"
-    volumes:
-      # Settings only: the relay stores nothing on disk
-      - ./relay.toml:/etc/oc_relay/relay.toml:ro
-    environment:
-      # tracing filter, e.g. "debug" or "info,oc_relay=debug"
-      RUST_LOG: info
+    command: ["--config", "/relay.toml"]
+    ports: ["7100:7100"] # = `port` of oc_relay.toml
+    volumes: ["./oc_relay.toml:/relay.toml:ro"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ulimits:
-      # Keep above max_connections
-      nofile: { soft: 16384, hard: 16384 }
+      nofile: 16384 # > `max_connections` of oc_relay.toml
     logging:
-      driver: json-file
       options: { max-size: "10m", max-file: "5" }
