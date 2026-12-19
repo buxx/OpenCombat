@@ -26,6 +26,10 @@ pub struct Args {
     #[cfg(feature = "debug")]
     #[clap(long, global = true)]
     pub debug_auto_end: bool,
+    /// Exit when the battle ends (ended by another player)
+    #[cfg(feature = "debug")]
+    #[clap(long, global = true)]
+    pub debug_exit_at_end: bool,
     /// With --debug-auto-end, kill given squad before ending (like `a:0` for first squad of side
     /// A). Can be repeated.
     #[cfg(feature = "debug")]
@@ -46,6 +50,24 @@ pub enum Mode {
         /// Directory where files downloaded from server are stored (default: user data directory)
         #[clap(long)]
         data_dir: Option<PathBuf>,
+    },
+    /// Join a battle hosted in a relay server room. Mod and world sources are used in place,
+    /// derived files are made under cache.
+    Relay {
+        /// Relay server address (like `oc.bux.fr:7100` or `127.0.0.1:7100`)
+        #[clap(value_parser = oc_relay::address::parse)]
+        relay: SocketAddr,
+        /// Room code of the battle
+        code: String,
+        /// Folder of mods
+        #[clap(long, default_value = "mods")]
+        mods: PathBuf,
+        /// Folder of worlds (maps)
+        #[clap(long, default_value = "maps")]
+        worlds: PathBuf,
+        /// Folder of derived files
+        #[clap(long, default_value = ".cache")]
+        cache: PathBuf,
     },
     /// Run a world server in this process
     Embedded(Box<EmbeddedArgs>),
@@ -81,6 +103,16 @@ impl Args {
             Some(Mode::Network { address, data_dir }) => {
                 (client_roots(data_dir)?, Some(Connect::Network(address)))
             }
+            Some(Mode::Relay {
+                relay,
+                code,
+                mods,
+                worlds,
+                cache,
+            }) => (
+                Roots::in_place(&mods, &worlds, &cache)?,
+                Some(Connect::Relay(relay, oc_relay::protocol::RoomCode(code))),
+            ),
             Some(Mode::Replay { .. }) => unreachable!("Replay mode is handled before"),
             Some(Mode::Embedded(args)) => {
                 let EmbeddedArgs { server, record } = *args;
@@ -144,8 +176,9 @@ fn main() -> anyhow::Result<AppExit> {
     let args = Args::parse();
 
     #[cfg(feature = "debug")]
-    let install = args.debug_auto_end.then(|| -> run::InstallFn {
+    let install = (args.debug_auto_end || args.debug_exit_at_end).then(|| -> run::InstallFn {
         let plugin = oc_battle_gui::auto_end::AutoEndPlugin {
+            end: args.debug_auto_end,
             kill_squads: args.debug_kill_squad.clone(),
             own_flags: args.debug_own_flags,
         };

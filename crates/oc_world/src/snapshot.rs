@@ -266,6 +266,7 @@ impl World {
             supports: snapshot.supports,
             pending_supports,
             support_realized,
+            fight: BySide::default(),
             cease_fire: BySide::default(),
             tiles,
             altered_tiles: snapshot.altered_tiles,

@@ -55,6 +55,9 @@ serde_derive = "1.0"
 axum = "0.8"
 tokio = "1"
 tokio-util = "0.7"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 reqwest = "0.13"
 bevy_egui = "0.43"
 egui_dock = "0.21"

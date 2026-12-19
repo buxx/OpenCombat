@@ -51,13 +51,20 @@ impl Plugin for HudPlugin {
             )
             .add_systems(
                 Update,
+                actions::blink_fight_button.run_if(in_state(BattlePhase::Deployment)),
+            )
+            .add_systems(
+                Update,
                 actions::blink_cease_fire_button.run_if(in_state(BattlePhase::Fight)),
             )
+            .add_systems(OnExit(BattlePhase::Deployment), actions::reset_fight)
             .add_systems(OnEnter(BattlePhase::Fight), actions::update_fight_button)
             .add_systems(OnExit(BattlePhase::Fight), actions::reset_cease_fire)
             .init_resource::<remaining::Remaining>()
+            .init_resource::<actions::FightPending>()
             .init_resource::<actions::CeaseFirePending>()
             .init_resource::<actions::CeaseFireRefusedAt>()
+            .add_observer(actions::on_fight_requested)
             .add_observer(actions::on_cease_fire_requested)
             .add_observer(actions::on_cease_fire_refused)
             .add_observer(supports::on_set_support_count)

@@ -19,6 +19,7 @@ oc_root = { path = "../oc_root", features = ["bevy", "clap"] }
 oc_network = { path = "../oc_network" }
 oc_replay = { path = "../oc_replay" }
 oc_world_server = { path = "../oc_world_server" }
+oc_relay = { path = "../oc_relay" }
 oc_utils = { path = "../oc_utils", features = ["bevy"] }
 oc_mod = { path = "../oc_mod" }
 oc_geo = { path = "../oc_geo" }

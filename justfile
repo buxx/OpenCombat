@@ -96,6 +96,10 @@ test:
     just test-revisions
     just test-migrations
 
+# A world server hosts a battle in a relay room, two clients join it (one reconnects)
+test-relay:
+    cargo test -p oc_world_server --test relay -- --ignored
+
 # Check versioned files (game.ron, world.ocws, records) fixtures: fails if a type changed without
 # a new revision, or if a revision has no fixture
 test-revisions:
@@ -232,6 +236,8 @@ test-e2e speed="" jobs="4":
         test-world-wreck-lov
         test-basecamp-battle-test1
         test-basecamp-battle-finished
+        test-relay
+        test-basecamp-multiplayer
     )
     # Build once, so parallel runs below don't compete on cargo build lock
     cargo build --bins --features test || exit 1
@@ -602,26 +608,30 @@ test-world-wreck-lov:
 
 # Basecamp starts the battle gui found next to its executable (target/release)
 build-for-basecamp:
-    cargo build --release -p oc_basecamp -p oc_battle_gui --no-default-features
+    cargo build --release -p oc_basecamp -p oc_battle_gui -p oc_world_server --no-default-features
 build-for-basecamp-dev:
-    cargo build -p oc_basecamp -p oc_battle_gui --no-default-features
+    cargo build -p oc_basecamp -p oc_battle_gui -p oc_world_server --no-default-features
 build-for-basecamp-dev-debug:
-    cargo build -p oc_basecamp -p oc_battle_gui --features debug --no-default-features
+    cargo build -p oc_basecamp -p oc_battle_gui -p oc_world_server --features debug --no-default-features
 
-# Debug basecamp starts the debug battle gui (target/debug)
+# Debug basecamp starts the debug battle gui and world server (target/debug)
 build-for-basecamp-debug:
-    cargo build -p oc_battle_gui --features debug
+    cargo build -p oc_battle_gui -p oc_world_server --features debug
     cargo build -p oc_basecamp --features debug
 
 build-basecamp-e2e:
-    cargo build -p oc_battle_gui --features debug
-    cargo test -p oc_basecamp --features e2e --test battle --no-run
+    cargo build -p oc_battle_gui -p oc_world_server --features debug
+    cargo test -p oc_basecamp --features e2e --test battle --test multiplayer --no-run
 
 test-basecamp-battle-test1: build-basecamp-e2e
     RUST_LOG=ERROR cargo test -p oc_basecamp --features e2e --test battle -- --skip solo_battle_test1_all_flags_owned_is_finished
 
 test-basecamp-battle-finished: build-basecamp-e2e
     RUST_LOG=ERROR cargo test -p oc_basecamp --features e2e --test battle -- --exact solo_battle_test1_all_flags_owned_is_finished
+
+# A basecamp hosts a local game, another one joins it, they play a battle
+test-basecamp-multiplayer: build-basecamp-e2e
+    RUST_LOG=ERROR cargo test -p oc_basecamp --features e2e --test multiplayer
 
 # Increment revision of map(s) found recursively in given folder (ex: ./maps or ./maps/dieppe)
 bump-map folder:

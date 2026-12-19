@@ -18,6 +18,7 @@ pub mod outline;
 pub mod perf;
 pub mod physics;
 pub mod projectile;
+pub mod relay;
 pub mod routing;
 pub mod runner;
 pub mod schedule;

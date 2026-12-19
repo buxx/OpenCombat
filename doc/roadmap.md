@@ -160,7 +160,8 @@
 ## Multiplayer
 
 - [x] Multiplayer capable architecture
-- [ ] Multiplayer through GUI instead complex CLIs
+- [x] Multiplayer through GUI instead complex CLIs (simplest version)
+- [x] Multiplayer through (advanced version)
 - [ ] More than 2 players (team play, several players per side)
 - [ ] Enhanced multiplayer (more user friendly, password management, firewall management, etc)
 
@@ -173,3 +174,11 @@
 - [ ] Dieppe: More anti-tank units for the Axis
 - [ ] More explosion sprites and sounds
 - [ ] Artillery: Can shells destroy tanks?
+- [ ] basecamp : liste de mods : indiquer version mod
+- [ ] basecamp : maps : indiquer version
+- [ ] join server through relay : check mod and map version; must match !
+- [ ] multiplayer : gestion des versions entre clients
+- [ ] multiplayer par relai : pas de téléchargements (map, etc), il faut donc contrôler à l'avance avant de se connecter (comment ?)
+      Logique pour les mods/maps; mais :
+      See crates/oc_world_server/src/relay/client/files.rs; si ce sont les seuls fichiers à télécharger, arrêter de faire générer ces fichiers par le serveur
+      et considérer que c'est le mod qui doit les porter.

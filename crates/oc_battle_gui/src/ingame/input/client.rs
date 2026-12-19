@@ -6,7 +6,8 @@ use oc_projectile::network::Projectile;
 use oc_root::{Wcfg, files, static_::StaticSource};
 use oc_vehicle::network::Vehicle;
 
-use crate::ingame::hud::actions::{CeaseFireRefused, CeaseFireRequested};
+use crate::config::Connect;
+use crate::ingame::hud::actions::{CeaseFireRefused, CeaseFireRequested, FightRequested};
 use crate::ingame::hud::supports::{SetSupportCountEvent, SupportExecutedEvent};
 use crate::world::InsertWrecks;
 use crate::{
@@ -66,6 +67,15 @@ fn gui_files(
     }
 }
 
+/// Relay players have no static server to download derived files from: they make them from their
+/// own copy of mod and world sources
+fn make_derived_files(files: &files::Files, config: &oc_network::GameConfig) {
+    tracing::info!("Make derived files");
+    if let Err(error) = oc_world_server::relay::client::files::prepare(files, config) {
+        tracing::error!("Make derived files: {error:#}");
+    }
+}
+
 pub fn on_to_client(
     to_client: On<ToClientEvent>,
     mut commands: Commands,
@@ -89,6 +99,9 @@ pub fn on_to_client(
                 .server
                 .clone()
                 .map(|connect| gui_files(&app_config.roots, config, connect.into()));
+            if let (Some(Connect::Relay(..)), Some(files)) = (&network.server, &files.0) {
+                make_derived_files(files, config);
+            }
             commands.trigger(GameConfigReceived);
         }
         ToClient::WorldResume(resume) => {
@@ -191,6 +204,10 @@ pub fn on_to_client(
         }
         ToClient::SupportExecuted(type_) => commands.trigger(SupportExecutedEvent(type_.clone())),
         ToClient::Collision(position, lag) => commands.trigger(CollisionEvent(*position, *lag)),
+        ToClient::FightRequested(side) => {
+            tracing::debug!(name="ingame-input-fight-requested", side=?side);
+            commands.trigger(FightRequested)
+        }
         ToClient::CeaseFireRequested(side) => {
             tracing::debug!(name="ingame-input-cease-fire-requested", side=?side);
             commands.trigger(CeaseFireRequested)

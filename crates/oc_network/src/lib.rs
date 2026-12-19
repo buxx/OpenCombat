@@ -66,6 +66,7 @@ pub enum ToClient {
     SetSupportCount(SupportType, u8),
     SupportExecuted(SupportType),
     Collision(WorldVec3, std::time::Duration), // Duration is lag
+    FightRequested(Side),
     CeaseFireRequested(Side),
     CeaseFireRefused,
 }

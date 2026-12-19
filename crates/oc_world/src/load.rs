@@ -34,15 +34,7 @@ pub struct WorldLoader {
 
 impl WorldLoader {
     pub fn load(&self, ids: &Ids, snapshot: Snapshot, map: &MapReader) -> Result<World, Error> {
-        tracing::info!("Check world {}", self.world.display());
-        self.check()?;
-
-        tracing::info!("Load world meta {}", self.world.meta().display());
-        let meta = Meta::from_file(&self.world.meta()).map_err(MetaError::Load)?;
-
-        // TODO: centralize caching at server startup
-        self.cache(&meta, self.w.region_width(), self.w.region_height(), map)?;
-        tracing::debug!("Cache finished");
+        let meta = self.cache_files(map)?;
 
         let mut snapshot = Snapshot {
             w: self.w.clone(),
@@ -122,7 +114,20 @@ impl WorldLoader {
         Ok(())
     }
 
-    // TODO: centralize caching at server startup
+    /// Check world sources, then make its missing derived files (regions, interiors, archive).
+    /// Returns world meta.
+    pub fn cache_files(&self, map: &MapReader) -> Result<Meta, Error> {
+        tracing::info!("Check world {}", self.world.display());
+        self.check()?;
+
+        tracing::info!("Load world meta {}", self.world.meta().display());
+        let meta = Meta::from_file(&self.world.meta()).map_err(MetaError::Load)?;
+
+        self.cache(&meta, self.w.region_width(), self.w.region_height(), map)?;
+        tracing::debug!("Cache finished");
+        Ok(meta)
+    }
+
     fn cache(
         &self,
         meta: &Meta,

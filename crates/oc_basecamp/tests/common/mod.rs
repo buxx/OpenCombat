@@ -1,7 +1,8 @@
 use std::sync::Once;
 
-use egui_kittest::Harness;
-use oc_basecamp::{UI_ZOOM, app::App};
+use eframe::egui::accesskit::Role;
+use egui_kittest::{Harness, kittest::Queryable};
+use oc_basecamp::{UI_ZOOM, app::App, page::Page};
 use tempfile::TempDir;
 
 static WORKSPACE_CWD: Once = Once::new();
@@ -49,5 +50,29 @@ pub fn start_with(configure: impl FnOnce(App) -> App + 'static) -> Basecamp {
     Basecamp {
         harness,
         _app_dir: app_dir,
+    }
+}
+
+/// Select mod `name` (from Home page, where mod list is the only list)
+#[allow(dead_code)] // Not used by every test binary
+pub fn select_mod(harness: &mut Harness<'static, App>, name: &str) {
+    harness.get_by_role(Role::ComboBox).click();
+    harness.run_ok();
+    harness.get_by_label(name).click();
+    harness.run_ok();
+}
+
+/// Click each label, checking basecamp shows the expected page after
+#[allow(dead_code)] // Not used by every test binary
+pub fn click_through(harness: &mut Harness<'static, App>, steps: &[(&str, Page)]) {
+    for (label, page) in steps {
+        harness.get_by_label(label).click();
+        harness.run_ok();
+        assert_eq!(
+            harness.state().page(),
+            *page,
+            "after clicking '{label}' (errors: {:?})",
+            harness.state().error_messages()
+        );
     }
 }

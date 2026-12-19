@@ -2,6 +2,7 @@ use oc_root::format::{decode, encode};
 use std::{
     net::SocketAddr,
     sync::mpsc::{Receiver, Sender},
+    time::Duration,
 };
 
 use bevy::prelude::*;
@@ -14,6 +15,7 @@ use message_io::{
     node::NodeListener,
 };
 use oc_network::{ToClient, ToServer};
+use oc_relay::protocol::RoomCode;
 use oc_utils::{error::OkOrLogError, unwrap_or_log};
 
 use crate::network::{
@@ -22,7 +24,11 @@ use crate::network::{
 };
 use crate::network::{input::NetworkMessage, output::ToServerSender};
 
+use oc_world_server::relay::client::{FromRelay, RelayClient, join_when_open};
 use state::State;
+
+/// Time the battle host has to open its relay room (it prepares its files before)
+const ROOM_OPENING: Duration = Duration::from_secs(300);
 
 use crate::network::{input::network_message_router, output::on_to_server};
 
@@ -65,6 +71,55 @@ pub fn start_network(
     std::thread::spawn(move || send(handler, server, output).ok_or_log());
 
     Ok(())
+}
+
+/// Join a relay room (waiting for its host to open it), then forward messages both ways. The
+/// relay client reconnects by itself: the game only sees messages.
+pub fn start_relay_network(
+    relay: SocketAddr,
+    code: RoomCode,
+    input: Sender<NetworkMessage>,
+    output: Receiver<ToServer>,
+) {
+    std::thread::spawn(move || match join_when_open(relay, code, ROOM_OPENING) {
+        Ok(client) => {
+            input.send(NetworkMessage::Connected).ok_or_log();
+            let to_server = client.to_server.clone();
+            std::thread::spawn(move || forward_to_host(output, to_server));
+            forward_from_host(client, input);
+        }
+        Err(error) => {
+            tracing::error!("Join relay room on {relay}: {error}");
+            input.send(NetworkMessage::Disconnected).ok_or_log();
+        }
+    });
+}
+
+fn forward_to_host(output: Receiver<ToServer>, to_server: Sender<ToServer>) {
+    while let Ok(message) = output.recv() {
+        if to_server.send(message).is_err() {
+            return;
+        }
+    }
+}
+
+fn forward_from_host(client: RelayClient, input: Sender<NetworkMessage>) {
+    while let Ok(event) = client.messages.recv() {
+        let message = match event {
+            FromRelay::Message(message) => NetworkMessage::Message(message),
+            FromRelay::Closed(reason) => {
+                tracing::info!("Relay room closed: {reason}");
+                NetworkMessage::Disconnected
+            }
+            event => {
+                tracing::info!("Relay: {event:?}");
+                continue;
+            }
+        };
+        if input.send(message).is_err() {
+            return;
+        }
+    }
 }
 
 fn listen(

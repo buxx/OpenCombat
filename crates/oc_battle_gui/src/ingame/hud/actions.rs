@@ -11,10 +11,17 @@ use crate::{
     window::{ActiveWindow, ToggleWindow},
 };
 
-const CEASE_FIRE_BLINK_COLORS: [Color; 2] = [Color::WHITE, Color::srgb(1., 0.6, 0.)];
-const CEASE_FIRE_BLINK_PERIOD_SECS: f32 = 0.5;
+const BLINK_COLORS: [Color; 2] = [Color::WHITE, Color::srgb(1., 0.6, 0.)];
+const BLINK_PERIOD_SECS: f32 = 0.5;
 const CEASE_FIRE_REFUSED_COLOR: Color = Color::srgb(1., 0.15, 0.15);
 const CEASE_FIRE_REFUSED_SECS: f32 = 1.;
+
+/// A side asked to start the fight (the other human player must ask it too)
+#[derive(Debug, Event)]
+pub struct FightRequested;
+
+#[derive(Debug, Default, Resource)]
+pub struct FightPending(pub bool);
 
 #[derive(Debug, Event)]
 pub struct CeaseFireRequested;
@@ -181,6 +188,34 @@ pub fn update_fight_button(
     text.0 = phase.hud_button_label().to_string();
 }
 
+pub fn on_fight_requested(_: On<FightRequested>, mut pending: ResMut<FightPending>) {
+    pending.0 = true;
+}
+
+pub fn blink_fight_button(
+    time: Res<Time>,
+    pending: Res<FightPending>,
+    mut color: Single<&mut TextColor, With<ActionButtonText>>,
+) {
+    color.0 = blink_color(pending.0, time.elapsed_secs());
+}
+
+pub fn reset_fight(
+    mut pending: ResMut<FightPending>,
+    mut color: Single<&mut TextColor, With<ActionButtonText>>,
+) {
+    pending.0 = false;
+    color.0 = BLINK_COLORS[0];
+}
+
+fn blink_color(pending: bool, now: f32) -> Color {
+    let phase = match pending {
+        true => (now / BLINK_PERIOD_SECS) as usize % 2,
+        false => 0,
+    };
+    BLINK_COLORS[phase]
+}
+
 pub fn on_cease_fire_requested(_: On<CeaseFireRequested>, mut pending: ResMut<CeaseFirePending>) {
     pending.0 = true;
 }
@@ -200,16 +235,15 @@ pub fn blink_cease_fire_button(
     mut color: Single<&mut TextColor, With<ActionButtonText>>,
 ) {
     let now = time.elapsed_secs();
-    if refused.0.is_some_and(|at| now - at < CEASE_FIRE_REFUSED_SECS) {
+    if refused
+        .0
+        .is_some_and(|at| now - at < CEASE_FIRE_REFUSED_SECS)
+    {
         color.0 = CEASE_FIRE_REFUSED_COLOR;
         return;
     }
 
-    let phase = match pending.0 {
-        true => (now / CEASE_FIRE_BLINK_PERIOD_SECS) as usize % 2,
-        false => 0,
-    };
-    color.0 = CEASE_FIRE_BLINK_COLORS[phase];
+    color.0 = blink_color(pending.0, now);
 }
 
 pub fn reset_cease_fire(
@@ -219,5 +253,5 @@ pub fn reset_cease_fire(
 ) {
     pending.0 = false;
     refused.0 = None;
-    color.0 = CEASE_FIRE_BLINK_COLORS[0];
+    color.0 = BLINK_COLORS[0];
 }

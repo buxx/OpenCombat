@@ -71,7 +71,7 @@ pub fn load_all(app_dir: &Path) -> (Vec<Record>, Vec<String>) {
 /// Start battle gui play `record`
 pub fn play(record: &Record, battle_args: &[String]) -> Result<Child, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Current folder: {e}"))?;
-    let mut command = Command::new(launch::battle_gui_bin());
+    let mut command = Command::new(launch::bin(launch::BATTLE_GUI_BIN));
     command
         .args(battle_args)
         .arg("replay")

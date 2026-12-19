@@ -16,6 +16,7 @@ use crate::{
     map::{self, Map},
     minimap,
     mods::{self, ModInfo},
+    multiplayer::Multiplayer,
     page::Page,
     pages::PageContext,
     replays::Record,
@@ -50,6 +51,7 @@ pub struct App {
     replay_processes: Vec<Child>,
     errors: Vec<String>,
     show_errors: bool,
+    multiplayer: Multiplayer,
 }
 
 impl App {
@@ -92,12 +94,30 @@ impl App {
             loading: true,
             errors,
             show_errors: false,
+            multiplayer: Multiplayer::default(),
         }
     }
 
     pub fn with_battle_args(mut self, args: Vec<String>) -> Self {
         self.battle_args = args;
         self
+    }
+
+    /// Relay of hosted local games listens this port (0: any free port)
+    pub fn with_local_relay_port(mut self, port: u16) -> Self {
+        self.multiplayer.local_relay_port = Some(port);
+        self
+    }
+
+    /// Lobby code and relay address of the hosted game, if any
+    pub fn hosted_lobby(&mut self) -> Option<(String, std::net::SocketAddr)> {
+        let host = self.multiplayer.host()?;
+        Some((host.lobby.code.0.clone(), host.relay))
+    }
+
+    /// Why the last host or join attempt failed
+    pub fn multiplayer_error(&self) -> Option<&str> {
+        self.multiplayer.error.as_deref()
     }
 
     pub fn page(&self) -> Page {
@@ -172,7 +192,7 @@ impl App {
             };
             if i == last {
                 ui.strong(title);
-            } else if self.page == Page::BattleInProgress {
+            } else if self.page.is_battle() {
                 ui.label(title);
                 ui.label(">");
             } else {
@@ -255,6 +275,7 @@ impl App {
                 ais: &mut self.ais,
                 records: &mut self.records,
                 replay_processes: &mut self.replay_processes,
+                multiplayer: &mut self.multiplayer,
                 mods: &self.mods,
                 selected_mod: &self.selected_mod,
             };

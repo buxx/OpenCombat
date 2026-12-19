@@ -68,12 +68,12 @@ fn listen_(host: SocketAddr, input: Sender<Event<Endpoint>>, output: Receiver<Ou
 /// Last encoded message: a message broadcast to several listeners is sent once by listener in a
 /// row (see [`crate::utils::context::Context::broadcast`]), it is encoded only once
 #[derive(Default)]
-struct EncodeCache {
+pub(crate) struct EncodeCache {
     last: Option<(Arc<ToClient>, Arc<[u8]>)>,
 }
 
 impl EncodeCache {
-    fn encode(&mut self, message: &Arc<ToClient>) -> Arc<[u8]> {
+    pub(crate) fn encode(&mut self, message: &Arc<ToClient>) -> Arc<[u8]> {
         if let Some((last, bytes)) = &self.last
             && Arc::ptr_eq(last, message)
         {
