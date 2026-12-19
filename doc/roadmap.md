@@ -182,3 +182,5 @@
       Logique pour les mods/maps; mais :
       See crates/oc_world_server/src/relay/client/files.rs; si ce sont les seuls fichiers à télécharger, arrêter de faire générer ces fichiers par le serveur
       et considérer que c'est le mod qui doit les porter.
+- [ ] hud: indiquer pinned quand ils le sont
+- [ ] multiplayer : sauvegarde (fin de bataille) pour reprendre
