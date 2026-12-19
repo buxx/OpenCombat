@@ -1,0 +1,20 @@
+# Open Combat relay server: static musl binary in an empty (scratch) image.
+# Build from the repository root: just build-docker-relay
+# Run: docker run -d -p 7100:7100 oc_relay [--max-rooms 512 ...]
+#   or with a settings file: -v ./relay.toml:/relay.toml:ro oc_relay --config /relay.toml
+
+FROM rust:alpine AS builder
+WORKDIR /src
+# The whole workspace is needed to resolve it, only oc_relay is compiled
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p oc_relay --config profile.release.strip=true \
+    && cp target/release/oc_relay /
+
+FROM scratch
+COPY --from=builder /oc_relay /
+USER 65534:65534  # nobody user
+EXPOSE 7100
+ENTRYPOINT ["/oc_relay"]

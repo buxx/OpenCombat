@@ -1,0 +1,28 @@
+# Open Combat relay settings (missing keys take their default value, unknown keys are refused)
+
+address = "0.0.0.0"
+port = 7100
+# Maximum size of a message (bytes)
+max_message_size = 67108864
+max_rooms = 1024
+# Maximum players by room, host included
+max_players = 2
+max_connections = 10000
+# Bytes per second a connection can send (averaged over the burst)
+rate = 16777216
+# Bytes a connection can send at once
+rate_burst = 134217728
+# Bytes kept for a reconnecting player while it waits for the game state
+resync_buffer = 67108864
+# Seconds a disconnected player has to come back
+grace = 60
+# Seconds the host has to send the game state to a reconnected player
+snapshot_timeout = 20
+# Seconds a new connection has to send its first request
+handshake_timeout = 10
+# Seconds between pings
+ping_interval = 1
+# Seconds without anything received before a connection is considered dead
+ping_timeout = 15
+# Seconds between metrics logs
+metrics_interval = 60

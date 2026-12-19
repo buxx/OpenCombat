@@ -657,3 +657,8 @@ release level *args:
 
 list:
     just --list
+
+relay_version := `grep -m1 '^version' Cargo.toml | cut -d'"' -f2`
+
+build-docker-relay:
+    docker build -f docker/Dockerfile.relay -t oc_relay:{{ relay_version }} -t oc_relay:latest .

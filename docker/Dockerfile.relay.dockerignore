@@ -1,0 +1,6 @@
+# Build context of Dockerfile.relay: only the cargo workspace sources
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+**/target
