@@ -15,6 +15,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM scratch
 COPY --from=builder /oc_relay /
-USER 65534:65534  # nobody user
+# nobody user
+USER 65534:65534
 EXPOSE 7100
 ENTRYPOINT ["/oc_relay"]
