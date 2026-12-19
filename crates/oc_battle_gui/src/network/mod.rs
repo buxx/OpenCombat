@@ -19,7 +19,7 @@ use oc_relay::protocol::RoomCode;
 use oc_utils::{error::OkOrLogError, unwrap_or_log};
 
 use crate::network::{
-    connect::{on_connect, on_connected},
+    connect::{on_connect, on_connected, on_failed_to_connect},
     input::{NetworkMessageReceiver, on_network_message},
 };
 use crate::network::{input::NetworkMessage, output::ToServerSender};
@@ -50,6 +50,7 @@ impl Plugin for NetworkPlugin {
             .init_resource::<ToServerSender>()
             .add_observer(on_connect)
             .add_observer(on_connected)
+            .add_observer(on_failed_to_connect)
             .add_observer(on_network_message)
             .add_observer(on_to_server)
             .add_systems(Update, network_message_router);
@@ -90,7 +91,7 @@ pub fn start_relay_network(
         }
         Err(error) => {
             tracing::error!("Join relay room on {relay}: {error}");
-            input.send(NetworkMessage::Disconnected).ok_or_log();
+            input.send(NetworkMessage::FailToConnect).ok_or_log();
         }
     });
 }

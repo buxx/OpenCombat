@@ -236,6 +236,17 @@ fn test_full_room_is_refused() {
 }
 
 #[test]
+fn test_battle_room_takes_server_and_two_players_by_default() {
+    let relay = Relay::start(config());
+    let (_server, room) = relay.open(Hello::Create(None));
+    let _player_a = relay.open(Hello::Join(room.code.clone()));
+
+    let player_b = Link::open(relay.address(), Hello::Join(room.code.clone()));
+
+    assert!(player_b.is_ok());
+}
+
+#[test]
 fn test_clients_are_told_of_shutdown() {
     let relay = Relay::start(config());
     let (mut host, _) = relay.open(Hello::Create(None));

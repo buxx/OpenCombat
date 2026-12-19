@@ -19,9 +19,14 @@ pub struct Connected;
 #[derive(Event)]
 pub struct Disconnected;
 
-// TODO: display it in gui
 #[derive(Event)]
 pub struct FailedToConnect;
+
+/// Nothing to play without a server: exit with an error, so the launcher (basecamp) reports it
+pub fn on_failed_to_connect(_: On<FailedToConnect>, mut exit: MessageWriter<AppExit>) {
+    tracing::error!("Failed to connect to the battle server");
+    exit.write(AppExit::error());
+}
 
 pub fn on_connect(
     event: On<Connect>,

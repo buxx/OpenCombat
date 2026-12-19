@@ -5,8 +5,8 @@ port = 7100
 # Maximum size of a message (bytes)
 max_message_size = 67108864
 max_rooms = 1024
-# Maximum players by room, host included
-max_players = 2
+# Maximum players by room, host included (a battle room: world server and both battle guis)
+max_players = 3
 max_connections = 10000
 # Bytes per second a connection can send (averaged over the burst)
 rate = 16777216

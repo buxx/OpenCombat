@@ -37,8 +37,8 @@ pub struct Config {
     pub max_message_size: usize,
     #[arg(long, default_value_t = 1024)]
     pub max_rooms: usize,
-    /// Maximum players by room, host included
-    #[arg(long, default_value_t = 2)]
+    /// Maximum players by room, host included (a battle room: world server and both battle guis)
+    #[arg(long, default_value_t = 3)]
     pub max_players: usize,
     #[arg(long, default_value_t = 10_000)]
     pub max_connections: usize,
