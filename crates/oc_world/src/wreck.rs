@@ -185,7 +185,7 @@ mod tests {
             .with_tiles(tiles)
             .with_phase(oc_root::battle::BattlePhase::Fight)
             .with_vehicles(vec![destroyed.clone(), vehicle(40.5, false)]);
-        let meta = crate::meta::Meta::default();
+        let meta = crate::meta::Meta::new("MyWorld".to_string(), 0, w.geo_meters_per_z().0, None);
         let mut world = crate::World::from_snapshot(mod_, meta, &Default::default(), snapshot);
 
         // When

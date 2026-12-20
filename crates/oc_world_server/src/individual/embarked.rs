@@ -5,7 +5,7 @@ use std::time::Duration;
 use glam::Vec2;
 use oc_individual::{
     Individual, IndividualIndex, Update,
-    behavior::{Behavior, Intent},
+    behavior::{Behavior, Intent, MovePath},
     order::Order,
     squad::{Squad, SquadIndex},
 };
@@ -21,8 +21,8 @@ use oc_root::{
     physics::Seconds,
     utils::Progress,
 };
-use oc_utils::d2::Direction;
-use oc_vehicle::{Vehicle, VehicleIndex};
+use oc_utils::d2::{AlmostEqual, Direction};
+use oc_vehicle::{DESTINATION_TOLERANCE, Vehicle, VehicleIndex};
 
 use super::{OtherUpdates, Processor, VehicleUpdates, vehicle_gun::FireTarget};
 use crate::{runner, visibility::fire_opacity};
@@ -161,17 +161,21 @@ impl Processor<'_> {
     ) -> Vec<runner::update::Update> {
         let mut updates = vec![];
         let direction = individual.gesture.direction();
-
-        // Individual body stays idle in the vehicle
-        self.clear_individual(individual, &mut updates, direction);
-
         let vehicle = self.world.vehicle(vehicle_i);
+
+        // Individual body stays idle in the vehicle. Driver intent holds the vehicle path.
+        let intent = match (role, vehicle.destroyed) {
+            (CrewRole::Driver, false) => self.driver_intent(individual, vehicle),
+            _ => Intent::Idle(direction),
+        };
+        self.clear_individual(individual, &mut updates, intent.clone(), direction);
+
         // Crew of a destroyed vehicle can't operate it
         if vehicle.destroyed {
             return updates;
         }
         let (vehicle_updates, others) = match role {
-            CrewRole::Driver => (self.drive(individual, vehicle), vec![]),
+            CrewRole::Driver => (self.drive(individual, vehicle, &intent), vec![]),
             CrewRole::Gunner => {
                 let (mut vehicle_updates, others) = self.gun(individual, vehicle);
                 // Without operational loader, the gunner loads the gun himself
@@ -205,9 +209,9 @@ impl Processor<'_> {
         &self,
         individual: &Individual,
         updates: &mut Vec<runner::update::Update>,
+        intent: Intent,
         direction: Direction,
     ) {
-        let intent = Intent::Idle(direction);
         if individual.intent != intent {
             updates.push(self.individual_update(Update::SetIntent(intent)));
         }
@@ -224,14 +228,50 @@ impl Processor<'_> {
         runner::update::Update::UpdateIndividual(self.i, update)
     }
 
-    /// Move orders: rotate chassis to the destination, then translate the vehicle to it.
-    /// Without move order, rotate chassis to the squad defend/hide direction (if any).
-    fn drive(&self, individual: &Individual, vehicle: &Vehicle) -> VehicleUpdates {
+    fn driver_intent(&self, individual: &Individual, vehicle: &Vehicle) -> Intent {
+        let (target, intent): (WorldVec2, fn(WorldVec2, MovePath) -> Intent) =
+            match individual.orders.first() {
+                Some(Order::MoveTo(target)) => (*target, Intent::MoveTo),
+                Some(Order::MoveFastTo(target)) => (*target, Intent::MoveFastTo),
+                Some(Order::SneakTo(target)) => (*target, Intent::SneakTo),
+                _ => return Intent::Idle(individual.gesture.direction()),
+            };
+
+        let position = WorldVec2::from(vehicle.position);
+        let mut path = match individual.intent.path() {
+            Some((current, path)) if current == target && !path.is_empty() => path.clone(),
+            _ => self.vehicle_path(vehicle, position, target),
+        };
+
+        // Vehicle stops on each step before going to the next one
+        while path.len() > 1 && path[0].almost_equal(position, DESTINATION_TOLERANCE) {
+            path.remove(0);
+        }
+
+        intent(target, path)
+    }
+
+    /// Vehicle path from `from` to `target` bypassing obstacles. Straight line if there is no
+    /// such path (vehicle will be stopped by obstacles).
+    fn vehicle_path(&self, vehicle: &Vehicle, from: WorldVec2, target: WorldVec2) -> MovePath {
+        let w = &self.world.w;
+        let (width, length) = self.world.mod_.vehicle(vehicle.type_).size;
+        let size = (width.pixels(w), length.pixels(w));
+        self.world
+            .vehicle_route(from, target, size)
+            .unwrap_or_else(|| {
+                tracing::debug!(name="individual-driver-no-vehicle-route", i=?self.i, from=?from, target=?target);
+                MovePath(vec![target])
+            })
+    }
+
+    fn drive(&self, individual: &Individual, vehicle: &Vehicle, intent: &Intent) -> VehicleUpdates {
         let type_ = self.world.mod_.vehicle(vehicle.type_);
-        let (destination, factor) = match individual.orders.first() {
-            Some(Order::MoveTo(position)) => (Some(*position), 1.0),
-            Some(Order::MoveFastTo(position)) => (Some(*position), MOVE_SPEED_FACTOR),
-            Some(Order::SneakTo(position)) => (Some(*position), SNEAK_SPEED_FACTOR),
+        let step = intent.path().and_then(|(_, path)| path.first().copied());
+        let (destination, factor) = match (individual.orders.first(), step) {
+            (Some(Order::MoveTo(_)), Some(step)) => (Some(step), 1.0),
+            (Some(Order::MoveFastTo(_)), Some(step)) => (Some(step), MOVE_SPEED_FACTOR),
+            (Some(Order::SneakTo(_)), Some(step)) => (Some(step), SNEAK_SPEED_FACTOR),
             _ => (None, 0.0),
         };
 
@@ -1050,6 +1090,49 @@ mod tests {
         assert!(
             updates.contains(&vehicle_update(oc_vehicle::Update::SetDestination(Some(
                 destination
+            ))))
+        );
+    }
+
+    #[test]
+    fn driver_bypasses_tiles_denying_vehicles() {
+        // Given: tank (tile 50,50) facing south, driver ordered to move south (tile 50,80), a
+        // "BigRock" (denies vehicles) wall across on tiles row 65, from column 35 to 65
+        let w = w();
+        let destination = WorldVec2::new(252.5, 402.5);
+        let crew = [
+            (CrewRole::Commander, vec![]),
+            (CrewRole::Driver, vec![Order::MoveTo(destination)]),
+        ];
+        let mut vehicle = tank(&w, Direction::SOUTH);
+        vehicle.position = WorldVec3::new(252.5, 252.5, 0.);
+        let mut world = tank_world(&w, vehicle, &crew, vec![], vec![]);
+        let rock = world.mod_.nature_index("BigRock").unwrap();
+        let allow = world.mod_.nature(rock).traversability.clone();
+        for x in 35..=65 {
+            let i = oc_geo::tile::WorldTileIndex(65 * w.world_width() + x);
+            world.tiles[i.0 as usize] = oc_world::tile::Tile::new(i, rock, 0, allow.clone());
+        }
+
+        // When
+        let updates = step(&world, 1);
+
+        // Then: driver intent holds a path going around the wall, vehicle goes to its first step
+        let path = updates.iter().find_map(|u| match u {
+            runner::update::Update::UpdateIndividual(
+                i,
+                Update::SetIntent(Intent::MoveTo(t, p)),
+            ) if i.0 == 1 && *t == destination => Some(p.clone()),
+            _ => None,
+        });
+        let path = path.expect("driver move intent");
+        assert!(path.len() > 1, "{path:?}");
+        assert_eq!(path.last(), Some(&destination));
+        let first = path[0];
+        assert!(first.x < 175. || first.x > 330., "{path:?}");
+        assert!(
+            updates.contains(&vehicle_update(oc_vehicle::Update::SetChassisTarget(Some(
+                Direction::from_points2d(Vec2::new(252.5, 252.5), first.into())
             ))))
         );
     }

@@ -68,6 +68,7 @@ pub mod terrain;
 pub mod tile;
 pub mod trace;
 pub mod utils;
+pub mod vehicle_route;
 pub mod versioning;
 pub mod visibility;
 pub mod wreck;
