@@ -265,7 +265,7 @@ impl Mod {
             speed: raw.speed,
             chassis_rotation_speed: raw.chassis_rotation_speed,
             turret_rotation_speed: raw.turret_rotation_speed,
-            penetration_resistance: raw.penetration_resistance,
+            structure: raw.structure,
             weapons,
         })
     }
@@ -728,7 +728,12 @@ mod tests {
             speed: oc_root::physics::MetersSeconds(1.),
             chassis_rotation_speed: oc_root::physics::DegreesPerSeconds(1.),
             turret_rotation_speed: oc_root::physics::DegreesPerSeconds(1.),
-            penetration_resistance: 1.,
+            structure: vehicle::VehicleStructure {
+                front: 1.,
+                left: 0.85,
+                right: 0.85,
+                rear: 0.8,
+            },
             weapons,
         }
     }
@@ -859,10 +864,7 @@ mod tests {
             assert_eq!(ammunition.shell(), Some(shell.index()), "{name}");
             // Penetrates at least medium tanks (heavy tanks resist to ~100mm penetration)
             let sherman = mod_.vehicle_from_name("M4 Sherman").unwrap();
-            assert!(
-                shell.penetration_force >= sherman.penetration_resistance,
-                "{name}"
-            );
+            assert!(shell.penetration_force >= sherman.structure.front, "{name}");
             assert_eq!(weapon.magazines().len(), 1, "{name}");
             assert_eq!(weapon.magazines()[0].capacity(), 1, "{name}");
         }

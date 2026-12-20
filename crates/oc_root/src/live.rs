@@ -139,6 +139,7 @@ live! {
         stun_recovery: PerSeconds<Stun>,
         explosion_stunned_value: Stun,
         vehicle_crew_stunned_value: Stun,
+        vehicle_structure_damage_divisor: f32,
         individual_suppress_limit_hide: Suppress,
         individual_hide_engage_distance: Meters,
         individual_grenade_enemy_distance: Meters,

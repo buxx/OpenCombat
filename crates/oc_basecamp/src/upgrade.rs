@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::{launch::WORLD_STATE_FILE, replays::RECORD_EXTENSION};
+use crate::launch::WORLD_STATE_FILE;
 
 /// What [`upgrade_all`] did
 #[derive(Debug, Default)]
@@ -17,7 +17,6 @@ pub fn upgrade_all(app_dir: &Path) -> Report {
 
     upgrade_cache(app_dir, &mut report);
     upgrade_games(app_dir, &mut report);
-    upgrade_records(app_dir, &mut report);
 
     report
 }
@@ -95,47 +94,6 @@ fn upgrade_world_state(path: &Path, report: &mut Report) {
     );
 }
 
-fn upgrade_records(app_dir: &Path, report: &mut Report) {
-    for record in record_files(app_dir, report) {
-        upgrade_record(&record, report);
-    }
-}
-
-fn upgrade_record(path: &Path, report: &mut Report) {
-    let result = oc_replay::versioning::upgrade(path)
-        .map(|from| from.map(u32::from))
-        .map_err(|e| e.to_string());
-    report.add(
-        "Record",
-        path,
-        result,
-        oc_replay::versioning::VERSION.into(),
-    );
-}
-
-/// Record files of the records folder (none if it does not exist yet)
-fn record_files(app_dir: &Path, report: &mut Report) -> Vec<PathBuf> {
-    let dir = oc_game::records_dir(app_dir);
-    match std::fs::read_dir(&dir) {
-        Ok(entries) => entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| is_record(path))
-            .collect(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
-        Err(error) => {
-            report
-                .errors
-                .push(format!("Read '{}': {error}", dir.display()));
-            vec![]
-        }
-    }
-}
-
-fn is_record(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == RECORD_EXTENSION)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,13 +128,6 @@ mod tests {
         );
     }
 
-    fn add_v4_record(app_dir: &Path) {
-        copy(
-            fixture("oc_replay", "record/v4.ocrec"),
-            oc_game::records_dir(app_dir).join("record.ocrec"),
-        );
-    }
-
     /// Cache filled by an unknown game version (no stamp)
     fn add_outdated_cache(app_dir: &Path) {
         let cache = oc_game::cache_dir(app_dir);
@@ -188,7 +139,6 @@ mod tests {
     fn app_dir() -> tempfile::TempDir {
         let app = tempfile::tempdir().unwrap();
         add_v0_game(app.path());
-        add_v4_record(app.path());
         add_outdated_cache(app.path());
         app
     }
@@ -200,7 +150,7 @@ mod tests {
         let report = upgrade_all(app.path());
 
         assert!(report.errors.is_empty(), "{:?}", report.errors);
-        assert_eq!(report.upgraded.len(), 4, "{:?}", report.upgraded);
+        assert_eq!(report.upgraded.len(), 3, "{:?}", report.upgraded);
         let (games, errors) = oc_game::load_all(app.path());
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(games.len(), 1);

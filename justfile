@@ -216,6 +216,8 @@ test-e2e speed="" jobs="4":
         test-vehicles2-tank-vs-tank-and-infantry
         test-vehicles2-tank-gun-suppress
         test-vehicles2-tank-gun-moving
+        test-vehicles2-tank-destroyed-in-many-rounds
+        test-vehicles2-tank-destroyed-by-rear
         test-interiors-enter
         test-interiors-out
         test-interiors-outside-explosion-protected
@@ -551,6 +553,12 @@ test-vehicles2-tank-gun-suppress:
 
 test-vehicles2-tank-gun-moving:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-gun-moving --test
+
+test-vehicles2-tank-destroyed-in-many-rounds:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-destroyed-in-many-rounds --test
+
+test-vehicles2-tank-destroyed-by-rear:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles2 tank-destroyed-by-rear --test
 
 test-interiors-enter:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors enter --test

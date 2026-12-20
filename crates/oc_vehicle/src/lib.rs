@@ -4,7 +4,7 @@ use oc_mod::{
     illustration::IllustrationIndex,
     nature::Traversability,
     shell::ShellIndex,
-    vehicle::{VehicleWeaponIndex, VehicleWeaponKind},
+    vehicle::{VehicleSide, VehicleWeaponIndex, VehicleWeaponKind},
 };
 use oc_physics::{Force, IgnoreSide, Physic, collision::Material, volume::Volume};
 use oc_root::{
@@ -42,8 +42,58 @@ pub struct Vehicle {
     pub destination: Option<WorldVec2>,
     /// State of each weapon, same index as the mod vehicle `weapons`
     pub weapons: Vec<WeaponState>,
+    /// Current chassis resistance to shell penetration of each side (reduced by hits)
+    pub structure: VehicleStructure,
     /// Vehicle destroyed
     pub destroyed: bool,
+}
+
+/// Current resistance to shell penetration (mod `PenetrationResistance` reduced by hits)
+pub type CurrentPenetrationResistance = f32;
+
+// FIXME: turret damaged, ytacks, etc
+/// Current chassis resistance to shell penetration of each side
+#[oc_derive::archivable]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VehicleStructure {
+    pub front: CurrentPenetrationResistance,
+    pub left: CurrentPenetrationResistance,
+    pub right: CurrentPenetrationResistance,
+    pub rear: CurrentPenetrationResistance,
+}
+
+impl From<&oc_mod::vehicle::VehicleStructure> for VehicleStructure {
+    fn from(value: &oc_mod::vehicle::VehicleStructure) -> Self {
+        Self {
+            front: value.front,
+            left: value.left,
+            right: value.right,
+            rear: value.rear,
+        }
+    }
+}
+
+impl VehicleStructure {
+    pub fn get(&self, side: VehicleSide) -> CurrentPenetrationResistance {
+        match side {
+            VehicleSide::Front => self.front,
+            VehicleSide::Left => self.left,
+            VehicleSide::Right => self.right,
+            VehicleSide::Rear => self.rear,
+        }
+    }
+
+    /// Structure with `side` resistance reduced by `damage` (not under zero)
+    pub fn damaged(mut self, side: VehicleSide, damage: f32) -> Self {
+        let value = match side {
+            VehicleSide::Front => &mut self.front,
+            VehicleSide::Left => &mut self.left,
+            VehicleSide::Right => &mut self.right,
+            VehicleSide::Rear => &mut self.rear,
+        };
+        *value = (*value - damage).max(0.);
+        self
+    }
 }
 
 /// Ammunition of a vehicle weapon
@@ -121,6 +171,7 @@ pub enum Update {
     /// Ammunition of the weapon at given index
     SetAmmo(VehicleWeaponIndex, Ammo),
     SetDestroyed(bool),
+    SetStructure(VehicleStructure),
 }
 
 impl Vehicle {
@@ -152,6 +203,7 @@ impl Vehicle {
                 .iter()
                 .map(|weapon| WeaponState::initial(weapon, mod_))
                 .collect(),
+            structure: (&mod_.vehicle(type_).structure).into(),
             destroyed: false,
         }
     }
@@ -305,6 +357,7 @@ impl Vehicle {
                     weapon.ammo = ammo.clone()
                 }
             }
+            Update::SetStructure(structure) => self.structure = *structure,
             Update::SetDestroyed(destroyed) => {
                 self.destroyed = *destroyed;
                 if *destroyed {
@@ -401,6 +454,36 @@ impl Vehicle {
 
         to.dot(forward).abs() <= half_length + tolerance
             && to.dot(lateral).abs() <= half_width + tolerance
+    }
+
+    pub fn hit_side(
+        &self,
+        type_: &oc_mod::vehicle::Vehicle,
+        w: &WorldConfig,
+        point: WorldVec2,
+    ) -> VehicleSide {
+        let (width, length) = type_.size;
+        let (half_width, half_length) = (width.pixels(w) / 2., length.pixels(w) / 2.);
+        let forward = Vec2::new(self.chassis_direction.x, self.chassis_direction.y)
+            .try_normalize()
+            .unwrap_or(Vec2::new(Direction::NORTH.x, Direction::NORTH.y));
+        let lateral = forward.perp();
+        let to = Vec2::from(point) - Vec2::new(self.position.x, self.position.y);
+        let along = to.dot(forward) / half_length.max(f32::EPSILON);
+        let across = to.dot(lateral) / half_width.max(f32::EPSILON);
+
+        if along.abs() >= across.abs() {
+            if along >= 0. {
+                VehicleSide::Front
+            } else {
+                VehicleSide::Rear
+            }
+        } else if across >= 0. {
+            // `perp` of forward is on the right (y axis goes down)
+            VehicleSide::Right
+        } else {
+            VehicleSide::Left
+        }
     }
 
     /// Whether the chassis occupies given altitude (pixels)
@@ -568,7 +651,12 @@ mod tests {
             speed: MetersSeconds(2.),
             chassis_rotation_speed: DegreesPerSeconds(90.),
             turret_rotation_speed: DegreesPerSeconds(45.),
-            penetration_resistance: 1.,
+            structure: oc_mod::vehicle::VehicleStructure {
+                front: 1.,
+                left: 0.85,
+                right: 0.85,
+                rear: 0.8,
+            },
             weapons: vec![],
         }
     }
@@ -691,6 +779,43 @@ mod tests {
         assert!(vehicle.chassis_contains(&type_, &w, WorldVec2::new(x + 1.9 * ppm, y), 0.));
         assert!(!vehicle.chassis_contains(&type_, &w, WorldVec2::new(x, y + 1.9 * ppm), 0.));
         assert!(vehicle.chassis_contains(&type_, &w, WorldVec2::new(x, y + 1.9 * ppm), ppm));
+    }
+
+    #[test]
+    fn hit_side_oriented() {
+        // Given: chassis (2m x 4m) facing est
+        let w = WorldConfig::new(100, 100);
+        let type_ = type_();
+        let mut vehicle = vehicle();
+        vehicle.chassis_direction = Direction::EST;
+        let (x, y) = (vehicle.position.x, vehicle.position.y);
+        let ppm = w.geo_pixels_per_meters();
+        let side = |dx: f32, dy: f32| {
+            vehicle.hit_side(&type_, &w, WorldVec2::new(x + dx * ppm, y + dy * ppm))
+        };
+
+        // Then: front is est, rear west, right south (y down) and left north
+        assert_eq!(side(2.2, 0.), VehicleSide::Front);
+        assert_eq!(side(-2.2, 0.5), VehicleSide::Rear);
+        assert_eq!(side(1.5, 1.2), VehicleSide::Right);
+        assert_eq!(side(-1.5, -1.2), VehicleSide::Left);
+    }
+
+    #[test]
+    fn structure_damaged() {
+        let structure = VehicleStructure {
+            front: 1.,
+            left: 0.85,
+            right: 0.85,
+            rear: 0.8,
+        };
+
+        let damaged = structure.damaged(VehicleSide::Left, 0.25);
+        assert_eq!(damaged.left, 0.6);
+        assert_eq!(damaged.front, 1.);
+        assert_eq!(damaged.right, 0.85);
+        assert_eq!(damaged.rear, 0.8);
+        assert_eq!(structure.damaged(VehicleSide::Rear, 2.).rear, 0.);
     }
 
     #[test]

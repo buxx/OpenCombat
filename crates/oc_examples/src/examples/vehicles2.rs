@@ -66,6 +66,16 @@ const TS_TARGET: [f32; 2] = [600., 1450.];
 const TM_START: [f32; 2] = [530., 1850.];
 const TM_TARGET: [f32; 2] = [530., 1350.];
 const TM_INFANTRY_POSITION: [f32; 2] = [655., 1600.];
+// Tank (side A, at north facing south) vs enemy tank (side B, at south, without shells: a target
+// only) which needs more than one round to be destroyed: M4 Sherman AP (0.7 penetration force)
+// doesn't penetrate Tiger I front (0.8) but damages it (0.7 / 3 per hit), then penetrates it.
+const TMR_TANK: &str = "M4 Sherman";
+const TMR_ENEMY_TANK: &str = "Tiger I";
+// Same as above but the enemy tank (facing south) shows its rear: M4 Sherman HE (0.4 penetration
+// force) only penetrates Tiger II rear (0.4), not its front (0.6) nor its sides (0.45). Destroyed in
+// one round.
+const TR_TANK: &str = "M4 Sherman";
+const TR_ENEMY_TANK: &str = "Tiger II Ausf. B";
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
@@ -104,6 +114,12 @@ enum TestCase {
     /// Tank ordered to move while enemy infantry is visible: guns fire on it during the move (with
     /// the vehicle moving inaccuracy)
     TankGunMoving,
+    /// Tank destroys an enemy tank (facing it) in more than one round: first hits don't penetrate
+    /// its front but damage it, until a hit penetrates it
+    TankDestroyedInManyRounds,
+    /// Tank destroys an enemy tank in one round by its rear, with a shell which doesn't penetrate
+    /// its other sides
+    TankDestroyedByRear,
 }
 
 impl TestCase {
@@ -115,7 +131,9 @@ impl TestCase {
             | TestCase::TankGunEmptiesThenCannon
             | TestCase::TankVsTankAndInfantry
             | TestCase::TankGunSuppress
-            | TestCase::TankGunMoving => "maps/demo2",
+            | TestCase::TankGunMoving
+            | TestCase::TankDestroyedInManyRounds
+            | TestCase::TankDestroyedByRear => "maps/demo2",
             TestCase::TankVsTankFar => "maps/world1",
         }
     }
@@ -230,10 +248,22 @@ pub fn main() -> Result<(), anyhow::Error> {
 }
 
 fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
+    // Perfect accuracy when the tested hits must land on the enemy tank (no missed shot)
+    #[cfg(feature = "debug")]
+    let w = match args.case {
+        TestCase::TankDestroyedInManyRounds | TestCase::TankDestroyedByRear => {
+            w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
+        }
+        _ => w,
+    };
+
     match args.case {
         TestCase::TankVsTank | TestCase::TankVsTankFar => w,
-        // Prevent battle end by morale (infantry losses), to keep watching the tank fire
-        TestCase::TankGunOnInfantry
+        // Prevent battle end by morale (infantry losses or enemy tank crew stunned by not
+        // penetrating hits), to keep watching the tank fire
+        TestCase::TankDestroyedInManyRounds
+        | TestCase::TankDestroyedByRear
+        | TestCase::TankGunOnInfantry
         | TestCase::TankHeOnInfantry
         | TestCase::TankGunEmptiesThenCannon
         | TestCase::TankVsTankAndInfantry
@@ -291,6 +321,23 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
                 .with_he_shells(TVI_SHELLS)
                 .with_orders(vec![Order::MoveTo(TM_TARGET.into())]),
         ],
+        // Enemy tank facing the tank
+        TestCase::TankDestroyedInManyRounds => vec![
+            TankSetup::new(TMR_TANK, Side::A, TVT_TANK1_POSITION, Direction::SOUTH)
+                .with_shells(TVT_SHELLS),
+            TankSetup::new(
+                TMR_ENEMY_TANK,
+                Side::B,
+                TVT_TANK2_POSITION,
+                Direction::NORTH,
+            ),
+        ],
+        // Enemy tank showing its rear to the tank. Tank has HE shells only.
+        TestCase::TankDestroyedByRear => vec![
+            TankSetup::new(TR_TANK, Side::A, TVT_TANK1_POSITION, Direction::SOUTH)
+                .with_he_shells(TVT_SHELLS),
+            TankSetup::new(TR_ENEMY_TANK, Side::B, TVT_TANK2_POSITION, Direction::SOUTH),
+        ],
     }
 }
 
@@ -330,7 +377,11 @@ fn infantry(w: &WorldConfig, tiles: &[Tile], args: &Args) -> Vec<Individual> {
         | TestCase::TankGunEmptiesThenCannon => TVI_INFANTRY_POSITION,
         TestCase::TankVsTankAndInfantry => TVTI_INFANTRY_POSITION,
         TestCase::TankGunMoving => TM_INFANTRY_POSITION,
-        TestCase::TankVsTank | TestCase::TankVsTankFar | TestCase::TankGunSuppress => {
+        TestCase::TankVsTank
+        | TestCase::TankVsTankFar
+        | TestCase::TankGunSuppress
+        | TestCase::TankDestroyedInManyRounds
+        | TestCase::TankDestroyedByRear => {
             return vec![];
         }
     };
@@ -475,7 +526,7 @@ mod test {
     };
     use oc_root::{Wcfg, geo::WorldVec2};
     use oc_utils::let_some;
-    use oc_vehicle::{Vehicle, VehicleIndex};
+    use oc_vehicle::{Vehicle, VehicleIndex, VehicleStructure};
     use oc_world_server::runner::update::ExplosionOrigin;
 
     use super::{
@@ -485,6 +536,8 @@ mod test {
 
     /// The tested tank (side A, always the first one)
     const TANK: VehicleIndex = VehicleIndex(0);
+    /// The enemy tank (side B, the second one, if any)
+    const ENEMY_TANK: VehicleIndex = VehicleIndex(1);
     /// Distance (pixels, 20m) from its target under which a shell explosion is considered on it
     /// (target anticipation and fire inaccuracy)
     const EXPLOSION_TOLERANCE: f32 = 100.;
@@ -515,6 +568,8 @@ mod test {
         rounds: Vec<u32>,
         /// Tested tank AP shells count at deployment
         ap_shells: u32,
+        /// Enemy tank (if any) structure at deployment
+        enemy_structure: Option<VehicleStructure>,
     }
 
     /// Count of `shell` in `vehicle` cannon
@@ -559,6 +614,7 @@ mod test {
                     .iter()
                     .map(|weapon| weapon.ammo.count())
                     .collect(),
+                enemy_structure: vehicles.get(1).map(|vehicle| vehicle.structure),
             }
         }
 
@@ -630,6 +686,10 @@ mod test {
             TestCase::TankGunSuppress => Duration::from_secs(30),
             // Visibility and guns aim during the move (100m)
             TestCase::TankGunMoving => Duration::from_secs(60),
+            // Turret rotation, aims, reloads and shell flights until a penetration
+            TestCase::TankDestroyedInManyRounds | TestCase::TankDestroyedByRear => {
+                Duration::from_secs(180)
+            }
         };
         // Real time floor: client startup and update latency don't scale with speed
         let timeout = timeout.div_f32(speed).max(Duration::from_secs(30));
@@ -653,6 +713,14 @@ mod test {
                     .individual(*i)
                     .is_some_and(|individual| individual.status.is_dead())
             })
+        };
+
+        // Enemy tank destroyed, with whether its structure was damaged before (by not penetrating
+        // hits: a penetrating hit destroys it without changing its structure)
+        let enemy_destroyed = || {
+            let enemy = world.vehicle(ENEMY_TANK)?;
+            let initial = expect.enemy_structure?;
+            enemy.destroyed.then_some(enemy.structure != initial)
         };
 
         let outcome = match args.case {
@@ -736,6 +804,18 @@ mod test {
                     false => Outcome::Pending,
                 }
             }
+            TestCase::TankDestroyedInManyRounds => match enemy_destroyed() {
+                Some(true) => Outcome::Success,
+                Some(false) => Outcome::Failure("enemy tank destroyed in one round".into()),
+                None => Outcome::Pending,
+            },
+            TestCase::TankDestroyedByRear => match enemy_destroyed() {
+                Some(false) => Outcome::Success,
+                Some(true) => {
+                    Outcome::Failure("enemy tank hit without penetration before destroyed".into())
+                }
+                None => Outcome::Pending,
+            },
         };
 
         let success = match outcome {

@@ -8,6 +8,7 @@ use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::{IndividualIndex, Status, Update as IndividualUpdate};
 use oc_mod::Mod;
 use oc_mod::nature::NatureIndex;
+use oc_mod::vehicle::VehicleSide;
 use oc_physics::fx;
 use oc_root::alter::Alter;
 use oc_root::explosion::Explosion;
@@ -86,14 +87,18 @@ impl<E: Client> super::State<E> {
             let crew = vehicles_crew(&world, &hit);
             let mut killed = crew_updates(&world, mod_, &crew, &mut updates);
 
-            // Vehicles penetrated by the shell are destroyed
-            for (i, penetrated) in &hit {
-                if *penetrated && !world.vehicle(*i).destroyed {
-                    updates.push(Update::UpdateVehicle(
-                        *i,
-                        oc_vehicle::Update::SetDestroyed(true),
-                    ));
+            // Vehicles penetrated by the shell are destroyed, others have their hit side dstructure damaged
+            for (i, hit) in &hit {
+                if world.vehicle(*i).destroyed {
+                    continue;
                 }
+                let update = match hit.damaged {
+                    // Not damaged means destroyed
+                    None => oc_vehicle::Update::SetDestroyed(true),
+                    // New damaged structure
+                    Some(structure) => oc_vehicle::Update::SetStructure(structure),
+                };
+                updates.push(Update::UpdateVehicle(*i, update));
             }
 
             let individuals: Vec<IndividualIndex> = individuals
@@ -381,15 +386,28 @@ fn fx_messages(
     messages
 }
 
-/// Vehicles on which `explosion` (a shell one) is, with whether the shell penetrates them
-/// (`penetration_force` superior or equal to vehicle `penetration_resistance`)
+/// Shell hit on a vehicle chassis
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct VehicleHit {
+    /// Hit chassis side
+    side: VehicleSide,
+    /// Vehicle structure after the hit, `None` when the shell penetrates it (vehicle destroyed)
+    damaged: Option<oc_vehicle::VehicleStructure>,
+}
+
+impl VehicleHit {
+    fn penetrated(&self) -> bool {
+        self.damaged.is_none()
+    }
+}
+
 fn vehicles_hit(
     world: &World,
     mod_: &Mod,
     explosion: &Explosion,
     position: WorldVec2,
     origin: ExplosionOrigin,
-) -> FxHashMap<oc_vehicle::VehicleIndex, bool> {
+) -> FxHashMap<oc_vehicle::VehicleIndex, VehicleHit> {
     if !matches!(origin, ExplosionOrigin::Shell(_)) {
         return FxHashMap::default();
     }
@@ -404,20 +422,35 @@ fn vehicles_hit(
             let type_ = mod_.vehicle(vehicle.type_);
             vehicle
                 .chassis_contains(type_, w, position, tolerance)
-                .then(|| {
-                    (
-                        oc_vehicle::VehicleIndex(i as u64),
-                        explosion.penetration_force >= type_.penetration_resistance,
-                    )
-                })
+                .then(|| vehicle_hit(explosion, position, w, i, vehicle, type_))
         })
         .collect()
+}
+
+fn vehicle_hit(
+    explosion: &Explosion,
+    position: WorldVec2,
+    w: &WorldConfig,
+    i: usize,
+    vehicle: &oc_vehicle::Vehicle,
+    type_: &oc_mod::indexed::Indexed<oc_mod::vehicle::VehicleIndex, oc_mod::vehicle::Vehicle>,
+) -> (oc_vehicle::VehicleIndex, VehicleHit) {
+    let side = vehicle.hit_side(type_, w, position);
+    let penetrated = explosion.penetration_force >= vehicle.structure.get(side);
+    let damaged = (!penetrated).then(|| {
+        let damage = explosion.penetration_force / w.vehicle_structure_damage_divisor();
+        vehicle.structure.damaged(side, damage)
+    });
+    (
+        oc_vehicle::VehicleIndex(i as u64),
+        VehicleHit { side, damaged },
+    )
 }
 
 /// Not dead crew of `hit` vehicles, with whether their vehicle is penetrated
 fn vehicles_crew(
     world: &World,
-    hit: &FxHashMap<oc_vehicle::VehicleIndex, bool>,
+    hit: &FxHashMap<oc_vehicle::VehicleIndex, VehicleHit>,
 ) -> FxHashMap<IndividualIndex, bool> {
     if hit.is_empty() {
         return FxHashMap::default();
@@ -431,7 +464,7 @@ fn vehicles_crew(
         .filter_map(|(i, individual)| {
             let (vehicle, _) = individual.embarked?;
             hit.get(&vehicle)
-                .map(|penetrated| (IndividualIndex(i as u64), *penetrated))
+                .map(|hit| (IndividualIndex(i as u64), hit.penetrated()))
         })
         .collect()
 }
@@ -922,6 +955,76 @@ mod tests {
         // Then
         assert!(killed.contains(&IndividualIndex(0)));
         assert!(!killed.contains(&IndividualIndex(1)));
+    }
+
+    #[test]
+    fn test_vehicles_hit_by_side() {
+        // Given: tank facing north at (250, 250), with known side resistances
+        let w = WorldConfig::new(100, 100);
+        let mod_ = ::tests::world::TestWorld::builder().build().make(&w).mod_;
+        let mut vehicle = oc_vehicle::Vehicle::new(
+            &mod_,
+            oc_root::side::Side::A,
+            mod_.vehicle_from_name("Tank1").unwrap().index(),
+            oc_mod::illustration::IllustrationIndex(0),
+            WorldVec3::new(250., 250., 0.),
+            vec![],
+            oc_utils::d2::Direction::NORTH,
+            None,
+        );
+        vehicle.structure = oc_vehicle::VehicleStructure {
+            front: 1.0,
+            left: 0.6,
+            right: 0.6,
+            rear: 0.3,
+        };
+        let world = ::tests::world::TestWorld::builder()
+            .vehicles(vec![vehicle])
+            .build()
+            .make(&w);
+        let mod_ = world.mod_();
+        let shell = ExplosionOrigin::Shell(oc_mod::shell::ShellIndex(0));
+        let explosion = |penetration_force: f32| Explosion {
+            kill_rayon: Meters(0.),
+            stunned_rayon: Meters(0.),
+            shrapnel_rayon: Meters(0.),
+            suppress_rayon: Meters(0.),
+            destruction_rayon: Meters(0.),
+            destruction_force: 0.,
+            shrapnel_quantity: 0,
+            penetration_force,
+        };
+        let (half_width, half_length) = {
+            let (width, length) = mod_.vehicle_from_name("Tank1").unwrap().size;
+            (width.pixels(&w) / 2., length.pixels(&w) / 2.)
+        };
+        let front = WorldVec2::new(250., 250. - half_length);
+        let rear = WorldVec2::new(250., 250. + half_length);
+        let left = WorldVec2::new(250. - half_width, 250.);
+        let hit = |force: f32, position: WorldVec2| {
+            vehicles_hit(&world, mod_, &explosion(force), position, shell)
+                .remove(&oc_vehicle::VehicleIndex(0))
+                .unwrap()
+        };
+
+        // Front resists, its resistance is reduced by force / 3
+        let front_hit = hit(0.6, front);
+        assert_eq!(front_hit.side, VehicleSide::Front);
+        let damaged = front_hit.damaged.unwrap();
+        assert!((damaged.front - 0.8).abs() < 1e-5);
+        assert_eq!((damaged.left, damaged.right, damaged.rear), (0.6, 0.6, 0.3));
+
+        // Rear and left are penetrated with the same shell (force >= current resistance)
+        let rear_hit = hit(0.6, rear);
+        assert_eq!(rear_hit.side, VehicleSide::Rear);
+        assert!(rear_hit.penetrated());
+        let left_hit = hit(0.6, left);
+        assert_eq!(left_hit.side, VehicleSide::Left);
+        assert!(left_hit.penetrated());
+
+        // Grenades don't hit vehicles
+        let grenade = ExplosionOrigin::Grenade(oc_mod::grenade::GrenadeIndex(0));
+        assert!(vehicles_hit(&world, mod_, &explosion(1.), front, grenade).is_empty());
     }
 
     #[test]

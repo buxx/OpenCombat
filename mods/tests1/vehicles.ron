@@ -9,7 +9,12 @@
     speed: MetersSeconds(5.0),
     chassis_rotation_speed: DegreesPerSeconds(30.0),
     turret_rotation_speed: DegreesPerSeconds(45.0),
-    penetration_resistance: 1.5,
+    structure: (
+        front: 1.5,
+        left: 1.35,
+        right: 1.35,
+        rear: 1.3,
+    ),
     weapons: [
         (
             operator: Gunner,
@@ -32,7 +37,12 @@
     speed: MetersSeconds(5.0),
     chassis_rotation_speed: DegreesPerSeconds(30.0),
     turret_rotation_speed: DegreesPerSeconds(45.0),
-    penetration_resistance: 1.0,
+    structure: (
+        front: 1.0,
+        left: 0.85,
+        right: 0.85,
+        rear: 0.8,
+    ),
     weapons: [
         (
             operator: Gunner,
@@ -55,7 +65,12 @@
     speed: MetersSeconds(5.0),
     chassis_rotation_speed: DegreesPerSeconds(30.0),
     turret_rotation_speed: DegreesPerSeconds(45.0),
-    penetration_resistance: 1.5,
+    structure: (
+        front: 1.5,
+        left: 1.35,
+        right: 1.35,
+        rear: 1.3,
+    ),
     weapons: [
         (
             operator: Gunner,

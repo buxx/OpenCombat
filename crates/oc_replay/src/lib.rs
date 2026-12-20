@@ -33,8 +33,7 @@ pub enum Error {
     #[error("Not a record file")]
     NotARecord,
     #[error(
-        "Unsupported record version {0} (readable: {oldest}..={current}), recorded with another game version",
-        oldest = versioning::OLDEST_READABLE_VERSION,
+        "Unsupported record version {0} (readable: {current}), recorded with another game version",
         current = versioning::VERSION
     )]
     UnsupportedVersion(u8),
@@ -305,7 +304,7 @@ impl Reader {
             })
         };
         let (mod_, map) = (named()?, named()?);
-        let game_version = versioning::read_game_version(version, &mut file)?;
+        let game_version = Some(read_str(&mut file)?).filter(|v| !v.is_empty());
 
         Ok(Self {
             file,
@@ -469,8 +468,8 @@ mod tests {
     }
 
     #[test]
-    fn version_4_record_is_read() {
-        let path = std::env::temp_dir().join(format!("oc_replay_v4_{}.ocrec", std::process::id()));
+    fn other_version_record_is_refused() {
+        let path = std::env::temp_dir().join(format!("oc_replay_old_{}.ocrec", std::process::id()));
         let header = Header {
             side: Side::A,
             source: Source::Server("127.0.0.1:4255".parse().unwrap()),
@@ -488,16 +487,12 @@ mod tests {
         let mut writer = Writer::create(&path, &header).unwrap();
         writer.flush().unwrap();
         drop(writer);
-        // Version 4 has no game version at header end
         let mut bytes = std::fs::read(&path).unwrap();
-        bytes[MAGIC.len()] = 4;
-        // (empty game version: only its length)
-        bytes.truncate(bytes.len() - 4);
+        bytes[MAGIC.len()] = VERSION - 1;
         std::fs::write(&path, bytes).unwrap();
 
-        let header = Reader::read_header(&path).unwrap();
+        let result = Reader::open(&path);
         std::fs::remove_file(&path).unwrap();
-        assert_eq!(header.map.to_string(), "demo2@7");
-        assert_eq!(header.game_version, None);
+        assert!(matches!(result, Err(Error::UnsupportedVersion(v)) if v == VERSION - 1));
     }
 }

@@ -35,6 +35,39 @@ pub enum CrewRole {
     Passenger,
 }
 
+pub type PenetrationResistance = f32;
+
+/// Side of a vehicle chassis
+#[oc_derive::archivable(serde)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VehicleSide {
+    Front,
+    Left,
+    Right,
+    Rear,
+}
+
+/// Chassis resistance to shell penetration of each side
+#[oc_derive::archivable(serde)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VehicleStructure {
+    pub front: PenetrationResistance,
+    pub left: PenetrationResistance,
+    pub right: PenetrationResistance,
+    pub rear: PenetrationResistance,
+}
+
+impl VehicleStructure {
+    pub fn get(&self, side: VehicleSide) -> PenetrationResistance {
+        match side {
+            VehicleSide::Front => self.front,
+            VehicleSide::Left => self.left,
+            VehicleSide::Right => self.right,
+            VehicleSide::Rear => self.rear,
+        }
+    }
+}
+
 /// Main gun firing shells, operated by the gunner and loaded by the loader (or the gunner without
 /// loader). Generic over references to other mod items: by name in the `.ron` file, resolved to
 /// indexes once the mod is loaded.
@@ -129,8 +162,8 @@ pub struct Vehicle<
     pub chassis_rotation_speed: DegreesPerSeconds,
     /// Turret rotation speed
     pub turret_rotation_speed: DegreesPerSeconds,
-    /// Chassis resistance to shell penetration
-    pub penetration_resistance: f32,
+    /// Chassis resistance to shell penetration, by side
+    pub structure: VehicleStructure,
     /// Weapons of the vehicle (at most one cannon), each operated by a crew role
     pub weapons: Vec<VehicleWeapon<S, N, W>>,
 }

@@ -80,6 +80,7 @@ pub const FATIGUE_RECOVERY: PerSeconds<f32> = PerSeconds(0.004);
 pub const FATIGUE_SPEED_FACTOR: f32 = 0.4;
 pub const FATIGUE_RELOAD_FACTOR: f32 = 0.5;
 pub const FATIGUE_AIM_FACTOR: f32 = 0.75;
+pub const VEHICLE_STRUCTURE_DAMAGE_DIVISOR: f32 = 3.0;
 
 #[oc_derive::archivable]
 #[derive(Debug, Clone, PartialEq, WithSetters, Getters, CopyGetters)]
@@ -238,6 +239,10 @@ pub struct WorldConfig {
     /// penetrating it (30 seconds with default `stun_recovery`)
     #[getset(set_with = "pub")]
     vehicle_crew_stunned_value: Stun,
+    /// When a shell hits a vehicle without destroying it, the current penetration resistance of
+    /// the hit side is reduced by the shell `penetration_force` divided by this value
+    #[getset(set_with = "pub")]
+    vehicle_structure_damage_divisor: f32,
     /// Individual with this or more suppress will hide (instead of make other things)
     individual_suppress_limit_hide: Suppress,
     /// Distance where hiding individual will not engage
@@ -425,6 +430,7 @@ impl WorldConfig {
         let stun_recovery = PerSeconds(Stun(5.0));
         let explosion_stunned_value = Stun(255.0);
         let vehicle_crew_stunned_value = Stun(150.0);
+        let vehicle_structure_damage_divisor = VEHICLE_STRUCTURE_DAMAGE_DIVISOR;
         let individual_suppress_limit_hide = Suppress(200.0);
         let individual_hide_engage_distance = Meters(40.0);
         let individual_grenade_enemy_distance = Meters(15.0);
@@ -520,6 +526,7 @@ impl WorldConfig {
             stun_recovery,
             explosion_stunned_value,
             vehicle_crew_stunned_value,
+            vehicle_structure_damage_divisor,
             individual_suppress_limit_hide,
             individual_hide_engage_distance,
             individual_grenade_enemy_distance,
