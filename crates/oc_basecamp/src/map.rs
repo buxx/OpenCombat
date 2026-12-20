@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use oc_world::check::check_map;
+use oc_world::{check::check_map, meta::Meta};
 
 use crate::mods::{MODS_FOLDER, ModInfo};
 
 const MAPS_FOLDER: &str = "maps";
+const META_FILE: &str = "meta.toml";
 
 #[derive(Debug, Clone)]
 pub struct ModCompatibility {
@@ -21,6 +22,7 @@ impl ModCompatibility {
 #[derive(Debug, Clone)]
 pub struct Map {
     pub name: String,
+    pub revision: u32,
     pub compatibility: Vec<ModCompatibility>,
 }
 
@@ -61,6 +63,9 @@ fn load(path: &Path, mods: &[ModInfo]) -> Result<Map, String> {
         .and_then(|n| n.to_str())
         .ok_or_else(|| format!("Invalid map folder name '{}'", path.display()))?
         .to_string();
+    let revision = Meta::from_file(&path.join(META_FILE))
+        .map_err(|error| format!("Map '{name}': {error}"))?
+        .revision;
 
     let compatibility = mods
         .iter()
@@ -79,6 +84,7 @@ fn load(path: &Path, mods: &[ModInfo]) -> Result<Map, String> {
 
     Ok(Map {
         name,
+        revision,
         compatibility,
     })
 }

@@ -170,14 +170,14 @@
 - [ ] Add the sound of a tank rolling/maneuvering
 - [x] Implement surrender/ceasefire
 - [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
-- [ ] Vehicles: Adjust trajectory? Run into walls, houses, etc.
+- [x] Vehicles: Adjust trajectory? Run into walls, houses, etc.
 - [ ] Dieppe: More anti-tank units for the Axis
 - [ ] More explosion sprites and sounds
 - [ ] Artillery: Can shells destroy tanks?
-- [ ] basecamp : liste de mods : indiquer version mod
-- [ ] basecamp : maps : indiquer version
-- [ ] join server through relay : check mod and map version; must match !
-- [ ] multiplayer : gestion des versions entre clients
+- [x] basecamp : liste de mods : indiquer version mod
+- [x] basecamp : maps : indiquer version
+- [x] join server through relay : check mod and map version; must match !
+- [x] multiplayer : gestion des versions entre clients
 - [ ] multiplayer par relai : pas de téléchargements (map, etc), il faut donc contrôler à l'avance avant de se connecter (comment ?)
       Logique pour les mods/maps; mais :
       See crates/oc_world_server/src/relay/client/files.rs; si ce sont les seuls fichiers à télécharger, arrêter de faire générer ces fichiers par le serveur

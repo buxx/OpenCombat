@@ -76,10 +76,7 @@ fn new_named_game_skips_prepare_battle_once_created() {
     let mut basecamp = common::start();
     let harness = &mut basecamp.harness;
 
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run_ok();
-    harness.get_by_label("tests1").click();
-    harness.run_ok();
+    common::select_mod(harness, "tests1");
 
     for label in ["Solo", "Battle", "Test1", "Scenario 1", "New game"] {
         harness.get_by_label(label).click();
@@ -117,15 +114,10 @@ fn new_named_game_skips_prepare_battle_once_created() {
 
 #[test]
 fn click_on_selected_scenario_unselect_it() {
-    use eframe::egui::accesskit::Role;
-
     let mut basecamp = common::start();
     let harness = &mut basecamp.harness;
 
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run_ok();
-    harness.get_by_label("tests1").click();
-    harness.run_ok();
+    common::select_mod(harness, "tests1");
 
     for label in ["Solo", "Battle", "Test1", "Scenario 1"] {
         harness.get_by_label(label).click();

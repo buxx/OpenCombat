@@ -145,6 +145,9 @@ impl App {
                     ui.close();
                 }
             });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.weak(format!("OpenCombat v{}", crate::GAME_VERSION));
+            });
         });
     }
 
@@ -158,7 +161,11 @@ impl App {
 
     fn mods(&mut self, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let selected_text = self.selected_mod.clone();
+            let selected_text = self
+                .mods
+                .iter()
+                .find(|m| m.name == self.selected_mod)
+                .map_or_else(|| self.selected_mod.clone(), ModInfo::label);
 
             // Mod can only be changed from the Home page
             ui.add_enabled_ui(self.page == Page::Home, |ui| {
@@ -167,7 +174,7 @@ impl App {
                     .show_ui(ui, |ui| {
                         for mod_ in &self.mods {
                             let value = mod_.name.clone();
-                            ui.selectable_value(&mut self.selected_mod, value, &mod_.name);
+                            ui.selectable_value(&mut self.selected_mod, value, mod_.label());
                         }
                     });
             });

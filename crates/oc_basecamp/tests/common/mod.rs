@@ -53,12 +53,16 @@ pub fn start_with(configure: impl FnOnce(App) -> App + 'static) -> Basecamp {
     }
 }
 
-/// Select mod `name` (from Home page, where mod list is the only list)
+/// Select mod `name` (from Home page, where mod list is the only list). Mods are listed with
+/// their version ("name vX").
 #[allow(dead_code)] // Not used by every test binary
 pub fn select_mod(harness: &mut Harness<'static, App>, name: &str) {
     harness.get_by_role(Role::ComboBox).click();
     harness.run_ok();
-    harness.get_by_label(name).click();
+    let prefix = format!("{name} v");
+    harness
+        .get_by(|node| node.label().is_some_and(|label| label.starts_with(&prefix)))
+        .click();
     harness.run_ok();
 }
 

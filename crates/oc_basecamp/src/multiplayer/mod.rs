@@ -10,6 +10,7 @@ use oc_root::side::Side;
 
 pub mod lobby;
 pub mod protocol;
+pub mod versions;
 
 use lobby::{GuestLobby, HostLobby};
 use protocol::Slots;

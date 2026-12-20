@@ -8,10 +8,18 @@ pub const MODS_FOLDER: &str = "mods";
 #[serde(rename = "Mod")]
 pub struct ModInfo {
     pub name: String,
+    pub version: u32,
     pub a_name: String,
     pub b_name: String,
     pub a_color: [u8; 3],
     pub b_color: [u8; 3],
+}
+
+impl ModInfo {
+    /// Name and version, as listed to the player
+    pub fn label(&self) -> String {
+        format!("{} v{}", self.name, self.version)
+    }
 }
 
 pub fn list() -> (Vec<ModInfo>, Vec<String>) {

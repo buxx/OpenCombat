@@ -79,7 +79,14 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
                         })
                         .unwrap_or_else(|| minimap::battle_path(ctx.app_dir, battle));
 
-                    map_view::right_panel(ui, "battle", &map_path, |_| {});
+                    let map = ctx.maps.iter().find(|m| m.name == battle.map());
+                    map_view::right_panel(ui, "battle", &map_path, |ui| {
+                        let version = map.map_or_else(
+                            || "not found".to_string(),
+                            |m| format!("v{}", m.revision),
+                        );
+                        ui.weak(format!("Map {} {version}", battle.map()));
+                    });
 
                     ui.label(battle.description());
 

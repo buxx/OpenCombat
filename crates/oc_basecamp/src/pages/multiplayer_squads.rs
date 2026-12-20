@@ -17,6 +17,7 @@ use crate::{
         lobby::GuestStatus,
         protocol::{LobbyState, Slots},
         stop,
+        versions::Versions,
     },
     page::Page,
 };
@@ -99,12 +100,17 @@ fn host(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
 }
 
 fn guest(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
+    let (mods, maps) = (ctx.mods, ctx.maps);
     let guest = ctx.multiplayer.guest()?;
     guest.lobby.update();
     if let Some(reason) = guest.lobby.closed.clone() {
-        ctx.multiplayer.session = None;
-        ctx.multiplayer.error = Some(format!("Left game: {reason}"));
-        return Some(Page::JoinGame);
+        return back_to_join(ctx, format!("Left game: {reason}"));
+    }
+    // Nothing is downloaded: the guest must have the same game, mod and map as the host
+    if let Some(versions) = &guest.lobby.versions
+        && let Err(error) = versions.check(crate::GAME_VERSION, mods, maps)
+    {
+        return back_to_join(ctx, error);
     }
     if let Some(room) = guest.lobby.battle.take() {
         return match join_guest_battle(ctx, room) {
@@ -161,6 +167,13 @@ fn guest(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         }
         Action::StartBattle => None,
     }
+}
+
+/// Guest leaves the game, back to the join page showing why
+fn back_to_join(ctx: &mut PageContext, error: String) -> Option<Page> {
+    ctx.multiplayer.session = None;
+    ctx.multiplayer.error = Some(error);
+    Some(Page::JoinGame)
 }
 
 /// Squads list, slots and map, with `actions` (and Leave) at the bottom
@@ -230,7 +243,13 @@ fn lobby_state(ctx: &PageContext) -> Result<LobbyState, String> {
     let game = ctx.current_game.as_ref().ok_or("No current game")?;
     let Game::Battle(battle_game) = game;
     let side = battle_game.side.opposite();
+    let battle = ctx
+        .battles
+        .iter()
+        .find(|battle| battle.name() == battle_game.battle_name)
+        .ok_or_else(|| format!("Battle '{}' not found", battle_game.battle_name))?;
     Ok(LobbyState {
+        versions: Versions::local(ctx.mods, ctx.maps, &battle_game.mod_name, battle.map())?,
         mod_name: battle_game.mod_name.clone(),
         battle_name: battle_game.battle_name.clone(),
         scenario_name: battle_game.scenario_name.clone(),

@@ -11,12 +11,16 @@ use oc_relay::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use super::protocol::{LobbyState, Slots, ToGuest, ToHost, decode, encode};
+use super::{
+    protocol::{LobbyState, Slots, ToGuest, ToHost, VersionsProbe, decode, encode},
+    versions::Versions,
+};
 
 /// What happens in the room, as read by the receiving thread
 enum Event<M> {
     Presence(PlayerId, Presence, Seq),
     Message(PlayerId, M, Seq),
+    Unreadable(Vec<u8>),
     HostLost,
     HostBack,
     Closed(String),
@@ -95,8 +99,8 @@ fn to_event<M: DeserializeOwned>(notice: Notice, payload: &[u8]) -> Option<Event
         Notice::Message(header) => match decode(payload) {
             Ok(message) => Some(Event::Message(header.from, message, header.seq)),
             Err(error) => {
-                tracing::warn!(%error, player = %header.from, "Ignored lobby message");
-                None
+                tracing::warn!(%error, player = %header.from, "Unreadable lobby message");
+                Some(Event::Unreadable(payload.to_vec()))
             }
         },
         Notice::Presence {
@@ -105,10 +109,13 @@ fn to_event<M: DeserializeOwned>(notice: Notice, payload: &[u8]) -> Option<Event
             seq,
         } => Some(Event::Presence(player, change, seq)),
         // Lobby state sent again to a player back after a connection loss
-        Notice::Snapshot { .. } => decode(payload)
-            .map_err(|error| tracing::warn!(%error, "Ignored lobby state"))
-            .ok()
-            .map(|message| Event::Message(PlayerId(0), message, Seq(0))),
+        Notice::Snapshot { .. } => match decode(payload) {
+            Ok(message) => Some(Event::Message(PlayerId(0), message, Seq(0))),
+            Err(error) => {
+                tracing::warn!(%error, "Unreadable lobby state");
+                Some(Event::Unreadable(payload.to_vec()))
+            }
+        },
         Notice::HostLost => Some(Event::HostLost),
         Notice::HostBack => Some(Event::HostBack),
         _ => None,
@@ -213,7 +220,8 @@ impl HostLobby {
                 to: Target::Player(guest),
             },
         };
-        self.connection.request(&request, &ToGuest::Lobby(state));
+        self.connection
+            .request(&request, &ToGuest::Lobby(Box::new(state)));
         self.guest_status = GuestStatus::Choosing;
     }
 
@@ -235,7 +243,9 @@ impl HostLobby {
 pub struct GuestLobby {
     connection: Connection<ToGuest>,
     host: PlayerId,
-    pub state: Option<LobbyState>,
+    /// Game, mod and map versions of the host, once received
+    pub versions: Option<Versions>,
+    pub state: Option<Box<LobbyState>>,
     /// A new state arrived: squads must be chosen again
     pub renewed: bool,
     pub ready: bool,
@@ -252,6 +262,7 @@ impl GuestLobby {
         Ok(Self {
             connection,
             host: welcome.host,
+            versions: None,
             state: None,
             renewed: false,
             ready: false,
@@ -266,6 +277,7 @@ impl GuestLobby {
         for event in self.connection.received() {
             match event {
                 Event::Message(_, ToGuest::Lobby(state), _) => {
+                    self.versions = Some(state.versions.clone());
                     self.state = Some(state);
                     self.ready = false;
                     self.renewed = true;
@@ -274,8 +286,19 @@ impl GuestLobby {
                 Event::Message(_, ToGuest::Full, _) => self.closed = Some("Game is full".into()),
                 Event::HostLost => self.host_lost = true,
                 Event::HostBack => self.host_lost = false,
+                Event::Unreadable(payload) => self.unreadable(&payload),
                 Event::Closed(reason) => self.closed = Some(reason),
                 Event::Presence(..) => {}
+            }
+        }
+    }
+
+    /// Host game version differs: keep its versions to tell which ones are needed, if readable
+    fn unreadable(&mut self, payload: &[u8]) {
+        match decode::<VersionsProbe>(payload) {
+            Ok(VersionsProbe::Lobby { versions }) => self.versions = Some(versions),
+            Err(_) => {
+                self.closed = Some("Unreadable message from the host (other game version?)".into());
             }
         }
     }
