@@ -467,11 +467,12 @@ fn on_refresh_render(
     individual: On<RefreshRender>,
     mut query: RefreshRenderQuery,
     state: Res<EntityMapping<oc_individual::IndividualIndex>>,
-    animations: Res<SoldierAnimations>,
+    animations: Option<Res<SoldierAnimations>>,
     world: Res<crate::world::World>,
     network: Res<crate::network::state::State>,
     config: Res<crate::config::Config>,
 ) {
+    let_some!(animations = animations, return);
     let_some!(identity = &network.identity, return);
     let i = individual.0;
     let_some!(entity = state.get(&i), return);

@@ -238,12 +238,8 @@ test-e2e speed="" jobs="4":
         test-world-wreck-lov
         test-basecamp-battle-test1
         test-basecamp-battle-finished
-        test-relay
         test-basecamp-multiplayer
     )
-    # Build once, so parallel runs below don't compete on cargo build lock
-    cargo build --bins --features test || exit 1
-    just build-basecamp-e2e || exit 1
     logs=$(mktemp -d)
     trap 'rm -rf "$logs"' EXIT
     run() {
@@ -257,7 +253,14 @@ test-e2e speed="" jobs="4":
     }
     export -f run
     export logs
-    printf '%s\n' "${tests[@]}" | xargs -P {{ jobs }} -I{} bash -c 'run {}'
+    # Build once, so parallel runs below don't compete on cargo build lock
+    cargo build --bins --features test || exit 1
+    # Not run in parallel with the others: it builds target/debug/oc_world_server with other
+    # features than build-basecamp-e2e, which basecamp tests need
+    run test-relay
+    relay=$?
+    just build-basecamp-e2e || exit 1
+    printf '%s\n' "${tests[@]}" | xargs -P {{ jobs }} -I{} bash -c 'run {}' && exit $relay
 
 # Same as test-e2e, but windows are rendered in a virtual X server (Xvfb), so not shown.
 # WAYLAND_DISPLAY is removed to force X11 (Xvfb) instead of the Wayland session.

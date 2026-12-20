@@ -66,6 +66,9 @@ const TS_TARGET: [f32; 2] = [600., 1450.];
 const TM_START: [f32; 2] = [530., 1850.];
 const TM_TARGET: [f32; 2] = [530., 1350.];
 const TM_INFANTRY_POSITION: [f32; 2] = [655., 1600.];
+/// Highest speed (multiplied by ten, see `WorldConfig::set_speed`) of `TankGunMoving`
+#[cfg(feature = "debug")]
+const TM_MAX_SPEED_RAW: u32 = 250;
 // Tank (side A, at north facing south) vs enemy tank (side B, at south, without shells: a target
 // only) which needs more than one round to be destroyed: M4 Sherman AP (0.7 penetration force)
 // doesn't penetrate Tiger I front (0.8) but damages it (0.7 / 3 per hit), then penetrates it.
@@ -256,6 +259,13 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         }
         _ => w,
     };
+
+    // A gun must fire during the (100m) move: with a high speed (OC_SPEED, e2e tests), the move
+    // ends before the visibility and aim latencies (not scaled by speed) let it fire
+    #[cfg(feature = "debug")]
+    if matches!(args.case, TestCase::TankGunMoving) {
+        WorldConfig::set_speed(WorldConfig::speed_raw().min(TM_MAX_SPEED_RAW));
+    }
 
     match args.case {
         TestCase::TankVsTank | TestCase::TankVsTankFar => w,

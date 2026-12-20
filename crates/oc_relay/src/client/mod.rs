@@ -91,7 +91,9 @@ impl Link {
     pub fn recv(&mut self) -> Result<(Notice, Bytes), Error> {
         loop {
             match decode::<Notice>(self.read_frame()?)? {
-                (Notice::Ping, _) => self.writer.send(&Request::Pong, &[])?,
+                (Notice::Ping, _) => {
+                    let _ = self.writer.send(&Request::Pong, &[]);
+                }
                 (Notice::Closed(reason), _) => return Err(Error::Closed(reason)),
                 received => return Ok(received),
             }

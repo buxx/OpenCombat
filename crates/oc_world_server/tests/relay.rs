@@ -21,16 +21,34 @@ fn start_relay() -> Background {
     let config = Config {
         address: "127.0.0.1".parse().unwrap(),
         port: 0,
-        grace: 3,
+        // Longer than the wait of a client before taking back its place (5s)
+        grace: 10,
         ..Config::default()
     };
     Background::start(config).unwrap()
 }
 
+/// World server process, killed when dropped (a failed test does not leave it running)
+struct WorldServer(Child);
+
+impl WorldServer {
+    fn kill(&mut self) {
+        self.0.kill().unwrap();
+        self.0.wait().unwrap();
+    }
+}
+
+impl Drop for WorldServer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// World server hosting the room `code` of the relay
-fn start_world_server(relay: SocketAddr, code: &RoomCode, cache: &Path) -> Child {
+fn start_world_server(relay: SocketAddr, code: &RoomCode, cache: &Path) -> WorldServer {
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    Command::new(env!("CARGO_BIN_EXE_oc_world_server"))
+    let child = Command::new(env!("CARGO_BIN_EXE_oc_world_server"))
         .current_dir(&workspace)
         .args(["./mods/std1", "./maps/minidblue"])
         .args(["--relay", &relay.to_string(), "--room", &code.0])
@@ -41,7 +59,8 @@ fn start_world_server(relay: SocketAddr, code: &RoomCode, cache: &Path) -> Child
         .arg(cache)
         .stdout(Stdio::null())
         .spawn()
-        .unwrap()
+        .unwrap();
+    WorldServer(child)
 }
 
 /// Wait for an event matching the predicate (others are skipped)
@@ -51,6 +70,7 @@ fn wait_for(client: &RelayClient, what: &str, predicate: impl Fn(&FromRelay) -> 
         let remaining = deadline.saturating_duration_since(Instant::now());
         match client.messages.recv_timeout(remaining) {
             Ok(event) if predicate(&event) => return,
+            Ok(FromRelay::Closed(reason)) => panic!("Closed while waiting for {what}: {reason}"),
             Ok(_) => continue,
             Err(_) => panic!("Timeout while waiting for {what}"),
         }
@@ -121,8 +141,7 @@ fn test_battle_through_relay() {
     listen_first_region(&b);
 
     // World server is gone: players are told, then the room closes
-    server.kill().unwrap();
-    server.wait().unwrap();
+    server.kill();
     for client in [&a, &b] {
         wait_for(client, "host lost", |e| matches!(e, FromRelay::HostLost));
         wait_for(client, "room closed", |e| matches!(e, FromRelay::Closed(_)));
