@@ -57,17 +57,21 @@ fn on_game_config_received(
 
     // FIXME: find solution to initialize that before (dowloading)
     // Sprites are needed as soon as individuals are received, before the download step
-    for file in [File::ModArchive, File::IndividualOutline] {
-        if let Err(e) = crate::downloading::ensure_file(files, file) {
-            tracing::error!("Unable to get {file}: {e}");
-            return;
-        }
+    if let Err(e) = crate::downloading::ensure_file(files, File::ModArchive) {
+        tracing::error!("Unable to get {}: {e}", File::ModArchive);
+        return;
     }
     let sprites = files.sprites();
-
+    let outline = files.fs(File::IndividualOutline);
+    if !outline.exists() {
+        tracing::error!(
+            "Soldiers outline file {} not found (generate it with oc_mod_outline)",
+            outline.display()
+        );
+    }
     let soldier = SoldierAnimations::init(
         &sprites,
-        &files.asset(oc_root::files::File::IndividualOutline),
+        &files.asset(File::IndividualOutline),
         &assets,
         &mut animations,
         &mut atlas_layouts,

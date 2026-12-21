@@ -67,11 +67,26 @@ fn gui_files(
     }
 }
 
+// FIXME BS NOW: essayer de supprimer tout ça
 /// Relay players have no static server to download derived files from: they make them from their
-/// own copy of mod and world sources
+/// own copy of world sources
 fn make_derived_files(files: &files::Files, config: &oc_network::GameConfig) {
     tracing::info!("Make derived files");
-    if let Err(error) = oc_world_server::relay::client::files::prepare(files, config) {
+    let make = || -> anyhow::Result<()> {
+        let roots = files.roots();
+        roots.ensure_server_dirs()?;
+        let world = files.world_dir();
+        let map = oc_world::reader::MapReader::new(&world)?;
+        oc_world::load::WorldLoader::new(
+            config.w.clone(),
+            config.mod_.clone(),
+            world,
+            roots.clone(),
+        )
+        .cache_files(&map)?;
+        Ok(())
+    };
+    if let Err(error) = make() {
         tracing::error!("Make derived files: {error:#}");
     }
 }

@@ -33,6 +33,7 @@ pub mod illustration;
 pub mod indexed;
 pub mod magazine;
 pub mod nature;
+pub mod outline;
 pub mod shell;
 pub mod sound;
 pub mod squad;

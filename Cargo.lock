@@ -6869,9 +6869,11 @@ name = "oc_mod"
 version = "0.17.0"
 dependencies = [
  "anyhow",
+ "clap",
  "derive_more",
  "fastrand",
  "gungraun",
+ "image 0.25.10",
  "oc_derive",
  "oc_root",
  "oc_utils",
@@ -6882,6 +6884,7 @@ dependencies = [
  "strum_macros 0.28.0",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -7123,7 +7126,6 @@ dependencies = [
  "fastrand",
  "glam 0.33.12",
  "gungraun",
- "image 0.25.10",
  "line_drawing",
  "message-io",
  "num_cpus",

@@ -23,6 +23,13 @@ strum.workspace = true
 strum_macros.workspace = true
 derive_more = { workspace = true, features = ["constructor"] }
 fastrand.workspace = true
+image.workspace = true
+clap.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "oc_mod_outline"
+path = "src/bin/oc_mod_outline.rs"
 
 [dev-dependencies]
 gungraun = "0.19"

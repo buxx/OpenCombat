@@ -7,7 +7,6 @@ use message_io::network::Endpoint;
 use crate::{config::ServerConfig, network::NetworkConfig};
 
 mod mod_;
-mod sprites;
 mod world;
 
 #[derive(Constructor)]
@@ -36,7 +35,6 @@ impl Static {
             .route("/world", get(world::get))
             .route("/region/{region}", get(world::get_region))
             .route("/interior/{interior}", get(world::get_interior))
-            .route("/soldiers_outline", get(sprites::get_soldiers_outline))
             .with_state(state);
 
         let rt = tokio::runtime::Runtime::new()?;

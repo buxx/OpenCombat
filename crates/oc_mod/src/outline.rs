@@ -1,37 +1,29 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::{Rgba, RgbaImage};
-use oc_mod::Mod;
-use oc_root::{files, sprites};
+use oc_root::sprites;
 
-const SOLDIERS_SPRITES: &str = "sprites/soldiers.png";
+/// Soldiers spritesheet, relative to the mod directory
+pub const SOLDIERS_SPRITES: &str = "sprites/soldiers.png";
+/// Soldiers outline spritesheet (generated from [`SOLDIERS_SPRITES`]), relative to the mod directory
+pub const SOLDIERS_OUTLINE: &str = oc_root::files::SOLDIERS_OUTLINE_FILE;
 /// Pixels with an alpha under this value are considered as background
 const ALPHA_THRESHOLD: u8 = 16;
 /// Outline thickness in pixels
 const THICKNESS: i32 = 1;
 
-pub fn cache_soldiers_outline(
-    mod_: &Mod,
-    mod_path: &Path,
-    roots: &files::Roots,
-) -> Result<(), anyhow::Error> {
-    let files = files::Files::derived_only(roots.clone(), &mod_.canonical(), "");
-    let target = files.fs(files::File::IndividualOutline);
-    if target.exists() {
-        tracing::info!("Soldiers outline already exists ({})", target.display());
-        return Ok(());
-    }
-
+/// Write the soldiers outline spritesheet of the mod at `mod_path` (overwrite existing one).
+/// Return the written file path.
+pub fn write_soldiers_outline(mod_path: &Path) -> Result<PathBuf, anyhow::Error> {
     let source = mod_path.join(SOLDIERS_SPRITES);
+    let target = mod_path.join(SOLDIERS_OUTLINE);
     tracing::info!(
-        "Prepare cache for soldiers outline {} from {}",
+        "Generate soldiers outline {} from {}",
         target.display(),
         source.display()
     );
+
     let image = image::open(&source)?.to_rgba8();
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     outline_spritesheet(
         &image,
         sprites::individual::COLUMNS as u32,
@@ -39,7 +31,7 @@ pub fn cache_soldiers_outline(
     )
     .save(&target)?;
 
-    Ok(())
+    Ok(target)
 }
 
 // Warning: AI generated

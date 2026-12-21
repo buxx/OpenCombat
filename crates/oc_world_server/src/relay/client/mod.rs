@@ -18,7 +18,6 @@ use oc_relay::{
 /// Time between two attempts to join a room not opened yet
 const OPEN_ROOM_RETRY: Duration = Duration::from_millis(500);
 
-pub mod files;
 mod session;
 use session::Session;
 
