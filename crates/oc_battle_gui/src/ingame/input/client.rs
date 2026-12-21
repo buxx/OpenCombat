@@ -6,7 +6,6 @@ use oc_projectile::network::Projectile;
 use oc_root::{Wcfg, files, static_::StaticSource};
 use oc_vehicle::network::Vehicle;
 
-use crate::config::Connect;
 use crate::ingame::hud::actions::{CeaseFireRefused, CeaseFireRequested, FightRequested};
 use crate::ingame::hud::supports::{SetSupportCountEvent, SupportExecutedEvent};
 use crate::world::InsertWrecks;
@@ -67,30 +66,6 @@ fn gui_files(
     }
 }
 
-// FIXME BS NOW: essayer de supprimer tout ça
-/// Relay players have no static server to download derived files from: they make them from their
-/// own copy of world sources
-fn make_derived_files(files: &files::Files, config: &oc_network::GameConfig) {
-    tracing::info!("Make derived files");
-    let make = || -> anyhow::Result<()> {
-        let roots = files.roots();
-        roots.ensure_server_dirs()?;
-        let world = files.world_dir();
-        let map = oc_world::reader::MapReader::new(&world)?;
-        oc_world::load::WorldLoader::new(
-            config.w.clone(),
-            config.mod_.clone(),
-            world,
-            roots.clone(),
-        )
-        .cache_files(&map)?;
-        Ok(())
-    };
-    if let Err(error) = make() {
-        tracing::error!("Make derived files: {error:#}");
-    }
-}
-
 pub fn on_to_client(
     to_client: On<ToClientEvent>,
     mut commands: Commands,
@@ -114,9 +89,6 @@ pub fn on_to_client(
                 .server
                 .clone()
                 .map(|connect| gui_files(&app_config.roots, config, connect.into()));
-            if let (Some(Connect::Relay(..)), Some(files)) = (&network.server, &files.0) {
-                make_derived_files(files, config);
-            }
             commands.trigger(GameConfigReceived);
         }
         ToClient::WorldResume(resume) => {

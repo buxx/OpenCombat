@@ -123,31 +123,37 @@ impl WorldLoader {
         tracing::info!("Load world meta {}", self.world.meta().display());
         let meta = Meta::from_file(&self.world.meta()).map_err(MetaError::Load)?;
 
-        self.cache(&meta, self.w.region_width(), self.w.region_height(), map)?;
+        let files = files::Files::derived_only(self.cache.clone(), "", &meta.canonical());
+        self.cache_derived_unchecked(map, &files)?;
+        self.cache_archive(&files)?;
+
         tracing::debug!("Cache finished");
         Ok(meta)
     }
 
-    fn cache(
+    /// Check world sources, then make its missing derived files (regions, interiors) where
+    /// `files` places them. For players without a static server to download them from.
+    pub fn cache_derived(&self, map: &MapReader, files: &files::Files) -> Result<(), Error> {
+        tracing::info!("Check world {}", self.world.display());
+        self.check()?;
+        Ok(self.cache_derived_unchecked(map, files)?)
+    }
+
+    fn cache_derived_unchecked(
         &self,
-        meta: &Meta,
-        region_width: u64,
-        region_height: u64,
         map: &MapReader,
+        files: &files::Files,
     ) -> Result<(), CacheError> {
         tracing::info!("Check cache for {}", self.world.display());
-        let files = files::Files::derived_only(self.cache.clone(), "", &meta.canonical());
-        let archive = files.fs(files::File::WorldArchive);
+        let (region_width, region_height) = (self.w.region_width(), self.w.region_height());
         // Regions and interiors are written in the world derived folder
         let region = files.fs(files::File::Region {
             index: 0,
             width: region_width,
             height: region_height,
         });
-        for path in [&archive, &region] {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
+        if let Some(parent) = region.parent() {
+            std::fs::create_dir_all(parent)?;
         }
         let background = image::open(self.world.background())?;
         let interior = image::open(self.world.interiors())?;
@@ -158,8 +164,17 @@ impl WorldLoader {
             }
         }
 
-        self.cache_regions(region_width, region_height, &files, &background)?;
-        self.cache_interiors(map, &files, &interior)?;
+        self.cache_regions(region_width, region_height, files, &background)?;
+        self.cache_interiors(map, files, &interior)?;
+        Ok(())
+    }
+
+    /// World sources archive, served to network clients
+    fn cache_archive(&self, files: &files::Files) -> Result<(), CacheError> {
+        let archive = files.fs(files::File::WorldArchive);
+        if let Some(parent) = archive.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
 
         if !std::fs::exists(&archive)? {
             tracing::info!("Caching {} to {}", &self.world.display(), archive.display());

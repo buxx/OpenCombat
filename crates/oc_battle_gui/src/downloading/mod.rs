@@ -45,6 +45,10 @@ fn download(
     ensure_file(files, File::ModArchive).unwrap(); // TODO
     ensure_file(files, File::WorldArchive).unwrap(); // TODO
 
+    let map = oc_world::reader::MapReader::new(&files.world_dir()).unwrap(); // TODO
+    world_.interiors = map.interiors().unwrap();
+    ensure_derived_files(files, g, &map, &world_.interiors)?;
+
     for index in 0..g.w.regions_count() {
         let region = File::Region {
             index,
@@ -53,9 +57,6 @@ fn download(
         };
         ensure_file(files, region).unwrap(); // TODO
     }
-
-    let map = oc_world::reader::MapReader::new(&files.world_dir()).unwrap(); // TODO
-    world_.interiors = map.interiors().unwrap();
 
     for interior in &world_.interiors {
         ensure_file(files, File::Interior(interior.id)).unwrap(); // TODO
@@ -86,6 +87,37 @@ fn download(
     commands.trigger(Downloaded);
 
     Ok(())
+}
+
+fn ensure_derived_files(
+    files: &Files,
+    g: &oc_network::GameConfig,
+    map: &oc_world::reader::MapReader,
+    interiors: &[oc_world::interior::Interior],
+) -> Result<(), oc_world::load::Error> {
+    if files.is_remote() {
+        return Ok(());
+    }
+
+    let (width, height) = (g.w.region_width(), g.w.region_height());
+    let regions = (0..g.w.regions_count()).map(|index| File::Region {
+        index,
+        width,
+        height,
+    });
+    let interiors = interiors.iter().map(|i| File::Interior(i.id));
+    if regions.chain(interiors).all(|file| files.fs(file).exists()) {
+        return Ok(());
+    }
+
+    tracing::info!("Make derived files");
+    oc_world::load::WorldLoader::new(
+        g.w.clone(),
+        g.mod_.clone(),
+        files.world_dir(),
+        files.roots().clone(),
+    )
+    .cache_derived(map, files)
 }
 
 pub fn ensure_file(files: &Files, file: File) -> Result<(), Box<dyn std::error::Error>> {
