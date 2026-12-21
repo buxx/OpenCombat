@@ -183,4 +183,5 @@
       See crates/oc_world_server/src/relay/client/files.rs; si ce sont les seuls fichiers à télécharger, arrêter de faire générer ces fichiers par le serveur
       et considérer que c'est le mod qui doit les porter.
 - [ ] hud: indiquer pinned quand ils le sont
-- [ ] multiplayer : sauvegarde (fin de bataille) pour reprendre
+- [x] multiplayer : sauvegarde (fin de bataille) pour reprendre
+- [ ] Ajouter bouton suppression replay et saved game (+ filtre sring casse insensitive et bouton supprimer tous ceux affichés)

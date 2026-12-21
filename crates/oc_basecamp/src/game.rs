@@ -41,6 +41,22 @@ pub fn default_name(modified: chrono::DateTime<chrono::Utc>) -> String {
         .to_string()
 }
 
+/// Indexes of the battle and scenario of `game` in `battles`
+pub fn find_scenario(battles: &[Battle], game: &Game) -> Option<(usize, usize)> {
+    let Game::Battle(battle_game) = game;
+
+    let (b, battle) = battles
+        .iter()
+        .enumerate()
+        .find(|(_, battle)| battle.name() == battle_game.battle_name)?;
+    let s = battle
+        .scenarios()
+        .iter()
+        .position(|scenario| scenario.name() == battle_game.scenario_name)?;
+
+    Some((b, s))
+}
+
 pub fn minimap_path(app_dir: &Path, game: &Game) -> PathBuf {
     game.dir(app_dir).join(MINIMAP_FILE)
 }

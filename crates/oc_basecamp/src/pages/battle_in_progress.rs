@@ -90,13 +90,17 @@ pub fn update_deployments(ui: &egui::Ui, ctx: &mut PageContext) {
     // Deployments changed: reopen the game to reload them (and reset slots)
     *ctx.deployment = None;
     *ctx.squad_slots = vec![];
-    let reopened = match ctx.selected() {
-        Some((_, scenario)) => game::open(ctx, scenario, current),
+
+    // Scenario of the game itself: selection may have changed since the game was opened
+    let battles = ctx.battles;
+    let reopened = match game::find_scenario(battles, &current) {
+        Some((b, s)) => game::open(ctx, &battles[b].scenarios()[s], current),
         None => {
             *ctx.current_game = Some(current);
-            Err("No scenario selected".to_string())
+            Err("Scenario not found".to_string())
         }
     };
+
     if let Err(error) = reopened {
         ctx.errors
             .push(format!("Reopen game after battle: {error}"));

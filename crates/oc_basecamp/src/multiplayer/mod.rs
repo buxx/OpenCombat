@@ -5,8 +5,10 @@ use std::{
     sync::mpsc::{Receiver, TryRecvError, channel},
 };
 
+use oc_game::Game;
 use oc_relay::{address, config::Config, protocol::RoomCode, server::Background};
 use oc_root::side::Side;
+use uuid::Uuid;
 
 pub mod lobby;
 pub mod protocol;
@@ -33,6 +35,12 @@ pub struct HostForm {
     pub network: Network,
     pub relay: String,
     pub mode: Mode,
+    /// Resume a saved hosted game instead of creating a new one
+    pub resume: bool,
+    /// Saved hosted game to resume
+    pub resumed: Option<Uuid>,
+    /// Name of the new game (date when blank)
+    pub name: String,
     pub side: Side,
 }
 
@@ -42,6 +50,9 @@ impl Default for HostForm {
             network: Network::Local,
             relay: address::PUBLIC_RELAY.to_string(),
             mode: Mode::Battle,
+            resume: false,
+            resumed: None,
+            name: String::new(),
             side: Side::A,
         }
     }
@@ -121,11 +132,22 @@ impl<T: Send + 'static> Connecting<T> {
 pub struct Hosting {
     /// Relay of a local game, started before the lobby is opened on it
     pub local_relay: Option<Background>,
-    /// Scenario and side chosen when "Host" was clicked
-    pub battle: usize,
-    pub scenario: usize,
-    pub side: Side,
+    /// Game chosen when "Host" was clicked
+    pub game: HostedGame,
     pub lobby: Connecting<(SocketAddr, HostLobby)>,
+}
+
+/// Game hosted once the lobby is opened
+pub enum HostedGame {
+    /// Game to create: scenario indexes, host side and game name
+    New {
+        battle: usize,
+        scenario: usize,
+        side: Side,
+        name: String,
+    },
+    /// Saved hosted game
+    Resume(Box<Game>),
 }
 
 pub enum Session {

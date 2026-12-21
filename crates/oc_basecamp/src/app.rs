@@ -120,6 +120,16 @@ impl App {
         self.multiplayer.error.as_deref()
     }
 
+    /// Saved games (most recent first)
+    pub fn games(&self) -> &[Game] {
+        &self.games
+    }
+
+    /// Game opened by the player, if any
+    pub fn current_game(&self) -> Option<&Game> {
+        self.current_game.as_ref()
+    }
+
     pub fn page(&self) -> Page {
         self.page
     }
