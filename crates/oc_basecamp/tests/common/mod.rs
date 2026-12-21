@@ -32,9 +32,14 @@ pub fn start() -> Basecamp {
 
 /// Like [`start`], with `configure` applied to the application before it runs.
 pub fn start_with(configure: impl FnOnce(App) -> App + 'static) -> Basecamp {
+    let app_dir = TempDir::new().expect("create temporary app dir");
+    start_in(app_dir, configure)
+}
+
+/// Like [`start_with`], in `app_dir` (which may already own player files)
+pub fn start_in(app_dir: TempDir, configure: impl FnOnce(App) -> App + 'static) -> Basecamp {
     enter_workspace_root();
 
-    let app_dir = TempDir::new().expect("create temporary app dir");
     let path = app_dir.path().to_path_buf();
 
     let mut harness = Harness::builder()

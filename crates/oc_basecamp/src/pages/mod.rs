@@ -90,6 +90,71 @@ pub fn connecting_row(ui: &mut egui::Ui, what: &str) -> bool {
     .inner
 }
 
+pub fn filter_row(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    count: impl Fn(&str) -> usize,
+) -> (String, bool) {
+    let filter_id = egui::Id::new(id_salt).with("filter");
+    let confirm_id = egui::Id::new(id_salt).with("confirm_delete");
+    let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+    let mut confirm = ui.data(|d| d.get_temp::<bool>(confirm_id)).unwrap_or(false);
+    let mut delete = false;
+
+    ui.horizontal(|ui| {
+        ui.label("Filter");
+        let field = egui::TextEdit::singleline(&mut filter).hint_text("Case insensitive");
+        if ui.add(field).changed() {
+            // Confirmation was for other displayed items
+            confirm = false;
+        }
+        if ui
+            .add_enabled(!filter.is_empty(), egui::Button::new("✖").small())
+            .on_hover_text("Clear filter")
+            .clicked()
+        {
+            filter.clear();
+            confirm = false;
+        }
+
+        let displayed = count(&filter.to_lowercase());
+        if confirm {
+            ui.label(format!("Delete {displayed} displayed?"));
+            if ui.button("Confirm").clicked() {
+                delete = true;
+                confirm = false;
+            }
+            if ui.button("Cancel").clicked() {
+                confirm = false;
+            }
+        } else if ui
+            .add_enabled(
+                displayed > 0,
+                egui::Button::new(format!("Delete displayed ({displayed})")),
+            )
+            .clicked()
+        {
+            confirm = true;
+        }
+    });
+
+    ui.data_mut(|d| {
+        d.insert_temp(confirm_id, confirm);
+        d.insert_temp(filter_id, filter.clone());
+    });
+    (filter.to_lowercase(), delete)
+}
+
+/// `name` matches a lowercase `filter` (from [`filter_row`]), case ignored
+pub fn matches_filter(name: &str, filter: &str) -> bool {
+    filter.is_empty() || name.to_lowercase().contains(filter)
+}
+
+/// Small delete button of a list row
+pub fn delete_button(ui: &mut egui::Ui) -> bool {
+    ui.small_button("🗑").on_hover_text("Delete").clicked()
+}
+
 pub fn button_row(ui: &mut egui::Ui, items: [(&str, Page); 2]) -> Option<Page> {
     let mut clicked = None;
     let spacing = ui.spacing().item_spacing;

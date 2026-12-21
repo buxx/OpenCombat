@@ -28,6 +28,8 @@ pub enum Error {
     File(#[from] FileError),
     #[error(transparent)]
     Version(#[from] versioning::VersionError),
+    #[error("Delete '{0}': {1}")]
+    Delete(PathBuf, std::io::Error),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +183,16 @@ impl Game {
         versioning::write(&path, self)?;
         Ok(path)
     }
+
+    /// Delete game folder (game file and its deployments, world states, minimap)
+    pub fn delete(&self, app_dir: &Path) -> Result<(), Error> {
+        let dir = self.dir(app_dir);
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(Error::Delete(dir, error)),
+        }
+    }
 }
 
 pub fn load_all(app_dir: &Path) -> (Vec<Game>, Vec<String>) {
@@ -321,6 +333,24 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         let Game::Battle(loaded) = &games[0];
         assert_eq!(loaded.status, BattleStatus::Fresh);
+    }
+
+    #[test]
+    fn delete_removes_game_folder_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let (deleted, kept) = (game(), game());
+        deleted.save(dir.path()).unwrap();
+        kept.save(dir.path()).unwrap();
+        fs::write(deleted.dir(dir.path()).join("deployment.ron"), "").unwrap();
+
+        deleted.delete(dir.path()).unwrap();
+
+        assert!(!deleted.dir(dir.path()).exists());
+        let (games, errors) = load_all(dir.path());
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(games, vec![kept]);
+        // Deleting again is not an error
+        deleted.delete(dir.path()).unwrap();
     }
 
     #[test]

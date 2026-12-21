@@ -68,6 +68,15 @@ pub fn load_all(app_dir: &Path) -> (Vec<Record>, Vec<String>) {
     (records, errors)
 }
 
+/// Delete `record` file
+pub fn delete(record: &Record) -> Result<(), String> {
+    match std::fs::remove_file(&record.path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Delete '{}': {error}", record.path.display())),
+    }
+}
+
 /// Start battle gui play `record`
 pub fn play(record: &Record, battle_args: &[String]) -> Result<Child, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Current folder: {e}"))?;

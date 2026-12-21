@@ -1,6 +1,7 @@
 use eframe::egui;
 
 use oc_game::Game;
+use uuid::Uuid;
 
 use crate::{
     battle::{Battle, Scenario},
@@ -11,7 +12,7 @@ use crate::{
     page::Page,
 };
 
-use super::PageContext;
+use super::{PageContext, delete_button, filter_row, matches_filter};
 
 const HEADER_HEIGHT: f32 = 28.0;
 
@@ -112,12 +113,41 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
             Some(Page::NewBattle)
         }
         Action::Open(game) => open(ctx, *game),
+        Action::Delete(ids) => {
+            delete_games(ctx, &ids);
+            None
+        }
     }
 }
 
 enum Action {
     NewGame,
     Open(Box<Game>),
+    Delete(Vec<Uuid>),
+}
+
+fn delete_games(ctx: &mut PageContext, ids: &[Uuid]) {
+    let app_dir = ctx.app_dir;
+    ctx.games.retain(|game| {
+        if !ids.contains(&game.id()) {
+            return true;
+        }
+        match game.delete(app_dir) {
+            Ok(()) => false,
+            Err(error) => {
+                ctx.errors.push(format!("Delete game: {error}"));
+                *ctx.show_errors = true;
+                true
+            }
+        }
+    });
+    if ctx
+        .current_game
+        .as_ref()
+        .is_some_and(|game| ids.contains(&game.id()) && !ctx.games.contains(game))
+    {
+        *ctx.current_game = None;
+    }
 }
 
 fn open(ctx: &mut PageContext, game: Game) -> Option<Page> {
@@ -282,26 +312,53 @@ fn games_section(
 
     ui.separator();
 
-    let scenario_games = games.iter().filter(|Game::Battle(game)| {
-        game.mod_name == selected_mod
-            && game.battle_name == battle.name()
-            && game.scenario_name == scenario.name()
-    });
+    let scenario_games: Vec<(&Game, String)> = games
+        .iter()
+        .filter(|Game::Battle(game)| {
+            game.mod_name == selected_mod
+                && game.battle_name == battle.name()
+                && game.scenario_name == scenario.name()
+        })
+        .map(|game| (game, game::label(game, mod_info)))
+        .collect();
 
-    let mut any = false;
-    for game in scenario_games {
-        any = true;
-        let label = game::label(game, mod_info);
-        if ui
-            .add(egui::Button::selectable(false, label))
-            .on_hover_text("Continue this game")
-            .clicked()
-        {
-            next = Some(Action::Open(Box::new(game.clone())));
-        }
-    }
-    if !any {
+    if scenario_games.is_empty() {
         ui.weak("No games");
+        return next;
+    }
+
+    let (filter, delete_displayed) = filter_row(ui, "games", |filter| {
+        scenario_games
+            .iter()
+            .filter(|(_, label)| matches_filter(label, filter))
+            .count()
+    });
+    let displayed: Vec<_> = scenario_games
+        .iter()
+        .filter(|(_, label)| matches_filter(label, &filter))
+        .collect();
+
+    if displayed.is_empty() {
+        ui.weak("No game matches the filter");
+    }
+    for (game, label) in &displayed {
+        ui.horizontal(|ui| {
+            if delete_button(ui) {
+                next = Some(Action::Delete(vec![game.id()]));
+            }
+            if ui
+                .add(egui::Button::selectable(false, label.as_str()))
+                .on_hover_text("Continue this game")
+                .clicked()
+            {
+                next = Some(Action::Open(Box::new((*game).clone())));
+            }
+        });
+    }
+    if delete_displayed {
+        next = Some(Action::Delete(
+            displayed.iter().map(|(game, _)| game.id()).collect(),
+        ));
     }
 
     next

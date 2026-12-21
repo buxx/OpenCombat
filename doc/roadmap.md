@@ -184,4 +184,4 @@
       et considérer que c'est le mod qui doit les porter.
 - [ ] hud: indiquer pinned quand ils le sont
 - [x] multiplayer : sauvegarde (fin de bataille) pour reprendre
-- [ ] Ajouter bouton suppression replay et saved game (+ filtre sring casse insensitive et bouton supprimer tous ceux affichés)
+- [x] Ajouter bouton suppression replay et saved game (+ filtre sring casse insensitive et bouton supprimer tous ceux affichés)
