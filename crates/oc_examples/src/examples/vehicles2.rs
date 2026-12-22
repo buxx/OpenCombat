@@ -70,15 +70,15 @@ const TM_INFANTRY_POSITION: [f32; 2] = [655., 1600.];
 #[cfg(feature = "debug")]
 const TM_MAX_SPEED_RAW: u32 = 250;
 // Tank (side A, at north facing south) vs enemy tank (side B, at south, without shells: a target
-// only) which needs more than one round to be destroyed: M4 Sherman AP (0.7 penetration force)
-// doesn't penetrate Tiger I front (0.8) but damages it (0.7 / 3 per hit), then penetrates it.
+// only) which needs more than one round to be destroyed: M4 Sherman AP (0.65 penetration force)
+// doesn't penetrate Tiger I front (0.71) but damages it (0.65 / 3 per hit), then penetrates it.
 const TMR_TANK: &str = "M4 Sherman";
 const TMR_ENEMY_TANK: &str = "Tiger I";
-// Same as above but the enemy tank (facing south) shows its rear: M4 Sherman HE (0.4 penetration
-// force) only penetrates Tiger II rear (0.4), not its front (0.6) nor its sides (0.45). Destroyed in
-// one round.
-const TR_TANK: &str = "M4 Sherman";
-const TR_ENEMY_TANK: &str = "Tiger II Ausf. B";
+// Same as above but the enemy tank (facing south) shows its rear: Tiger I HE (0.38 penetration
+// force) only penetrates Panzer IV rear (0.38), not its front (0.62) nor its sides (0.42).
+// Destroyed in one round. Values of std1 mod: update them when it is rebalanced.
+const TR_TANK: &str = "Tiger I";
+const TR_ENEMY_TANK: &str = "Panzer IV Ausf. H";
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]

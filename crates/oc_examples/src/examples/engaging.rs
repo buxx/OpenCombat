@@ -228,15 +228,21 @@ pub fn main() -> Result<(), anyhow::Error> {
         | TestCase::Hedge
         | TestCase::SuppressFire
         | TestCase::MoveToHiding
-        | TestCase::MoveToHidingThenDiscover
         | TestCase::EngageTankWithAntiTank
         | TestCase::EngageTankOrderWithBazookaTeam
         | TestCase::EngageLostTankWithBazookaTeam => w,
         // Immortal to let each soldier fire on the enemy (first hit would kill it). For mortar
         // team, the battle would end (no more enemy) before the assistant joins the gunner.
-        TestCase::Suppressed | TestCase::EngageWhileRunning | TestCase::MortarTeam => {
-            w.with_debug_immortality(true)
-        }
+        TestCase::Suppressed | TestCase::EngageWhileRunning => w.with_debug_immortality(true),
+        // std1 M2 bomb shrapnel radius (39m) plus the full observer opacity scatter (cap 3.0 *
+        // 10m) exceed the enemy distance (60m): the gunner itself is a friend near the target and
+        // automatic fire is refused. Limit the opacity part of the safety radius.
+        TestCase::MortarTeam => w
+            .with_debug_immortality(true)
+            .with_mortar_opacity_cap(1.0),
+        // Hidden enemies are discovered from inside the melee distance: (random) hand to hand
+        // combat would kill the (running, so tired) shooters before both enemies are discovered
+        TestCase::MoveToHidingThenDiscover => w.with_melee_distance(oc_root::physics::Meters(0.0)),
     };
 
     let individuals = individuals(&w, &mod__, &args);

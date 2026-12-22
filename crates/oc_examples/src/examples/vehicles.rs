@@ -292,11 +292,14 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         // Target tank crew is the whole side A: once stunned, side A morale is zero. Prevent battle
         // end by morale, else the battle ends before the stun ends.
         TestCase::TankCrewStunnedByTank => w.with_morale_end_threshold(0.),
+        // Explosion is expected at `TF_TOLERANCE` (1px) of the target: no random spread
+        TestCase::TankFire => {
+            w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
+        }
         TestCase::TankMoveForward
         | TestCase::TankMoveRotation
         | TestCase::TankMoveDuringTarget
         | TestCase::TankTarget
-        | TestCase::TankFire
         | TestCase::TankProjectiles
         | TestCase::TankProjectileHitObject
         | TestCase::TankChassisVisible

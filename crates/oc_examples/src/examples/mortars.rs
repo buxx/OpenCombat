@@ -200,6 +200,15 @@ pub fn main() -> Result<(), anyhow::Error> {
     let w = w.with_debug_immortality(true);
     // A lone enemy stunned by bombs would break its side morale and end the battle
     let w = w.with_morale_end_threshold(0.);
+    // std1 bombs shrapnel radius (39m M2, 60m Granatwerfer 34) plus the full observer opacity
+    // scatter (cap 3.0 * 10m) exceed the enemy distance: the gunner itself is a friend near the
+    // target and automatic fire is refused. Limit the opacity part of the safety radius.
+    let w = match args.case {
+        TestCase::MoveUndeploysAndResetsSetup | TestCase::Grw34ReserveAssistant => {
+            w.with_mortar_opacity_cap(1.0)
+        }
+        _ => w,
+    };
 
     let individuals = individuals(&w, &mod__, args.case);
     let squads = squads(&individuals, args.case);
