@@ -875,7 +875,7 @@ fn watch_individual_after_end(
 fn on_fx(fx: On<FxEvent>, center: Res<Center>, mut commands: Commands) {
     use oc_physics::fx::{Fx, Visual};
 
-    let Fx::Visual(Visual::Explosion(position, _)) = &fx.0 else {
+    let Fx::Visual(Visual::Explosion(position, _, _)) = &fx.0 else {
         return;
     };
 

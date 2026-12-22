@@ -7,6 +7,7 @@ use oc_root::{
 
 use crate::{
     Mod,
+    explosion::ExplosionSprite,
     indexed::{ArchivedDebug, Indexed, index_all, read_ron},
     sound::SoundIndex,
 };
@@ -37,6 +38,8 @@ pub struct Shell<S: ArchivedDebug = Vec<SoundIndex>> {
     pub penetration_force: f32,
     #[serde(default)]
     pub sounds: S,
+    #[serde(default)]
+    pub explosion_sprites: Vec<ExplosionSprite>,
 }
 
 /// Shell as written in shells.ron (sounds referenced by name)
@@ -45,6 +48,13 @@ pub type ShellRaw = Shell<Vec<String>>;
 impl Shell {
     pub fn pick_sound(&self) -> Option<SoundIndex> {
         crate::sound::pick(&self.sounds)
+    }
+
+    pub fn pick_explosion_sprite(&self) -> ExplosionSprite {
+        if self.explosion_sprites.is_empty() {
+            return ExplosionSprite::default();
+        }
+        self.explosion_sprites[fastrand::usize(..self.explosion_sprites.len())]
     }
 }
 
@@ -78,6 +88,7 @@ impl ShellRaw {
             shrapnel_quantity: self.shrapnel_quantity,
             penetration_force: self.penetration_force,
             sounds,
+            explosion_sprites: self.explosion_sprites,
         })
     }
 }

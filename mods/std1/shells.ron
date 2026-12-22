@@ -11,6 +11,7 @@
     shrapnel_quantity: 35,
     penetration_force: 0.42,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Burst, Flare, Sparks],
   ),
   (
     name: "Artillery shell",
@@ -24,6 +25,7 @@
     shrapnel_quantity: 31,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Burst, Flare, Sparks],
   ),
   (
     name: "HE 75mm",
@@ -37,6 +39,7 @@
     shrapnel_quantity: 23,
     penetration_force: 0.37,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "AP 75mm",
@@ -50,6 +53,7 @@
     shrapnel_quantity: 8,
     penetration_force: 0.65,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   // Allied
   (
@@ -64,6 +68,7 @@
     shrapnel_quantity: 10,
     penetration_force: 0.78,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 85mm O-365",
@@ -77,6 +82,7 @@
     shrapnel_quantity: 18,
     penetration_force: 0.37,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   // Axis
   (
@@ -91,6 +97,7 @@
     shrapnel_quantity: 8,
     penetration_force: 0.85,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 75mm Sprgr.34",
@@ -104,6 +111,7 @@
     shrapnel_quantity: 23,
     penetration_force: 0.37,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "AP 75mm Pzgr.39/42",
@@ -117,6 +125,7 @@
     shrapnel_quantity: 8,
     penetration_force: 1.04,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 75mm Sprgr.42",
@@ -130,6 +139,7 @@
     shrapnel_quantity: 25,
     penetration_force: 0.37,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "AP 88mm Pzgr.39",
@@ -143,6 +153,7 @@
     shrapnel_quantity: 15,
     penetration_force: 0.95,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 88mm Sprgr. L/4.5",
@@ -156,6 +167,7 @@
     shrapnel_quantity: 25,
     penetration_force: 0.38,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   // Infantry anti-tank warheads (HEAT). See Wikipedia: Bazooka M6A3 89-102mm, PIAT ~100mm,
   // Panzerschreck RPzB Gr. 4322 230mm, Panzerfaust 60 200mm.
@@ -172,6 +184,7 @@
     shrapnel_quantity: 13,
     penetration_force: 0.7,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Burst, Flare],
   ),
   (
     name: "HEAT 83mm PIAT bomb",
@@ -185,6 +198,7 @@
     shrapnel_quantity: 12,
     penetration_force: 0.7,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Burst, Flare],
   ),
   // Axis
   (
@@ -199,6 +213,7 @@
     shrapnel_quantity: 17,
     penetration_force: 1.22,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Burst, Flare],
   ),
   (
     name: "HEAT 149mm Panzerfaust 60 warhead",
@@ -212,6 +227,7 @@
     shrapnel_quantity: 16,
     penetration_force: 1.1,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Burst, Flare],
   ),
   // Mortar bombs (HE)
   (
@@ -226,6 +242,7 @@
     shrapnel_quantity: 26,
     penetration_force: 0.33,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 60mm M49A2",
@@ -239,6 +256,7 @@
     shrapnel_quantity: 18,
     penetration_force: 0.2,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Sparks],
   ),
   (
     name: "HE 2in",
@@ -252,5 +270,6 @@
     shrapnel_quantity: 18,
     penetration_force: 0.15,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprites: [Sparks],
   ),
 ]

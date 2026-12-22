@@ -3,7 +3,6 @@
 - Mauser sound : Tito Lahaye (https://freesound.org/people/Tito%20Lahaye/sounds/77246/)
 - Mauser sound : Lubini (https://freesound.org/people/Lubini/sounds/338240/)
 - Mauser sound : ryanconway (https://freesound.org/people/ryanconway/sounds/260738/)
-- Explosion1 : Bleed (<http://remusprites.carbonmade.com/>)
 - MaleScreaming : <http://freesound.org/people/JohnsonBrandEditing/sounds/173944/>
 - MaleDie : <https://opengameart.org/content/death-sounds-0>
 - MetalHit1 : <https://freesound.org/people/ajanhallinta/sounds/650701/>
@@ -129,6 +128,12 @@ Illustrations (Wikimedia Commons, cropped and resized):
   - GranatwerferTeam : [Bundesarchiv, CC BY-SA 3.0 DE](https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_101I-316-1190-27,_Italien,_Soldaten_mit_Granatwerfer.jpg)
   - M2MortarTeam : [USMC, Public domain](https://commons.wikimedia.org/wiki/File:60mm-mortar-iwo-jima.jpg)
   - Ml2InchMortarTeam : [IWM SE 2896, Public domain](https://commons.wikimedia.org/wiki/File:2-inch_mortar_team_of_the_2nd_Battalion,_East_Lancashire_Regiment,_keep_up_covering_fire_during_the_advance_on_Pinbaw,_December_1944.jpg)
+
+Explosion animations (sprites/explosions.png, frames sampled, cropped and resized, Kenney particles composed into animations):
+
+- Fireball, BlackSmoke : "Smoke Particles" by Kenney (www.kenney.nl), CC0 -- https://opengameart.org/content/smoke-particle-assets
+- Sparks : "2D Explosion Animations | Frame by frame" (explosion 3) by Sinestesia, CC0 -- https://opengameart.org/content/2d-explosion-animations-frame-by-frame
+- Burst, Flare, Starburst : "2D Explosion Animations #2 | Frame by frame" (4, 3, 2) by Sinestesia, CC0 -- https://opengameart.org/content/2d-explosion-animations-2-frame-by-frame
 
 Map sources:
 

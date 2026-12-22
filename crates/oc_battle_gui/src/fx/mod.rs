@@ -254,8 +254,8 @@ fn on_fx(
             }
         },
         Fx::Visual(visual) => match visual {
-            Visual::Explosion(position, rayon) => {
-                tracing::debug!(name = "fx-explosion", position=?position, rayon=?rayon);
+            Visual::Explosion(position, rayon, sprite) => {
+                tracing::debug!(name = "fx-explosion", position=?position, rayon=?rayon, sprite=?sprite);
                 explosion::spawn(
                     &mut commands,
                     &asset_server,
@@ -264,6 +264,7 @@ fn on_fx(
                     files,
                     *position,
                     *rayon,
+                    *sprite,
                 );
             }
             Visual::Flash(position, rayon) => {

@@ -185,5 +185,5 @@
 - [ ] hud: indiquer pinned quand ils le sont
 - [x] multiplayer : sauvegarde (fin de bataille) pour reprendre
 - [x] Ajouter bouton suppression replay et saved game (+ filtre sring casse insensitive et bouton supprimer tous ceux affichés)
-- [ ] remove all .unwrap() en dehors de modules de test
-- [ ] Affiner les équilibre des armes, shell, vehicle resistance
+- [y] remove all .unwrap() en dehors de modules de test
+- [y] Affiner les équilibre des armes, shell, vehicle resistance

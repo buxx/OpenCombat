@@ -5,7 +5,7 @@ use crate::{Error, read_array};
 pub const MAGIC: &[u8; 5] = b"OCREC";
 /// Current version of the record file. Increment it each time header or messages layout changes:
 /// records of other versions are refused (there is no migration).
-pub const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 /// Version of the game writing records
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 

@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::{
     Mod,
+    explosion::ExplosionSprite,
     indexed::{ArchivedDebug, Indexed, index_all, read_ron},
     sound::SoundIndex,
 };
@@ -44,6 +45,9 @@ pub struct Grenade<S: ArchivedDebug = Vec<SoundIndex>> {
     /// Smoke only: time, after `smoke_duration`, the smoke takes to disappear
     #[serde(default)]
     pub smoke_fade_duration: Seconds,
+    /// Frag only: explosion animation drawn by the gui
+    #[serde(default)]
+    pub explosion_sprite: ExplosionSprite,
 }
 
 /// Grenade as written in grenades.ron (sounds referenced by name)
@@ -100,6 +104,7 @@ impl GrenadeRaw {
             sounds,
             smoke_duration: self.smoke_duration,
             smoke_fade_duration: self.smoke_fade_duration,
+            explosion_sprite: self.explosion_sprite,
         })
     }
 }

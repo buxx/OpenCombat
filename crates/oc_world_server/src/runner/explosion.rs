@@ -341,6 +341,10 @@ fn fx_messages(
     _shrapnel_lines: Vec<(WorldVec2, WorldVec2)>,
 ) -> Vec<ToClient> {
     let position = start.to_vec2();
+    let sprite = match origin {
+        ExplosionOrigin::Shell(shell) => mod_.shell(shell).pick_explosion_sprite(),
+        ExplosionOrigin::Grenade(grenade) => mod_.grenade(grenade).explosion_sprite,
+    };
     let mut messages = match smoke_fx {
         Some((hold, fade)) => vec![ToClient::Fx(fx::Fx::Visual(fx::Visual::Smoke(
             position, hold, fade,
@@ -349,6 +353,7 @@ fn fx_messages(
             ToClient::Fx(fx::Fx::Visual(fx::Visual::Explosion(
                 position,
                 explosion.stunned_rayon,
+                sprite,
             ))),
             ToClient::Fx(fx::Fx::Visual(fx::Visual::Flash(
                 position,
