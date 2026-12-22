@@ -221,8 +221,8 @@
     illustration: "TigerII",
     vehicle: Some("Tiger II Ausf. B"),
     shells: [
-      (name: "AP 75mm", count: 30),
-      (name: "HE 75mm", count: 40),
+      (name: "AP 88mm Pzgr.39", count: 30),
+      (name: "HE 88mm Sprgr. L/4.5", count: 40),
     ],
     individuals: [
       (

@@ -171,7 +171,7 @@
 - [x] Implement surrender/ceasefire
 - [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
 - [x] Vehicles: Adjust trajectory? Run into walls, houses, etc.
-- [ ] Dieppe: More anti-tank units for the Axis
+- [x] Dieppe: More anti-tank units for the Axis
 - [ ] More explosion sprites and sounds
 - [ ] Artillery: Can shells destroy tanks?
 - [x] basecamp : liste de mods : indiquer version mod
