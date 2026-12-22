@@ -11,6 +11,7 @@
     shrapnel_quantity: 30,
     penetration_force: 1.0,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Fireball,
   ),
   (
     name: "Artillery shell",
@@ -24,6 +25,7 @@
     shrapnel_quantity: 25,
     penetration_force: 0.7,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Fireball,
   ),
   (
     name: "HE 75mm",
@@ -37,6 +39,7 @@
     shrapnel_quantity: 10,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Burst,
   ),
   (
     name: "AP 75mm",
@@ -50,6 +53,7 @@
     shrapnel_quantity: 3,
     penetration_force: 0.7,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Sparks,
   ),
   // Allied
   (
@@ -64,6 +68,7 @@
     shrapnel_quantity: 3,
     penetration_force: 0.85,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Sparks,
   ),
   (
     name: "HE 85mm O-365",
@@ -77,6 +82,7 @@
     shrapnel_quantity: 15,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Burst,
   ),
   // Axis
   (
@@ -91,6 +97,7 @@
     shrapnel_quantity: 3,
     penetration_force: 0.8,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Sparks,
   ),
   (
     name: "HE 75mm Sprgr.34",
@@ -104,6 +111,7 @@
     shrapnel_quantity: 12,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Burst,
   ),
   (
     name: "AP 75mm Pzgr.39/42",
@@ -117,6 +125,7 @@
     shrapnel_quantity: 3,
     penetration_force: 0.85,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Sparks,
   ),
   (
     name: "HE 75mm Sprgr.42",
@@ -130,6 +139,7 @@
     shrapnel_quantity: 12,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Burst,
   ),
   (
     name: "AP 88mm Pzgr.39",
@@ -143,6 +153,7 @@
     shrapnel_quantity: 3,
     penetration_force: 0.82,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Sparks,
   ),
   (
     name: "HE 88mm Sprgr. L/4.5",
@@ -156,6 +167,7 @@
     shrapnel_quantity: 17,
     penetration_force: 0.4,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Fireball,
   ),
   // Infantry anti-tank warheads (HEAT). Penetration force is relative to tank guns AP shells
   // (AP 75mm ~ 0.7) and vehicles penetration resistance (0.45 to 0.6). See Wikipedia:
@@ -173,6 +185,7 @@
     shrapnel_quantity: 4,
     penetration_force: 0.7,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: BlackSmoke,
   ),
   (
     name: "HEAT 83mm PIAT bomb",
@@ -186,6 +199,7 @@
     shrapnel_quantity: 6,
     penetration_force: 0.7,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: BlackSmoke,
   ),
   // Axis
   (
@@ -200,6 +214,7 @@
     shrapnel_quantity: 8,
     penetration_force: 0.8,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: BlackSmoke,
   ),
   (
     name: "HEAT 149mm Panzerfaust 60 warhead",
@@ -213,6 +228,7 @@
     shrapnel_quantity: 8,
     penetration_force: 0.85,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: BlackSmoke,
   ),
   // Mortar bombs (HE)
   (
@@ -227,6 +243,7 @@
     shrapnel_quantity: 20,
     penetration_force: 0.3,
     sounds: ["Ren1.ogg", "Ren2.ogg", "Ren3.ogg"],
+    explosion_sprite: Burst,
   ),
   (
     name: "HE 60mm M49A2",
@@ -240,6 +257,7 @@
     shrapnel_quantity: 17,
     penetration_force: 0.2,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: Flare,
   ),
   (
     name: "HE 2in",
@@ -253,5 +271,6 @@
     shrapnel_quantity: 8,
     penetration_force: 0.15,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
+    explosion_sprite: Flare,
   ),
 ]

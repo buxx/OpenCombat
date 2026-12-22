@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use oc_mod::explosion::ExplosionSprite;
 use oc_network::GameConfig;
 use oc_root::{
     WcfgFrom,
@@ -10,14 +11,57 @@ use oc_utils::let_some;
 
 use crate::ingame::draw::Z_EXPLOSION;
 
-const FRAME_SIZE: UVec2 = UVec2::new(196, 190);
-const FRAMES: u32 = 11;
-const FRAME_DURATION: f32 = 0.15;
-pub const ANIMATION_DURATION: f32 = FRAMES as f32 * FRAME_DURATION;
+/// Explosions sprite sheet (`scripts/generate_explosion_sprites.py`): one row by
+/// [`ExplosionSprite`], `COLUMNS` square cells by row
+const SPRITE_SHEET: &str = "explosions.png";
+const CELL_SIZE: u32 = 192;
+const COLUMNS: u32 = 16;
+/// Nominal explosion animation duration (flash and debug display)
+pub const ANIMATION_DURATION: f32 = 1.65;
+
+/// How to play an explosion sprite sheet row
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Spec {
+    frames: u32,
+    frame_duration: f32,
+    /// Sprite width, relative to the explosion stunned rayon diameter
+    scale: f32,
+}
+
+fn spec(sprite: ExplosionSprite) -> Spec {
+    match sprite {
+        ExplosionSprite::Classic => Spec {
+            frames: 11,
+            frame_duration: 0.15,
+            scale: 1.0,
+        },
+        ExplosionSprite::Fireball | ExplosionSprite::BlackSmoke => Spec {
+            frames: 16,
+            frame_duration: 0.12,
+            scale: 1.2,
+        },
+        ExplosionSprite::Burst | ExplosionSprite::Flare => Spec {
+            frames: 16,
+            frame_duration: 0.11,
+            scale: 1.4,
+        },
+        ExplosionSprite::Sparks | ExplosionSprite::Starburst => Spec {
+            frames: 16,
+            frame_duration: 0.11,
+            scale: 1.6,
+        },
+    }
+}
 
 #[derive(Component)]
-pub struct ExplosionAnimation(Timer);
+pub struct ExplosionAnimation {
+    timer: Timer,
+    /// Index of the animation first frame in the sprite sheet
+    first: usize,
+    frames: usize,
+}
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn(
     commands: &mut Commands,
     assets: &AssetServer,
@@ -26,24 +70,40 @@ pub fn spawn(
     files: &Files,
     position: WorldVec2,
     rayon: Meters,
+    sprite: ExplosionSprite,
 ) {
     let layout = layouts.add(TextureAtlasLayout::from_grid(
-        FRAME_SIZE, FRAMES, 1, None, None,
+        UVec2::splat(CELL_SIZE),
+        COLUMNS,
+        ExplosionSprite::ALL.len() as u32,
+        None,
+        None,
     ));
-    let sprite_path = files.sprites().join("explosions.png");
-    tracing::debug!(name = "fx-explosion-spawn", path=?sprite_path, position=?position);
+    let sprite_path = files.sprites().join(SPRITE_SHEET);
+    tracing::debug!(name = "fx-explosion-spawn", path=?sprite_path, position=?position, sprite=?sprite);
     let image = assets.load(sprite_path);
     let position = ScreenVec2::from_(position, &g.w);
-    let width = rayon.pixels(&g.w) * 2.;
-    let height = width * FRAME_SIZE.y as f32 / FRAME_SIZE.x as f32;
+    let spec = spec(sprite);
+    let size = rayon.pixels(&g.w) * 2. * spec.scale;
+    let first = sprite.row() * COLUMNS as usize;
 
     commands.spawn((
         Sprite {
-            custom_size: Some(Vec2::new(width, height)),
-            ..Sprite::from_atlas_image(image, TextureAtlas { layout, index: 0 })
+            custom_size: Some(Vec2::splat(size)),
+            ..Sprite::from_atlas_image(
+                image,
+                TextureAtlas {
+                    layout,
+                    index: first,
+                },
+            )
         },
         Transform::from_xyz(position.x, position.y, Z_EXPLOSION),
-        ExplosionAnimation(Timer::from_seconds(FRAME_DURATION, TimerMode::Repeating)),
+        ExplosionAnimation {
+            timer: Timer::from_seconds(spec.frame_duration, TimerMode::Repeating),
+            first,
+            frames: spec.frames as usize,
+        },
     ));
 }
 
@@ -53,14 +113,30 @@ pub fn animate(
     mut explosions: Query<(Entity, &mut ExplosionAnimation, &mut Sprite)>,
 ) {
     for (entity, mut animation, mut sprite) in &mut explosions {
-        if !animation.0.tick(time.delta()).just_finished() {
+        if !animation.timer.tick(time.delta()).just_finished() {
             continue;
         }
         let_some!(atlas = &mut sprite.texture_atlas, continue);
-        if atlas.index + 1 >= FRAMES as usize {
+        if atlas.index + 1 >= animation.first + animation.frames {
             commands.entity(entity).despawn();
         } else {
             atlas.index += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_spec_frames_fit_in_sheet_row() {
+        for sprite in ExplosionSprite::ALL {
+            // Given / When
+            let spec = spec(sprite);
+
+            // Then
+            assert!(spec.frames >= 1 && spec.frames <= COLUMNS, "{sprite:?}");
         }
     }
 }

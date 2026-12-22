@@ -7,6 +7,7 @@ use oc_root::{
 
 use crate::{
     Mod,
+    explosion::ExplosionSprite,
     indexed::{ArchivedDebug, Indexed, index_all, read_ron},
     sound::SoundIndex,
 };
@@ -37,6 +38,9 @@ pub struct Shell<S: ArchivedDebug = Vec<SoundIndex>> {
     pub penetration_force: f32,
     #[serde(default)]
     pub sounds: S,
+    /// Explosion animation drawn by the gui
+    #[serde(default)]
+    pub explosion_sprite: ExplosionSprite,
 }
 
 /// Shell as written in shells.ron (sounds referenced by name)
@@ -78,6 +82,7 @@ impl ShellRaw {
             shrapnel_quantity: self.shrapnel_quantity,
             penetration_force: self.penetration_force,
             sounds,
+            explosion_sprite: self.explosion_sprite,
         })
     }
 }

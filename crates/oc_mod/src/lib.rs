@@ -28,6 +28,7 @@ use crate::{
 
 pub mod ammunition;
 pub mod armament;
+pub mod explosion;
 pub mod grenade;
 pub mod illustration;
 pub mod indexed;

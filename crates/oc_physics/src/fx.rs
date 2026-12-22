@@ -1,3 +1,4 @@
+use oc_mod::explosion::ExplosionSprite;
 use oc_mod::sound::SoundIndex;
 use oc_root::geo::{WorldVec2, WorldVec3};
 use oc_root::physics::{Meters, Seconds};
@@ -40,7 +41,8 @@ impl SoundBus {
 #[oc_derive::archivable]
 #[derive(Debug, PartialEq, Clone)]
 pub enum Visual {
-    Explosion(WorldVec2, Meters),
+    /// Explosion animation: position, rayon (stunned rayon) and sprite
+    Explosion(WorldVec2, Meters, ExplosionSprite),
     /// Light flash at explosion center, sized by the largest explosion rayon
     Flash(WorldVec2, Meters),
     /// Smoke cloud (smoke grenade): position, time it keeps full opacity, time it takes to fade

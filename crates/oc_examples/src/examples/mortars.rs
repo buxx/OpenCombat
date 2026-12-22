@@ -497,7 +497,7 @@ fn on_spawn_projectile(projectile: On<InsertProjectileEvent>, mut state: ResMut<
 
 #[cfg(feature = "test")]
 fn on_fx(fx: On<FxEvent>, mut state: ResMut<State>) {
-    if let oc_physics::fx::Fx::Visual(oc_physics::fx::Visual::Explosion(position, _)) = &fx.0 {
+    if let oc_physics::fx::Fx::Visual(oc_physics::fx::Visual::Explosion(position, _, _)) = &fx.0 {
         tracing::debug!(name = "mortars-explosion", position = ?position);
         state.explosions.push((Instant::now(), *position));
     }

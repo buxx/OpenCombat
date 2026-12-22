@@ -706,7 +706,7 @@ mod test {
     pub fn on_fx(fx: On<oc_battle_gui::fx::FxEvent>) {
         use oc_physics::fx::{Fx, Visual};
 
-        let Fx::Visual(Visual::Explosion(position, _)) = &fx.0 else {
+        let Fx::Visual(Visual::Explosion(position, _, _)) = &fx.0 else {
             return;
         };
         let position: Vec2 = (*position).into();
