@@ -126,8 +126,8 @@ fn squad_cell(
                 ImageNode { image: sprite, rect: {Some(rect)} }
                 Pickable::IGNORE
             --
-            // Squad name & behavior
-            Node { flex_direction: FlexDirection::Column }
+            // Squad name & behavior (top aligned, even when behavior is hidden)
+            Node { flex_direction: FlexDirection::Column, align_self: AlignSelf::FlexStart }
             Pickable::IGNORE
             Children [
                 SquadNameText(i)

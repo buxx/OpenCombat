@@ -26,12 +26,20 @@ const FATIGUE_FATIGUED_COLOR: Color = Color::srgb(1.0, 0.75, 0.3);
 const FATIGUE_EXHAUSTED_COLOR: Color = Color::srgb(1.0, 0.3, 0.3);
 const PINNED_COLOR: Color = Color::srgb(1.0, 0.9, 0.1);
 const ROW_HEIGHT: f32 = 32.;
-const COLUMNS_WIDTH: f32 = 320.;
+const COLUMNS_WIDTH: f32 = 350.;
 const INDIVIDUAL_ICON_WIDTH: f32 = 30.;
 const INDIVIDUAL_ICON_HEIGHT: f32 = 30.;
 const WEAPON_NAME_MAX_CHARS: usize = 14;
-const AMMO_COLUMN_WIDTH: f32 = 60.;
+const AMMO_COLUMN_WIDTH: f32 = 68.;
 const WEAPONS_COLUMN_WIDTH: f32 = 85.;
+const ROW_PADDING: f32 = 2.;
+const ROW_GAP: f32 = 4.;
+const NAME_COLUMN_WIDTH: f32 = COLUMNS_WIDTH
+    - 2. * ROW_PADDING
+    - INDIVIDUAL_ICON_WIDTH
+    - AMMO_COLUMN_WIDTH
+    - WEAPONS_COLUMN_WIDTH
+    - 3. * ROW_GAP;
 
 #[derive(Component, Default, Clone)]
 pub struct SquadDetails;
@@ -103,8 +111,8 @@ fn row(
             flex_shrink: 0.,
             justify_content: JustifyContent::Start,
             align_items: AlignItems::Start,
-            column_gap: px(4),
-            padding: UiRect::horizontal(px(2)),
+            column_gap: px(ROW_GAP),
+            padding: UiRect::horizontal(px(ROW_PADDING)),
         }
         BackgroundColor(ROW_BG)
         on(on_hover)
@@ -126,7 +134,12 @@ fn row(
             ]
             --
             // Name and status
-            Node { flex_direction: FlexDirection::Column }
+            Node {
+                width: px(NAME_COLUMN_WIDTH),
+                flex_shrink: 0.,
+                flex_direction: FlexDirection::Column,
+                overflow: Overflow::clip_x(),
+            }
             Pickable::IGNORE
             Children [
                 // Name and fatigue
@@ -136,12 +149,14 @@ fn row(
                     IndividualNameText(i)
                     Text({format!("Individual {}", i.0)})
                     TextFont { font_size: px(11) }
+                    TextLayout { linebreak: LineBreak::NoWrap }
                     BackgroundColor(status_color)
                     Pickable::IGNORE
                     --
                     IndividualFatigueText(i)
                     Text(fatigue)
                     TextFont { font_size: px(11) }
+                    TextLayout { linebreak: LineBreak::NoWrap }
                     TextColor(fatigue_color)
                     Pickable::IGNORE
                 ]
@@ -150,26 +165,34 @@ fn row(
                 IndividualStatusText(i)
                 Text(action)
                 TextFont { font_size: px(11) }
+                TextLayout { linebreak: LineBreak::NoWrap }
                 TextColor(Color::srgb(0.3, 0.5, 1.0))
                 Pickable::IGNORE
             ]
             --
             // Ammunition count and weapons
-            Node { flex_direction: FlexDirection::Row, column_gap: px(4), margin: UiRect::left(Val::Auto) }
+            Node { flex_direction: FlexDirection::Row, column_gap: px(ROW_GAP), flex_shrink: 0. }
             Pickable::IGNORE
             Children [
                 // Ammunition count
-                Node { width: px(AMMO_COLUMN_WIDTH), flex_shrink: 0., flex_direction: FlexDirection::Column }
+                Node {
+                    width: px(AMMO_COLUMN_WIDTH),
+                    flex_shrink: 0.,
+                    flex_direction: FlexDirection::Column,
+                    overflow: Overflow::clip_x(),
+                }
                 Pickable::IGNORE
                 Children [
                     IndividualRoundsText(i)
                     Text(rounds)
                     TextFont { font_size: px(10) }
+                    TextLayout { linebreak: LineBreak::NoWrap }
                     Pickable::IGNORE
                     --
                     IndividualGrenadesText(i)
                     Text(grenades)
                     TextFont { font_size: px(10) }
+                    TextLayout { linebreak: LineBreak::NoWrap }
                     Pickable::IGNORE
                 ]
                 --
