@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
 fn serve_directly(args: &Args) -> anyhow::Result<()> {
     let network = NetworkConfig { host: args.host };
     let (config, state) = prepare::<Endpoint>(args, StaticSource::Remote(args.static_.port()))?;
-    let (input, output) = network::listen(network.clone());
+    let (input, output) = network::listen(network.clone())?;
     {
         let (state, config, static_) = (state.clone(), config.clone(), args.static_);
         std::thread::spawn(move || Static::new(state, network, config).serve(static_));

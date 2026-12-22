@@ -3,7 +3,7 @@
 use std::{
     net::SocketAddr,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, PoisonError,
         mpsc::{Receiver, Sender, channel},
     },
     time::{Duration, Instant},
@@ -98,7 +98,10 @@ fn receive_from_host(
             let _ = messages.send(FromRelay::Reconnecting);
         };
         let event = match member.recv(lost) {
-            Ok((notice, payload)) => session.lock().unwrap().on_notice(notice, &payload),
+            Ok((notice, payload)) => session
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .on_notice(notice, &payload),
             Err(error) => {
                 let _ = messages.send(FromRelay::Closed(error.to_string()));
                 return;
@@ -114,6 +117,9 @@ fn receive_from_host(
 
 fn send_to_host(to_server: Receiver<ToServer>, session: Arc<Mutex<Session>>) {
     while let Ok(message) = to_server.recv() {
-        session.lock().unwrap().send(&message);
+        session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(&message);
     }
 }

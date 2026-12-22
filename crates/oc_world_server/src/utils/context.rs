@@ -79,7 +79,10 @@ impl<E: Client> Context<E> {
                 && filter.match_side(*side)
             {
                 for message in &messages {
-                    self.output.send((direct.clone(), message.clone())).unwrap() // TODO
+                    if self.output.send((direct.clone(), message.clone())).is_err() {
+                        tracing::debug!("Output channel closed, message not sent");
+                        return;
+                    }
                 }
             }
             self.direct.as_ref().map(|(direct, _)| direct)
@@ -100,9 +103,14 @@ impl<E: Client> Context<E> {
         // Each message sent to all listeners in a row (network encodes it once for all of them)
         for message in &messages {
             for listener in &listeners {
-                self.output
+                if self
+                    .output
                     .send((listener.clone(), message.clone()))
-                    .unwrap() // TODO
+                    .is_err()
+                {
+                    tracing::debug!("Output channel closed, message not sent");
+                    return;
+                }
             }
         }
     }

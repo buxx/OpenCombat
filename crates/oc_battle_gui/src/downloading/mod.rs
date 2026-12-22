@@ -42,11 +42,11 @@ fn download(
     let r_width = g.w.region_width();
     let r_height = g.w.region_height();
 
-    ensure_file(files, File::ModArchive).unwrap(); // TODO
-    ensure_file(files, File::WorldArchive).unwrap(); // TODO
+    ensure_file(files, File::ModArchive)?;
+    ensure_file(files, File::WorldArchive)?;
 
-    let map = oc_world::reader::MapReader::new(&files.world_dir()).unwrap(); // TODO
-    world_.interiors = map.interiors().unwrap();
+    let map = oc_world::reader::MapReader::new(&files.world_dir())?;
+    world_.interiors = map.interiors()?;
     ensure_derived_files(files, g, &map, &world_.interiors)?;
 
     for index in 0..g.w.regions_count() {
@@ -55,28 +55,26 @@ fn download(
             width: r_width,
             height: r_height,
         };
-        ensure_file(files, region).unwrap(); // TODO
+        ensure_file(files, region)?;
     }
 
     for interior in &world_.interiors {
-        ensure_file(files, File::Interior(interior.id)).unwrap(); // TODO
+        ensure_file(files, File::Interior(interior.id))?;
         // TODO: when quit ingame state, must despawn
         ingame::interior::spawn(&mut commands, &assets, files, &g.w, interior.clone());
     }
 
-    // TODO unwrap
-    for spawn_zone in map.spawn_zones().unwrap() {
+    for spawn_zone in map.spawn_zones()? {
         // TODO: when quit ingame state, must despawn
         ingame::spawn::spawn_zone(&mut commands, &mut meshes, &mut materials, &g.w, spawn_zone);
     }
 
     // FIXME: check tile size
-    let terrain =
-        oc_world::terrain::Terrain::load(&files.terrain_tsx(), g.w.clone(), &g.mod_).unwrap(); // TODO
+    let terrain = oc_world::terrain::Terrain::load(&files.terrain_tsx(), g.w.clone(), &g.mod_)?;
     tracing::trace!(name="downloading-terrain", terrain=?terrain);
     world_.terrain = Some(terrain); // TODO
 
-    let decor_tileset = oc_world::decor::DecorTileset::load(&files.decor_tsx()).unwrap(); // TODO
+    let decor_tileset = oc_world::decor::DecorTileset::load(&files.decor_tsx())?;
     commands.insert_resource(DecorSprites::init(
         &files.decor_png(),
         decor_tileset,
@@ -120,7 +118,10 @@ fn ensure_derived_files(
     .cache_derived(map, files)
 }
 
-pub fn ensure_file(files: &Files, file: File) -> Result<(), Box<dyn std::error::Error>> {
+pub fn ensure_file(
+    files: &Files,
+    file: File,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let Some((sync, target)) = files.sync(file) else {
         tracing::info!("Use local {file}");
         return Ok(());

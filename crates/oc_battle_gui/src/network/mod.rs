@@ -165,7 +165,13 @@ fn send(
 ) -> Result<(), Box<dyn std::error::Error>> {
     while let Ok(message) = output.recv() {
         tracing::trace!(name="network-send", message = ?message);
-        let bytes = encode(&message).unwrap(); // TODO
+        let bytes = match encode(&message) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::error!(%error, ?message, "Message not encoded, not sent");
+                continue;
+            }
+        };
         handler.network().send(server, &bytes);
     }
 

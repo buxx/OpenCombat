@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use message_io::network::{Endpoint, NetEvent, Transport};
-use message_io::node::{self};
+use message_io::node::{self, NodeHandler, NodeListener};
 use oc_individual::IndividualIndex;
 use oc_network::{ToClient, ToServer};
 use oc_projectile::ProjectileId;
@@ -18,39 +18,56 @@ pub struct NetworkConfig {
     pub host: SocketAddr,
 }
 
-pub fn listen(config: NetworkConfig) -> (Receiver<Event<Endpoint>>, Sender<Outgoing<Endpoint>>) {
+/// Network events received from clients, and channel to send messages to them
+pub type Channels = (Receiver<Event<Endpoint>>, Sender<Outgoing<Endpoint>>);
+
+pub fn listen(config: NetworkConfig) -> std::io::Result<Channels> {
     let (input_tx, input_rx) = channel();
     let (output_tx, output_rx) = channel();
 
-    std::thread::spawn(move || listen_(config.host, input_tx, output_rx));
-
-    (input_rx, output_tx)
-}
-
-fn listen_(host: SocketAddr, input: Sender<Event<Endpoint>>, output: Receiver<Outgoing<Endpoint>>) {
-    tracing::info!("Start listening on {}", host);
+    tracing::info!("Start listening on {}", config.host);
     let (handler, listener) = node::split::<()>();
-
     handler
         .network()
-        .listen(Transport::FramedTcp, host)
-        .unwrap(); // TODO
+        .listen(Transport::FramedTcp, config.host)?;
 
+    std::thread::spawn(move || listen_(handler, listener, input_tx, output_rx));
+
+    Ok((input_rx, output_tx))
+}
+
+fn listen_(
+    handler: NodeHandler<()>,
+    listener: NodeListener<()>,
+    input: Sender<Event<Endpoint>>,
+    output: Receiver<Outgoing<Endpoint>>,
+) {
+    let events = handler.clone();
     std::thread::spawn(move || {
+        let forward = move |event| {
+            if input.send(event).is_err() {
+                tracing::debug!("Input channel closed, stop listening network");
+                events.stop();
+            }
+        };
         listener.for_each(move |event| match event.network() {
             NetEvent::Connected(_, _) => unreachable!(),
             NetEvent::Accepted(endpoint, _listener) => {
                 tracing::debug!("Client connected from {}", endpoint.addr());
-                input.send(Event::Connected(endpoint)).unwrap(); // TODO
+                forward(Event::Connected(endpoint));
             }
-            NetEvent::Message(endpoint, bytes_) => {
-                let message = decode::<ToServer>(bytes_).unwrap(); // TODO
-                tracing::trace!(name="network-message-received", endpoint = ?endpoint, message = ?message);
-                input.send(Event::Message(endpoint, message)).unwrap(); // TODO
-            }
+            NetEvent::Message(endpoint, bytes_) => match decode::<ToServer>(bytes_) {
+                Ok(message) => {
+                    tracing::trace!(name="network-message-received", endpoint = ?endpoint, message = ?message);
+                    forward(Event::Message(endpoint, message));
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Ignore undecodable message from {}", endpoint.addr());
+                }
+            },
             NetEvent::Disconnected(endpoint) => {
                 tracing::debug!("Client {} disconnected", endpoint.addr());
-                input.send(Event::Disconnected(endpoint)).unwrap(); // TODO
+                forward(Event::Disconnected(endpoint));
             }
         });
     });
@@ -58,7 +75,9 @@ fn listen_(host: SocketAddr, input: Sender<Event<Endpoint>>, output: Receiver<Ou
     let mut cache = EncodeCache::default();
     while let Ok((endpoint, message)) = output.recv() {
         tracing::trace!(name="network-message-send", endpoint = ?endpoint, message = ?message);
-        let bytes = cache.encode(&message);
+        let Some(bytes) = cache.encode(&message) else {
+            continue;
+        };
         handler.network().send(endpoint, &bytes);
     }
 
@@ -73,15 +92,22 @@ pub(crate) struct EncodeCache {
 }
 
 impl EncodeCache {
-    pub(crate) fn encode(&mut self, message: &Arc<ToClient>) -> Arc<[u8]> {
+    /// Encoded message, or `None` (error logged) if it can't be encoded
+    pub(crate) fn encode(&mut self, message: &Arc<ToClient>) -> Option<Arc<[u8]>> {
         if let Some((last, bytes)) = &self.last
             && Arc::ptr_eq(last, message)
         {
-            return bytes.clone();
+            return Some(bytes.clone());
         }
-        let bytes: Arc<[u8]> = Arc::from(encode(message.as_ref()).unwrap().as_slice()); // TODO
+        let bytes: Arc<[u8]> = match encode(message.as_ref()) {
+            Ok(bytes) => Arc::from(bytes.as_slice()),
+            Err(error) => {
+                tracing::error!(%error, ?message, "Message not encoded, not sent");
+                return None;
+            }
+        };
         self.last = Some((message.clone(), bytes.clone()));
-        bytes
+        Some(bytes)
     }
 }
 
@@ -166,11 +192,11 @@ mod tests {
         let mut cache = EncodeCache::default();
         let (m1, m2) = (message(), message());
 
-        let first = cache.encode(&m1);
+        let first = cache.encode(&m1).unwrap();
         // Same message sent to another listener: same bytes
-        assert!(Arc::ptr_eq(&first, &cache.encode(&m1.clone())));
+        assert!(Arc::ptr_eq(&first, &cache.encode(&m1.clone()).unwrap()));
         // Another message (even equal): encoded again
-        let second = cache.encode(&m2);
+        let second = cache.encode(&m2).unwrap();
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(first, second);
     }

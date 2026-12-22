@@ -182,7 +182,10 @@ pub fn on_spawn_region<E, I, T, S>(
             let i: WorldTileIndex = (i.clone()).into_(&g.w);
             let xy: Xy = i.into_(&g.w);
             // TODO (map terrain should be checked to avoid manage missing terrain here)
-            let index = tileset.index(tile).unwrap();
+            let Some(index) = tileset.index(tile) else {
+                tracing::warn!("No sprite index for tile {i:?} in tileset, skip it");
+                continue;
+            };
             // let index = (*tileset.natures.get(&tile.nature).unwrap()) as usize;
             let x = xy.0 * g.w.geo_pixels_per_tile();
             let y = xy.1 * g.w.geo_pixels_per_tile();

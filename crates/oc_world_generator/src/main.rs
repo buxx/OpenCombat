@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use anyhow::Context;
 use clap::Parser;
 use image::{ImageBuffer, Rgb};
 use noise::{NoiseFn, Perlin};
@@ -24,7 +25,7 @@ fn main() -> Result<(), anyhow::Error> {
     let scale = 250.0; // Adjust for zoom level
 
     let map = generate_perlin_map(args.width as usize, args.height as usize, scale);
-    save_map_as_image(&map, &args.output);
+    save_map_as_image(&map, &args.output)?;
 
     Ok(())
 }
@@ -42,7 +43,7 @@ fn generate_perlin_map(width: usize, height: usize, scale: f64) -> Vec<Vec<f64>>
     map
 }
 
-fn save_map_as_image(map: &[Vec<f64>], filename: &PathBuf) {
+fn save_map_as_image(map: &[Vec<f64>], filename: &PathBuf) -> Result<(), anyhow::Error> {
     let width = map[0].len() as u32;
     let height = map.len() as u32;
 
@@ -57,5 +58,6 @@ fn save_map_as_image(map: &[Vec<f64>], filename: &PathBuf) {
         }
     }
 
-    img.save(filename).unwrap();
+    img.save(filename)
+        .with_context(|| format!("Save {}", filename.display()))
 }

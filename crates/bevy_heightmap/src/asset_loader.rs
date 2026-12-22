@@ -43,9 +43,8 @@ impl AssetLoader for HeightMapLoader {
                     .path()
                     .path()
                     .extension()
-                    .unwrap()
-                    .to_str()
-                    .unwrap();
+                    .and_then(|ext| ext.to_str())
+                    .ok_or(HeightMapLoaderError::UnsupportedImageType)?;
                 ImageType::Extension(ext)
             }
             ImageFormatSetting::Format(format) => ImageType::Format(format),

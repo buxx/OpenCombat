@@ -28,14 +28,14 @@ impl Default for Meta {
 
 impl Meta {
     pub fn from_file(path: &Path) -> Result<Self, FileError> {
-        // TODO
         let name = path
             .parent()
-            .unwrap()
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
+            .and_then(|parent| parent.file_name())
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| FileError::Format {
+                path: path.to_path_buf(),
+                message: "Can't determine world name from its folder".to_string(),
+            })?
             .to_string();
         let mut meta: Self = read_toml(path)?;
         meta.name = name;

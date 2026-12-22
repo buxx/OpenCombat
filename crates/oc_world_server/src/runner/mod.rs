@@ -419,12 +419,11 @@ impl<E: Client> Runner<E> {
                             static_.clone(),
                             persist_end,
                         );
-                        output
-                            .send((
-                                endpoint.clone(),
-                                std::sync::Arc::new(ToClient::GameConfig(Box::new(config))),
-                            ))
-                            .unwrap(); // TODO
+                        let config = std::sync::Arc::new(ToClient::GameConfig(Box::new(config)));
+                        if output.send((endpoint.clone(), config)).is_err() {
+                            tracing::debug!("Output channel closed, stop listening inputs");
+                            return;
+                        }
                     }
                     Event::Disconnected(endpoint) => state.listeners_mut().remove(&endpoint),
                     // Battle ended: ignore clients messages which would alter the world, but keep

@@ -17,16 +17,17 @@ impl<P: Pixel> ImageBufferHeightMap<P, Vec<P::Subpixel>>
 where
     P::Subpixel: bytemuck::Pod + Into<f32>,
 {
-    pub fn from_bytes(size: UVec2, buffer: &[u8]) -> Self {
+    /// `None` if the buffer is too small for the given size
+    pub fn from_bytes(size: UVec2, buffer: &[u8]) -> Option<Self> {
         let bounds = size - UVec2::ONE;
         let pixel_scale = bounds.as_vec2();
         let buffer =
-            ImageBuffer::from_raw(size.x, size.y, bytemuck::cast_slice(buffer).to_owned()).unwrap();
-        Self {
+            ImageBuffer::from_raw(size.x, size.y, bytemuck::cast_slice(buffer).to_owned())?;
+        Some(Self {
             buffer,
             pixel_scale,
             bounds,
-        }
+        })
     }
 }
 impl ImageBufferHeightMap<Rgba<u8>, Vec<u8>> {

@@ -460,7 +460,8 @@ fn background(args: &Args, path: &PathBuf) -> Result<(u64, u64), anyhow::Error> 
 fn interiors(width: u64, height: u64, tile_size: u64, path: &PathBuf) -> Result<(), anyhow::Error> {
     match std::fs::exists(path).context(format!("Test if {} exists", path.display()))? {
         true => {
-            let (width_, height_) = image::get_png_dimensions(path).unwrap(); // TODO
+            let (width_, height_) = image::get_png_dimensions(path)
+                .map_err(|e| anyhow::anyhow!("Read {} dimensions: {e}", path.display()))?;
             if width_ as u64 != width * tile_size {
                 anyhow::bail!("interiors.png size don't match with background");
             }

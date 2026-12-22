@@ -39,12 +39,10 @@ impl Static {
 
         let rt = tokio::runtime::Runtime::new()?;
         rt.block_on(async {
-            let listener = tokio::net::TcpListener::bind(host).await.unwrap();
+            let listener = tokio::net::TcpListener::bind(host).await?;
             tracing::info!("Serve statics on http://{host}");
-            axum::serve(listener, app).await.unwrap();
-        });
-
-        Ok(())
+            axum::serve(listener, app).await
+        })
     }
 }
 
@@ -61,12 +59,10 @@ pub async fn stream(path: std::path::PathBuf) -> axum::response::Response {
     use axum::response::IntoResponse;
 
     match tokio::fs::File::open(&path).await {
-        Ok(file) => axum::http::Response::builder()
-            .header("Content-Type", "application/octet-stream")
-            .body(axum::body::Body::from_stream(
-                tokio_util::io::ReaderStream::new(file),
-            ))
-            .unwrap()
+        Ok(file) => (
+            [(axum::http::header::CONTENT_TYPE, "application/octet-stream")],
+            axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file)),
+        )
             .into_response(),
         Err(e) => {
             tracing::error!("Can't open static file {}: {e}", path.display());

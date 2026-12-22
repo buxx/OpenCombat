@@ -95,7 +95,7 @@ where
 
     pub fn build(&self, w: WorldConfig, mod_: &Mod) -> Result<PathBuf, Error> {
         let (_, snapshot_path) = tempfile::NamedTempFile::new()?.keep()?;
-        let tiles = self.tiles.tiles(&w, mod_);
+        let tiles = self.tiles.tiles(&w, mod_).map_err(Error::Tiles)?;
         let individuals = self.individuals.individuals(&w, &tiles);
         let squads = self.squads.squads(&w, &individuals);
         let projectiles = self.projectiles.projectiles(&w, &tiles);
@@ -174,6 +174,8 @@ pub enum Error {
     Save(#[from] FileError),
     #[error("Apply persisted map {0}: {1}")]
     Persist(PathBuf, anyhow::Error),
+    #[error("Generate tiles: {0}")]
+    Tiles(anyhow::Error),
 }
 
 pub struct EmptyGenerator<T>(PhantomData<T>);

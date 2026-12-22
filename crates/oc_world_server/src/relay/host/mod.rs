@@ -3,7 +3,7 @@
 use std::{
     net::SocketAddr,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, PoisonError,
         mpsc::{Receiver, Sender, channel},
     },
 };
@@ -60,7 +60,11 @@ fn receive_from_players(
             Ok(received) => received,
             Err(error) => return tracing::error!(%error, "Relay room ended"),
         };
-        for event in room.lock().unwrap().on_notice(notice, &payload) {
+        for event in room
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .on_notice(notice, &payload)
+        {
             if input.send(event).is_err() {
                 return;
             }
@@ -72,8 +76,14 @@ fn send_to_players(output: Receiver<Outgoing<PlayerId>>, room: Arc<Mutex<Room>>,
     let mut cache = EncodeCache::default();
 
     while let Ok((player, message)) = output.recv() {
-        let request = room.lock().unwrap().request_for(player, &message);
-        if let Err(error) = writer.send(&request, &cache.encode(&message)) {
+        let request = room
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .request_for(player, &message);
+        let Some(bytes) = cache.encode(&message) else {
+            continue;
+        };
+        if let Err(error) = writer.send(&request, &bytes) {
             tracing::debug!(%error, %player, "Message not sent to relay");
         }
     }
