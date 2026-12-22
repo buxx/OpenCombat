@@ -293,9 +293,12 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         // end by morale, else the battle ends before the stun ends.
         TestCase::TankCrewStunnedByTank => w.with_morale_end_threshold(0.),
         // Explosion is expected at `TF_TOLERANCE` (1px) of the target: no random spread
+        #[cfg(feature = "debug")]
         TestCase::TankFire => {
             w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
         }
+        #[cfg(not(feature = "debug"))]
+        TestCase::TankFire => w,
         TestCase::TankMoveForward
         | TestCase::TankMoveRotation
         | TestCase::TankMoveDuringTarget
