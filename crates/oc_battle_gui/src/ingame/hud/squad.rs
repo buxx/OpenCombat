@@ -24,6 +24,7 @@ pub const HOVER_COLOR: Color = Color::srgb(0.6, 0.8, 1.0);
 const FATIGUE_OK_COLOR: Color = Color::srgb(0.6, 0.9, 0.6);
 const FATIGUE_FATIGUED_COLOR: Color = Color::srgb(1.0, 0.75, 0.3);
 const FATIGUE_EXHAUSTED_COLOR: Color = Color::srgb(1.0, 0.3, 0.3);
+const PINNED_COLOR: Color = Color::srgb(1.0, 0.9, 0.1);
 const ROW_HEIGHT: f32 = 32.;
 const COLUMNS_WIDTH: f32 = 320.;
 const INDIVIDUAL_ICON_WIDTH: f32 = 30.;
@@ -89,8 +90,8 @@ fn row(
     let kia_visibility = kia_visibility(individual.status);
     let rounds = rounds_label(&g.mod_, world, individual);
     let status_color = status_color(individual.status);
-    let fatigue = fatigue_label(individual);
-    let fatigue_color = fatigue_color(individual);
+    let fatigue = fatigue_label(g, individual);
+    let fatigue_color = fatigue_color(g, individual);
     let grenades = grenades_label(&g.mod_, individual);
     let primary_name = weapon_name(&g.mod_, individual.weapons.primary.as_ref());
     let secondary_name = secondary_label(&g.mod_, world, i, individual);
@@ -331,8 +332,8 @@ pub fn update_rows(
     for (individual, mut text, mut color) in &mut fatigues {
         let_some!(individual = individual.0, continue);
         let_some!(individual = world.individual(individual), continue);
-        text.0 = fatigue_label(individual);
-        color.0 = fatigue_color(individual);
+        text.0 = fatigue_label(g, individual);
+        color.0 = fatigue_color(g, individual);
     }
 
     for (individual, mut text) in &mut secondaries {
@@ -342,16 +343,26 @@ pub fn update_rows(
     }
 }
 
-fn fatigue_label(individual: &Individual) -> String {
+/// Pinned: suppressed enough to hide instead of executing orders (same threshold as server)
+fn pinned(g: &oc_network::GameConfig, individual: &Individual) -> bool {
+    individual.suppress >= g.w.individual_suppress_limit_hide()
+}
+
+/// Fatigue label, replaced by "Pinned" when individual is pinned
+fn fatigue_label(g: &oc_network::GameConfig, individual: &Individual) -> String {
     match individual.status {
         Status::Dead => String::new(),
+        Status::Operational | Status::Stunned(_) if pinned(g, individual) => "Pinned".to_string(),
         Status::Operational | Status::Stunned(_) => {
             individual.fatigue_state().hud_label().to_string()
         }
     }
 }
 
-fn fatigue_color(individual: &Individual) -> Color {
+fn fatigue_color(g: &oc_network::GameConfig, individual: &Individual) -> Color {
+    if pinned(g, individual) {
+        return PINNED_COLOR;
+    }
     match individual.fatigue_state() {
         FatigueState::Ok => FATIGUE_OK_COLOR,
         FatigueState::Fatigued => FATIGUE_FATIGUED_COLOR,
