@@ -402,7 +402,7 @@ impl WorldConfig {
         let individual_visibility_until = CumulatedOpacity(0.6);
         let shoot_visibility_bonus = CumulatedOpacity(0.3);
         let shoot_visibility_duration = Duration::from_secs(5);
-        let base_inaccuracy = Inaccuracy(0.20);
+        let base_inaccuracy = Inaccuracy(0.40);
         let suppress_inaccuracy = Inaccuracy(2.0);
         let standup_inaccuracy = Inaccuracy(0.1);
         let walking_inaccuracy = Inaccuracy(1.5);
