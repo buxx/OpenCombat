@@ -3,7 +3,7 @@
 use std::{path::PathBuf, sync::atomic::AtomicBool};
 #[cfg(feature = "test")]
 use std::{
-    sync::{Mutex, atomic::Ordering},
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -289,12 +289,7 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
             .chain((0..10).map(|i| armed(Side::B, [387., 160. + i as f32 * 30., 0.], "FullFast")))
             .collect(),
         TestCase::SuppressFire => {
-            let magazine = mod_
-                .magazines
-                .iter()
-                .find(|m| m.name() == "Magazine1")
-                .unwrap()
-                .index();
+            let magazine = mod_.magazine_from_name("Magazine1").unwrap().index();
             vec![
                 TestIndividual::builder()
                     .side(Side::A)
@@ -770,16 +765,10 @@ fn tracking(
     w: Res<Wcfg>,
     world: Res<World>,
     args: Res<Args>,
+    mut i2_and_i3_hidden_since: Local<Option<Instant>>,
 ) {
     let_some!(w = &w.0, return);
     let speed = w.speed();
-
-    static I0_SEEN_PRONE: AtomicBool = AtomicBool::new(false);
-    static I0_SEEN_DEAD: AtomicBool = AtomicBool::new(false);
-    static I1_SEEN_DEAD: AtomicBool = AtomicBool::new(false);
-    static I2_SEEN_DEAD: AtomicBool = AtomicBool::new(false);
-    static I3_SEEN_DEAD: AtomicBool = AtomicBool::new(false);
-    static I2_AND_I3_HIDDEN_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
     let i2_visibility = query
         .iter()
@@ -794,32 +783,17 @@ fn tracking(
         })
         .next();
 
-    if state.gestures.iter().any(|(i, gesture)| {
+    // Gestures and statuses are histories: once seen, a state stays seen
+    let i0_seen_prone = state.gestures.iter().any(|(i, gesture)| {
         *i == oc_individual::IndividualIndex(0)
             && matches!(gesture.body, oc_individual::BodyGesture::Prone(_))
-    }) {
-        I0_SEEN_PRONE.store(true, Ordering::Relaxed);
-    }
-    if state.statuses.iter().any(|(i, status)| {
-        *i == oc_individual::IndividualIndex(0) && *status == oc_individual::Status::Dead
-    }) {
-        I0_SEEN_DEAD.store(true, Ordering::Relaxed);
-    }
-    if state.statuses.iter().any(|(i, status)| {
-        *i == oc_individual::IndividualIndex(1) && *status == oc_individual::Status::Dead
-    }) {
-        I1_SEEN_DEAD.store(true, Ordering::Relaxed);
-    }
-    if state.statuses.iter().any(|(i, status)| {
-        *i == oc_individual::IndividualIndex(2) && *status == oc_individual::Status::Dead
-    }) {
-        I2_SEEN_DEAD.store(true, Ordering::Relaxed);
-    }
-    if state.statuses.iter().any(|(i, status)| {
-        *i == oc_individual::IndividualIndex(3) && *status == oc_individual::Status::Dead
-    }) {
-        I3_SEEN_DEAD.store(true, Ordering::Relaxed);
-    }
+    });
+    let seen_dead = |individual: u64| {
+        state.statuses.iter().any(|(i, status)| {
+            *i == oc_individual::IndividualIndex(individual)
+                && *status == oc_individual::Status::Dead
+        })
+    };
     let i0_last_shoot = state.last_shoots.last().cloned().and_then(|(i, instant)| {
         match i == oc_individual::IndividualIndex(0) {
             true => Some(instant),
@@ -829,23 +803,14 @@ fn tracking(
     if matches!(i2_visibility, Some(Visibility::Hidden))
         && matches!(i3_visibility, Some(Visibility::Hidden))
     {
-        I2_AND_I3_HIDDEN_SINCE
-            .lock()
-            .unwrap()
-            .get_or_insert_with(Instant::now);
+        i2_and_i3_hidden_since.get_or_insert_with(Instant::now);
     } else {
-        *I2_AND_I3_HIDDEN_SINCE.lock().unwrap() = None;
+        *i2_and_i3_hidden_since = None;
     }
 
     if match args.case {
-        TestCase::Direct | TestCase::FarMachineGun => {
-            I1_SEEN_DEAD.load(Ordering::Relaxed) && I0_SEEN_PRONE.load(Ordering::Relaxed)
-        }
-        TestCase::Direct2 => {
-            I1_SEEN_DEAD.load(Ordering::Relaxed)
-                && I2_SEEN_DEAD.load(Ordering::Relaxed)
-                && I0_SEEN_PRONE.load(Ordering::Relaxed)
-        }
+        TestCase::Direct | TestCase::FarMachineGun => seen_dead(1) && i0_seen_prone,
+        TestCase::Direct2 => seen_dead(1) && seen_dead(2) && i0_seen_prone,
         TestCase::EngageOneByOne => [1, 2].into_iter().all(|target| {
             state.behaviors.iter().any(|(i, behavior)| {
                 *i == oc_individual::IndividualIndex(0)
@@ -863,10 +828,8 @@ fn tracking(
             state.filled_counts == [4, 3, 2, 1, 0, 5, 4, 3, 2, 1, 0, 5, 4, 3, 2, 1, 0]
                 && state.magazine_counts == [1, 0]
         }
-        TestCase::Hedge => I0_SEEN_DEAD.load(Ordering::Relaxed),
-        TestCase::MoveToHiding => I2_AND_I3_HIDDEN_SINCE
-            .lock()
-            .unwrap()
+        TestCase::Hedge => seen_dead(0),
+        TestCase::MoveToHiding => i2_and_i3_hidden_since
             .map(|s| s.elapsed().as_secs_f32() > 5. / speed)
             .unwrap_or_default(),
         TestCase::MoveToHidingThenDiscover => {

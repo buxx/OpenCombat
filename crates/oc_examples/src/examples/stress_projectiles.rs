@@ -18,7 +18,7 @@ use oc_root::side::Side;
 const MOD: &str = "mods/tests1";
 const MAP: &str = "maps/world1";
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let loaded = Loaded::new(&PathBuf::from(MOD), &PathBuf::from(MAP))?;

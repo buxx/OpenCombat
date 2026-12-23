@@ -48,7 +48,7 @@ fn grid(w: &WorldConfig, squads: usize) -> (usize, usize) {
     (columns, squads.div_ceil(columns))
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
@@ -93,17 +93,7 @@ fn squad_position(w: &WorldConfig, side: Side, j: usize, squads: usize) -> World
 fn battalions(w: &WorldConfig, mod_: &Mod, squads_by_side: usize) -> (Vec<Individual>, Vec<Squad>) {
     let size = w.size_pixels();
     let (width, height) = (size.x, size.y);
-    let spare_magazines = vec![
-        mod_.weapons
-            .iter()
-            .find(|w| w.name() == WEAPON)
-            .unwrap()
-            .magazines()
-            .first()
-            .unwrap()
-            .index();
-        SPARE_MAGAZINES
-    ];
+    let spare_magazines = vec![utils::first_magazine(mod_, WEAPON); SPARE_MAGAZINES];
     let mut individuals = vec![];
     let mut squads = vec![];
 

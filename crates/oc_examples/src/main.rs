@@ -41,7 +41,7 @@ enum Example {
     World1,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> anyhow::Result<()> {
     if matches!(std::env::args().nth(1).as_deref(), Some("-h" | "--help")) {
         Cli::command().print_help()?;
         return Ok(());
@@ -60,33 +60,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_default();
 
     // Examples parse their own arguments: give them "<bin> <name>" followed by their arguments
-    let mut args = vec![format!("{} {name}", "oc_example")];
+    let mut args = vec![format!("oc_example {name}")];
     args.extend(cli.args);
     oc_examples::set_args(args);
 
     match example {
         Example::AiFight => e::ai_fight::main(),
-        Example::AiTankHunt => e::ai_tank_hunt::main().map_err(Into::into),
-        Example::AiTrench => e::ai_trench::main().map_err(Into::into),
+        Example::AiTankHunt => e::ai_tank_hunt::main(),
+        Example::AiTrench => e::ai_trench::main(),
         Example::Battle => e::battle::main(),
-        Example::Engaging => e::engaging::main().map_err(Into::into),
+        Example::Engaging => e::engaging::main(),
         Example::Height => e::height::main(),
         Example::IndividualBehaviors => e::individual_behaviors::main(),
         Example::IndividualShots => e::individual_shots::main(),
-        Example::Interiors => e::interiors::main().map_err(Into::into),
-        Example::Melee => e::melee::main().map_err(Into::into),
+        Example::Interiors => e::interiors::main(),
+        Example::Melee => e::melee::main(),
         Example::Minidblue => e::minidblue::main(),
-        Example::Mortars => e::mortars::main().map_err(Into::into),
+        Example::Mortars => e::mortars::main(),
         Example::Natures => e::natures::main(),
         Example::ProjectilesObstacles => e::projectiles_obstacles::main(),
-        Example::Regions => e::regions::main().map_err(Into::into),
+        Example::Regions => e::regions::main(),
         Example::Stress => e::stress::main(),
         Example::StressProjectiles => e::stress_projectiles::main(),
         Example::StressProjectilesServer => e::stress_projectiles_server::main(),
-        Example::Vehicles => e::vehicles::main().map_err(Into::into),
-        Example::Vehicles2 => e::vehicles2::main().map_err(Into::into),
-        Example::Visibilities => e::visibilities::main().map_err(Into::into),
-        Example::Weapons => e::weapons::main().map_err(Into::into),
+        Example::Vehicles => e::vehicles::main(),
+        Example::Vehicles2 => e::vehicles2::main(),
+        Example::Visibilities => e::visibilities::main(),
+        Example::Weapons => e::weapons::main(),
         Example::World => e::world::main(),
         Example::World1 => e::world1::main(),
     }

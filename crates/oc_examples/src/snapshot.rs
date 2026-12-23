@@ -7,7 +7,7 @@ use oc_mod::Mod;
 use oc_root::{WorldConfig, battle::BattlePhase};
 use oc_world::{reader::MapReader, snapshot::Snapshot, support::Supports, tile::Tile};
 
-use crate::utils::save_snapshot;
+use crate::utils::save_temp;
 
 /// Where snapshot tiles come from: a map to read, or tiles already read
 pub trait Tiles {
@@ -89,6 +89,6 @@ impl<T: Tiles> SnapshotBuilder<T> {
                 .with_context(context)?;
         }
         oc_world_server::generate::apply_orders(&mut snapshot, mod_);
-        save_snapshot(&snapshot)
+        save_temp(&snapshot)
     }
 }

@@ -80,7 +80,7 @@ impl Map {
     }
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
@@ -132,7 +132,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(duration) = args.duration {
         snapshot.duration = Duration::from_secs(duration);
     }
-    let snapshot_path = utils::save_snapshot(&snapshot)?;
+    let snapshot_path = utils::save_temp(&snapshot)?;
 
     run::Example::builder()
         .world(world)

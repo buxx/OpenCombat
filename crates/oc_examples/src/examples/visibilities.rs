@@ -175,11 +175,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 }
 
 fn magazine(mod_: &oc_mod::Mod) -> oc_mod::magazine::MagazineIndex {
-    mod_.magazines
-        .iter()
-        .find(|m| m.name() == "Magazine1")
-        .unwrap()
-        .index()
+    mod_.magazine_from_name("Magazine1").unwrap().index()
 }
 
 /// One individual by side

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::{logging, run, snapshot::SnapshotBuilder, utils::Loaded};
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let mod_ = PathBuf::from("mods/std1");

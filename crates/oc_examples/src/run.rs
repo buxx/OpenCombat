@@ -10,7 +10,6 @@ use bon::Builder;
 use oc_network::ToServer;
 use oc_root::side::Side;
 use oc_root::{files::Roots, static_::StaticSource};
-use oc_world::{load::WorldPath, meta::Meta};
 #[cfg(feature = "test")]
 use oc_world_server::tracker::Tracker;
 use oc_world_server::{ai::AiConfig, config::ServerConfig, end::EndPolicy};
@@ -83,8 +82,6 @@ impl Example {
         let (_, stop_rx) = channel::<()>();
         let (to_client_tx, to_client_rx) = channel();
         let (to_server_tx, to_server_rx) = channel();
-        let _ = Meta::from_file(&self.world.meta())
-            .context(format!("Read file {}", self.world.meta().display()))?;
 
         let map = oc_world::reader::MapReader::new(&self.world)
             .context(format!("Read map {}", self.world.display()))?;
@@ -150,32 +147,23 @@ impl Example {
             .see_all_enemies(self.see_all_enemies);
         let config = config.build();
 
-        let install: Option<InstallFn> = if self.mute {
-            let install = self.install;
-            Some(Box::new(move |app: &mut bevy::app::App| {
-                app.insert_resource(oc_battle_gui::fx::BusVolumes::muted());
-                if let Some(install) = &install {
-                    install(app);
-                }
-            }))
-        } else {
-            self.install
-        };
-
+        let (mute, install) = (self.mute, self.install);
         #[cfg(feature = "test")]
-        let install: Option<InstallFn> = {
-            let tracker = tracker.clone();
-            Some(Box::new(move |app: &mut bevy::app::App| {
-                app.insert_resource(TrackerRes(tracker.clone()));
-                if let Some(install) = &install {
-                    install(app);
-                }
-            }))
-        };
+        let tracker_ = tracker.clone();
+        let install: InstallFn = Box::new(move |app: &mut bevy::app::App| {
+            if mute {
+                app.insert_resource(oc_battle_gui::fx::BusVolumes::muted());
+            }
+            #[cfg(feature = "test")]
+            app.insert_resource(TrackerRes(tracker_.clone()));
+            if let Some(install) = &install {
+                install(app);
+            }
+        });
 
         let app_exit = oc_battle_gui::run::run()
             .config(config)
-            .maybe_install(install)
+            .install(install)
             .logging(false)
             .call();
 

@@ -51,7 +51,7 @@ enum Case {
     Climb,
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 

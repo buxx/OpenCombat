@@ -47,7 +47,7 @@ enum TestCase {
     MiddleStoneWallCover,
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let args = Args::parse_from(crate::args());
@@ -80,15 +80,7 @@ fn individuals(w: &WorldConfig, mod_: &Mod, args: &Args) -> Vec<Individual> {
         TestCase::MiddleStoneWallCover => {
             let distance = B_DISTANCE_METERS * w.geo_pixels_per_meters();
             let b_y = A_POSITIONS[0][1] - distance;
-            let magazine = mod_
-                .weapons
-                .iter()
-                .find(|w| w.name() == WEAPON)
-                .unwrap()
-                .magazines()
-                .first()
-                .unwrap()
-                .index();
+            let magazine = utils::first_magazine(mod_, WEAPON);
             A_POSITIONS
                 .into_iter()
                 .map(|position| {

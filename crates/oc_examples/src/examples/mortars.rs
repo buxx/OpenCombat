@@ -19,7 +19,7 @@ use clap::{Parser, ValueEnum};
 use crate::{
     logging, run,
     snapshot::SnapshotBuilder,
-    utils::{self, Loaded},
+    utils::{self, Loaded, side_squad},
 };
 #[cfg(feature = "test")]
 use oc_battle_gui::{
@@ -46,7 +46,6 @@ use oc_root::{
 use oc_utils::let_some;
 use tests::{
     individual::TestIndividual,
-    squad::TestSquad,
     weapons::{TestWeapon, TestWeapons},
 };
 
@@ -337,37 +336,25 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, case: TestCase) -> Vec<Indiv
     }
 }
 
-/// Squad of given members, with the side of its first member
-fn squad(individuals: &[Individual], members: &[u64], orders: Vec<Order>) -> Squad {
-    let first = &individuals[members[0] as usize];
-    TestSquad::builder()
-        .side(first.side)
-        .position(first.position.into())
-        .members(members.iter().copied().map(IndividualIndex).collect())
-        .orders(orders)
-        .build()
-        .make()
-}
-
 fn squads(individuals: &[Individual], case: TestCase) -> Vec<Squad> {
-    let team = |orders| squad(individuals, &[0, 1], orders);
+    let team = |orders| side_squad(individuals, &[0, 1], orders);
     match case {
         TestCase::ReloadFromAssistant
         | TestCase::NoAssistantNoReload
         | TestCase::AssistantDiesMidFire
         | TestCase::UnderMinRange
-        | TestCase::ImpactDelay => vec![team(vec![]), squad(individuals, &[2], vec![])],
+        | TestCase::ImpactDelay => vec![team(vec![]), side_squad(individuals, &[2], vec![])],
         TestCase::MoveUndeploysAndResetsSetup => vec![
             team(vec![Order::MoveTo(WorldVec2::from(MOVE_DESTINATION))]),
-            squad(individuals, &[2], vec![]),
+            side_squad(individuals, &[2], vec![]),
         ],
         TestCase::SuppressOrderOnPosition => vec![
             team(vec![Order::Suppress(WorldVec2::from(SUPPRESS_POINT))]),
-            squad(individuals, &[2], vec![]),
+            side_squad(individuals, &[2], vec![]),
         ],
         TestCase::EngageHiddenTarget => vec![
             team(vec![Order::Engage(IndividualIndex(2))]),
-            squad(individuals, &[2], vec![]),
+            side_squad(individuals, &[2], vec![]),
         ],
         TestCase::AutoRefusedNearFriend | TestCase::SuppressIgnoresFriendGuard => {
             let orders = match case {
@@ -378,14 +365,14 @@ fn squads(individuals: &[Individual], case: TestCase) -> Vec<Squad> {
             };
             vec![
                 team(orders),
-                squad(individuals, &[2], vec![]),
-                squad(individuals, &[3], vec![]),
-                squad(individuals, &[4], vec![]),
+                side_squad(individuals, &[2], vec![]),
+                side_squad(individuals, &[3], vec![]),
+                side_squad(individuals, &[4], vec![]),
             ]
         }
         TestCase::EngageMovingTarget => vec![
             team(vec![Order::Engage(IndividualIndex(2))]),
-            squad(
+            side_squad(
                 individuals,
                 &[2],
                 vec![Order::MoveFastTo(WorldVec2::from(
@@ -394,8 +381,8 @@ fn squads(individuals: &[Individual], case: TestCase) -> Vec<Squad> {
             ),
         ],
         TestCase::Grw34ReserveAssistant => vec![
-            squad(individuals, &[0, 1, 2], vec![]),
-            squad(individuals, &[3], vec![]),
+            side_squad(individuals, &[0, 1, 2], vec![]),
+            side_squad(individuals, &[3], vec![]),
         ],
     }
 }

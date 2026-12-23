@@ -6,15 +6,8 @@ use crate::{
 };
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
-use oc_deployment::deployment::{
-    self,
-    place::{OrderPolicy, Placer},
-};
-use oc_root::{
-    battle::BattlePhase,
-    geo::WorldVec2,
-    side::{BySide, Side},
-};
+use oc_deployment::deployment::{self, place::Placer};
+use oc_root::{battle::BattlePhase, geo::WorldVec2, side::Side};
 use oc_world::{place::PlaceName, support::Supports};
 
 const MOD: &str = "mods/std1";
@@ -37,7 +30,7 @@ enum Case {
     DeploySouthBeach,
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
@@ -88,7 +81,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     run::Example::builder()
         .world(PathBuf::from(MAP))
         .mod_(PathBuf::from(MOD))
-        .snapshot(utils::save_snapshot(&snapshot)?)
+        .snapshot(utils::save_temp(&snapshot)?)
         .side(args.side)
         .build()
         .run()?;
@@ -109,7 +102,7 @@ fn engaged_battle_middle(places: &HashMap<PlaceName, WorldVec2>) -> Placer {
             squad_at(places, "e1b6ec3d-7119-41d1-9f89-a6faf7da5bbb", "70"),
             squad_at(places, "9dbf54c7-3723-4fe3-a42b-44f3866c09aa", "53"),
         ])
-        .with_orders(BySide::new(OrderPolicy::Hide, OrderPolicy::Defend))
+        .with_orders(utils::hide_and_defend(Side::A))
 }
 
 fn south_beach(places: &HashMap<PlaceName, WorldVec2>, side: Side) -> Placer {

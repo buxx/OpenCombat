@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use crate::{logging, tests::behavior};
+use crate::{logging, tests::behavior, utils};
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
 #[cfg(feature = "debug")]
@@ -97,17 +97,12 @@ const MSAO_POS2: [f32; 2] = [250., 415.];
 const MFSAC_LEADER_POS: [f32; 2] = [11., 152.];
 const MFSAC_POS: [f32; 2] = [54., 152.];
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let args = Args::parse_from(crate::args());
 
-    #[cfg(not(feature = "test"))]
-    {
-        if args.test {
-            panic!("Using --test imply enable test feature")
-        }
-    }
+    utils::ensure_test_feature(args.test);
 
     let setup = match args.case {
         TestCase::Idle => {

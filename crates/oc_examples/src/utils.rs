@@ -16,7 +16,10 @@ use oc_battle_gui::{ingame::FirstIngameEnter, network::output::ToServerEvent};
 use oc_deployment::deployment::{Deployments, place::OrderPolicy};
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{Individual, IndividualIndex, Weapons, order::Order, squad::Squad};
-use oc_mod::{Mod, ammunition::AmmunitionIndex, armament::ShotModeIndex, weapons::WeaponIndex};
+use oc_mod::{
+    Mod, ammunition::AmmunitionIndex, armament::ShotModeIndex, magazine::MagazineIndex,
+    weapons::WeaponIndex,
+};
 use oc_network::ToServer;
 use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::{
@@ -88,12 +91,12 @@ pub fn load_map(map: &Path) -> anyhow::Result<(MapReader, Meta, WorldConfig)> {
     Ok((reader, meta, w))
 }
 
-/// Save snapshot into a (kept) temporary file and return its path
-pub fn save_snapshot(snapshot: &Snapshot) -> anyhow::Result<PathBuf> {
+/// Save (a snapshot, a persisted state, ...) into a kept temporary file and return its path
+pub fn save_temp(value: &impl RkyvFile) -> anyhow::Result<PathBuf> {
     let (_, path) = tempfile::NamedTempFile::new()?.keep()?;
-    snapshot
+    value
         .save(&path)
-        .context(format!("Save snapshot to {}", path.display()))?;
+        .context(format!("Save to {}", path.display()))?;
     Ok(path)
 }
 
@@ -111,6 +114,16 @@ pub fn armed(mod_: &Mod, weapon: &str) -> Weapons {
         .primary(TestWeapon::filled(mod_, weapon).make())
         .build()
         .make()
+}
+
+/// First magazine of given weapon. Panic if not found in mod.
+pub fn first_magazine(mod_: &Mod, weapon: &str) -> MagazineIndex {
+    mod_.weapon_from_name(weapon)
+        .unwrap_or_else(|_| panic!("Weapon '{weapon}' not found"))
+        .magazines()
+        .first()
+        .unwrap_or_else(|| panic!("Weapon '{weapon}' has no magazine"))
+        .index()
 }
 
 /// Individual without weapon
@@ -143,6 +156,18 @@ pub fn armed_soldier(
 pub fn squad(individuals: &[Individual], members: &[u64], orders: Vec<Order>) -> Squad {
     TestSquad::builder()
         .position(individuals[members[0] as usize].position.into())
+        .members(members.iter().copied().map(IndividualIndex).collect())
+        .orders(orders)
+        .build()
+        .make()
+}
+
+/// Squad of given members, positioned on the first one and of its side
+pub fn side_squad(individuals: &[Individual], members: &[u64], orders: Vec<Order>) -> Squad {
+    let first = &individuals[members[0] as usize];
+    TestSquad::builder()
+        .side(first.side)
+        .position(first.position.into())
         .members(members.iter().copied().map(IndividualIndex).collect())
         .orders(orders)
         .build()
@@ -234,11 +259,10 @@ pub fn naval_bombards(count: u8) -> Supports {
 /// Map places by name
 pub fn places(map: &MapReader) -> anyhow::Result<HashMap<PlaceName, WorldVec2>> {
     Ok(map
-        .build()
-        .context("Build map")?
         .places()
-        .iter()
-        .map(|p| (p.name.clone(), WorldVec2::new(p.x, p.y)))
+        .context("Read map places")?
+        .into_iter()
+        .map(|p| (p.name, WorldVec2::new(p.x, p.y)))
         .collect())
 }
 

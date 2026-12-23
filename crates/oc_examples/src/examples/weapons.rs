@@ -12,7 +12,6 @@ use crate::{
 use clap::{Parser, ValueEnum};
 use oc_individual::order::Order;
 use oc_root::{WorldConfig, geo::WorldVec2, side::Side, utils::Frequency};
-use oc_world::meta::Meta;
 
 const MOD: &str = "mods/tests1";
 
@@ -41,13 +40,9 @@ pub fn main() -> Result<(), anyhow::Error> {
     let map = PathBuf::from("maps/world1");
     let loaded = Loaded::new(&mod_, &map)?;
 
-    let w = match args.case {
-        TestCase::InaccuracyFastAndFar | TestCase::Stress => {
-            loaded.w.with_individual_tick(Frequency::new(10.0))
-        }
-    };
+    let w = loaded.w.with_individual_tick(Frequency::new(10.0));
 
-    let individuals = individuals(&w, &loaded.mod_, &loaded.meta, &args);
+    let individuals = individuals(&w, &loaded.mod_, &args);
     let squads = squads(&individuals, &args);
     let snapshot =
         SnapshotBuilder::fight(loaded.map, individuals, squads).build(w, &loaded.mod_)?;
@@ -71,24 +66,11 @@ fn individual(
     armed_soldier(w, mod_, Side::A, position, "FullFast")
 }
 
-fn individuals(
-    w: &WorldConfig,
-    mod_: &oc_mod::Mod,
-    meta: &Meta,
-    args: &Args,
-) -> Vec<oc_individual::Individual> {
+fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_individual::Individual> {
     match args.case {
         TestCase::InaccuracyFastAndFar => vec![
             individual(w, mod_, [52.5, 4450., 0.]),
-            individual(
-                w,
-                mod_,
-                [
-                    497.,
-                    4510.,
-                    99. * meta.geo_meters_per_z * w.geo_pixels_per_meters(),
-                ],
-            ),
+            individual(w, mod_, [497., 4510., w.z_to_pixels(99)]),
         ],
         TestCase::Stress => (0..10)
             .flat_map(|x| (0..10).map(move |y| [52.5 + 50. * x as f32, 4250. + 50. * y as f32, 0.]))

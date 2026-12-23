@@ -41,7 +41,7 @@ enum TestCase {
     NearRotatedProne,
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let args = Args::parse_from(crate::args());

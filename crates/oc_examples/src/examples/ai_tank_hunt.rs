@@ -8,7 +8,7 @@ use std::{sync::atomic::Ordering, time::Duration};
 use bevy::prelude::*;
 use clap::Parser;
 use oc_ai::AiKind;
-use oc_individual::{Individual, IndividualIndex, squad::Squad};
+use oc_individual::{Individual, squad::Squad};
 use oc_mod::{Mod, illustration::IllustrationIndex};
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
@@ -19,7 +19,6 @@ use oc_world::tile::Tile;
 use oc_world_server::ai::AiConfig;
 use tests::{
     individual::TestIndividual,
-    squad::TestSquad,
     weapons::{TestWeapon, TestWeapons},
 };
 
@@ -137,14 +136,8 @@ fn individuals(w: &WorldConfig, mod_: &Mod, tiles: &[Tile]) -> Vec<Individual> {
 
 fn squads(individuals: &[Individual]) -> Vec<Squad> {
     let squad = |members: std::ops::Range<usize>| {
-        let first = &individuals[members.start];
-        TestSquad::builder()
-            .side(first.side)
-            .position(first.position.into())
-            .members(members.map(|i| IndividualIndex(i as u64)).collect())
-            .orders(vec![])
-            .build()
-            .make()
+        let members: Vec<_> = members.map(|i| i as u64).collect();
+        utils::side_squad(individuals, &members, vec![])
     };
     vec![squad(0..2), squad(2..3), squad(3..individuals.len())]
 }
@@ -181,7 +174,7 @@ fn check(
 ) {
     oc_utils::true_!(!*exiting, return);
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
-    let gunner = world.individual(IndividualIndex(0));
+    let gunner = world.individual(oc_individual::IndividualIndex(0));
     let destroyed = world.vehicle(VehicleIndex(0)).is_some_and(|v| v.destroyed);
     let dead = gunner.is_some_and(|i| i.status.is_dead());
     let late = game.started.elapsed() > HUNT_DURATION.div_f32(speed);

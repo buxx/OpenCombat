@@ -15,12 +15,11 @@ use std::{sync::atomic::Ordering, time::Duration};
 use bevy::prelude::*;
 use clap::Parser;
 use oc_ai::AiKind;
-use oc_individual::{Individual, IndividualIndex, squad::Squad};
+use oc_individual::{Individual, squad::Squad};
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
 use oc_root::{WorldConfig, side::Side};
 use oc_world_server::ai::AiConfig;
-use tests::squad::TestSquad;
 
 use crate::{
     logging, run,
@@ -132,14 +131,8 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod) -> Vec<Individual> {
 
 fn squads(individuals: &[Individual]) -> Vec<Squad> {
     let squad = |members: std::ops::Range<usize>| {
-        let first = &individuals[members.start];
-        TestSquad::builder()
-            .side(first.side)
-            .position(first.position.into())
-            .members(members.map(|i| IndividualIndex(i as u64)).collect())
-            .orders(vec![])
-            .build()
-            .make()
+        let members: Vec<_> = members.map(|i| i as u64).collect();
+        utils::side_squad(individuals, &members, vec![])
     };
     let a = A_POSITIONS.len();
     vec![squad(0..a), squad(a..a + B_POSITIONS.len())]
@@ -167,7 +160,7 @@ fn check(
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
 
     let members: Vec<&Individual> = (0..A_POSITIONS.len())
-        .filter_map(|i| world.individual(IndividualIndex(i as u64)))
+        .filter_map(|i| world.individual(oc_individual::IndividualIndex(i as u64)))
         .collect();
     let alive: Vec<&&Individual> = members.iter().filter(|i| i.status.is_target()).collect();
     let lost = A_POSITIONS.len() - alive.len();

@@ -127,7 +127,7 @@ struct Timeout(Duration);
 #[derive(Resource)]
 struct Center(WorldVec2);
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
@@ -330,9 +330,9 @@ fn persisted_map(
     mod_: &Mod,
     center: WorldVec2,
     wreck: WorldVec3,
-) -> Result<PathBuf, Box<dyn std::error::Error>> {
+) -> anyhow::Result<PathBuf> {
     use oc_geo::tile::WorldTileIndex;
-    use oc_root::{WcfgInto, craters::CraterType, format::RkyvFile, side::BySide};
+    use oc_root::{WcfgInto, craters::CraterType, side::BySide};
     use oc_utils::d2::Direction;
     use oc_world::{crater::Crater, snapshot::State, tile::AlteredTile, wreck::Wreck};
 
@@ -342,7 +342,7 @@ fn persisted_map(
     let tile: WorldTileIndex = center.into_(w);
     let nature = mod_
         .nature_index(PERSIST_ALTERED_NATURE)
-        .ok_or(format!("Nature {PERSIST_ALTERED_NATURE} not found"))?;
+        .ok_or_else(|| anyhow::anyhow!("Nature {PERSIST_ALTERED_NATURE} not found"))?;
     altered_tiles[tile.0 as usize] = Some(AlteredTile { i: tile, nature });
 
     let craters = vec![Crater::new(
@@ -367,10 +367,7 @@ fn persisted_map(
         vec![],
         Default::default(),
     );
-    let (_, path) = tempfile::NamedTempFile::new()?.keep()?;
-    state.save(&path)?;
-
-    Ok(path)
+    utils::save_temp(&state)
 }
 
 fn setup(

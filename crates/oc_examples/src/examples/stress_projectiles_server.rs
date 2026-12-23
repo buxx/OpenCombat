@@ -17,7 +17,7 @@ use oc_root::{side::Side, static_::StaticSource};
 use oc_world_server::tracker::Tracker;
 use oc_world_server::{bridge::Event, config::ServerConfig};
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     logging::setup_logging()?;
 
     let world = PathBuf::from("maps/world1");

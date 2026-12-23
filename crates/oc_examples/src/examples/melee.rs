@@ -9,11 +9,10 @@ use std::{sync::atomic::Ordering, time::Duration};
 #[cfg(feature = "test")]
 use bevy::prelude::*;
 use clap::Parser;
-use oc_individual::{Individual, IndividualIndex, squad::Squad};
+use oc_individual::{Individual, squad::Squad};
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
 use oc_root::side::Side;
-use tests::squad::TestSquad;
 
 use crate::{
     logging, run,
@@ -81,18 +80,8 @@ pub fn main() -> Result<(), anyhow::Error> {
 }
 
 fn squads(individuals: &[Individual]) -> Vec<Squad> {
-    individuals
-        .iter()
-        .enumerate()
-        .map(|(i, individual)| {
-            TestSquad::builder()
-                .side(individual.side)
-                .position(individual.position.into())
-                .members(vec![IndividualIndex(i as u64)])
-                .orders(vec![])
-                .build()
-                .make()
-        })
+    (0..individuals.len() as u64)
+        .map(|i| utils::side_squad(individuals, &[i], vec![]))
         .collect()
 }
 
@@ -117,7 +106,7 @@ fn check(
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
 
     let dead = (0..2)
-        .filter_map(|i| world.individual(IndividualIndex(i)))
+        .filter_map(|i| world.individual(oc_individual::IndividualIndex(i)))
         .any(|i| i.status.is_dead());
     if dead {
         println!("✅ A fighter was killed in hand to hand combat");

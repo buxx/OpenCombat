@@ -54,7 +54,7 @@ struct Args {
     auto_fight: Option<u64>,
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     logging::setup_logging()?;
 
@@ -100,7 +100,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     run::Example::builder()
         .world(map_path)
         .mod_(PathBuf::from(MOD))
-        .snapshot(utils::save_snapshot(&snapshot)?)
+        .snapshot(utils::save_temp(&snapshot)?)
         .side(args.side)
         .ais(ais)
         .maybe_auto_fight(args.auto_fight.map(Duration::from_secs))
