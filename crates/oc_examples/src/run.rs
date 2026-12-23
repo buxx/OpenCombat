@@ -1,18 +1,22 @@
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, mpsc::channel},
+    sync::{
+        Arc, Mutex,
+        mpsc::{Receiver, Sender, channel},
+    },
     time::Duration,
 };
 
 use anyhow::Context;
 use bevy::app::AppExit;
 use bon::Builder;
-use oc_network::ToServer;
+use oc_network::{ToClient, ToServer};
 use oc_root::side::Side;
 use oc_root::{files::Roots, static_::StaticSource};
+use oc_world::reader::MapReader;
 #[cfg(feature = "test")]
 use oc_world_server::tracker::Tracker;
-use oc_world_server::{ai::AiConfig, config::ServerConfig, end::EndPolicy};
+use oc_world_server::{ai::AiConfig, bridge::Event, config::ServerConfig, end::EndPolicy};
 
 use crate::bridge;
 
@@ -75,16 +79,8 @@ impl Example {
             .ensure_server_dirs()
             .context(format!("Create dirs under {}", roots.derived.display()))?;
 
-        #[cfg(feature = "test")]
-        let tracker = Tracker::default();
-
-        let (ready_tx, ready_rx) = channel::<std::result::Result<(), String>>();
-        let (_, stop_rx) = channel::<()>();
-        let (to_client_tx, to_client_rx) = channel();
-        let (to_server_tx, to_server_rx) = channel();
-
-        let map = oc_world::reader::MapReader::new(&self.world)
-            .context(format!("Read map {}", self.world.display()))?;
+        let map =
+            MapReader::new(&self.world).context(format!("Read map {}", self.world.display()))?;
         let map_width = map.width().context("Read map width".to_string())?;
         let map_height = map.height().context("Read map height".to_string())?;
 
@@ -103,35 +99,11 @@ impl Example {
         // Gui and server share the process: world config can be modified live
         #[cfg(feature = "debug")]
         oc_root::WorldConfig::allow_live();
-        let state = oc_world_server::state::init::<()>(config.clone(), &map)?;
-        let state = Arc::new(state);
+        let server = start_server(config, &map, self.ais, Some(self.side))?;
+        #[cfg(feature = "test")]
+        let tracker = server.tracker;
 
-        {
-            #[cfg(feature = "test")]
-            let tracker = tracker.clone();
-            #[cfg(feature = "debug")]
-            let side = self.side;
-            let ais = self.ais.clone();
-            std::thread::spawn(move || {
-                oc_world_server::runner::Runner::new(
-                    config,
-                    state,
-                    to_client_tx,
-                    #[cfg(feature = "test")]
-                    tracker,
-                    #[cfg(feature = "debug")]
-                    Some(((), side)),
-                    EndPolicy::None,
-                )
-                .with_ais(ais)
-                .run(to_server_rx, ready_tx, stop_rx);
-            });
-        }
-
-        tracing::info!("Waiting server ...");
-        let _ = ready_rx.recv().context("Wait server ready")?;
-
-        let (client_tx2, server_rx2) = bridge::bridge(to_client_rx, to_server_tx);
+        let (client_tx2, server_rx2) = bridge::bridge(server.to_client, server.to_server);
         if let Some(delay) = self.auto_fight {
             auto_fight(client_tx2.clone(), delay);
         }
@@ -184,6 +156,60 @@ impl Example {
             Ok(())
         }
     }
+}
+
+/// Server running in its own thread
+pub struct Server {
+    pub to_server: Sender<Event<()>>,
+    pub to_client: Receiver<((), Arc<ToClient>)>,
+    #[cfg(feature = "test")]
+    pub tracker: Tracker,
+}
+
+/// Start the server (playing `ais`, and controlled for debug by `side`) in its own thread, and
+/// wait it is ready
+pub fn start_server(
+    config: ServerConfig,
+    map: &MapReader,
+    ais: Vec<AiConfig>,
+    #[cfg_attr(not(feature = "debug"), allow(unused_variables))] side: Option<Side>,
+) -> anyhow::Result<Server> {
+    let state = Arc::new(oc_world_server::state::init::<()>(config.clone(), map)?);
+    let (ready_tx, ready_rx) = channel::<std::result::Result<(), String>>();
+    let (_, stop_rx) = channel::<()>();
+    let (to_client_tx, to_client) = channel();
+    let (to_server, to_server_rx) = channel();
+    #[cfg(feature = "test")]
+    let tracker = Tracker::default();
+
+    {
+        #[cfg(feature = "test")]
+        let tracker = tracker.clone();
+        std::thread::spawn(move || {
+            oc_world_server::runner::Runner::new(
+                config,
+                state,
+                to_client_tx,
+                #[cfg(feature = "test")]
+                tracker,
+                #[cfg(feature = "debug")]
+                side.map(|side| ((), side)),
+                EndPolicy::None,
+            )
+            .with_ais(ais)
+            .run(to_server_rx, ready_tx, stop_rx);
+        });
+    }
+
+    tracing::info!("Waiting server ...");
+    let _ = ready_rx.recv().context("Wait server ready")?;
+
+    Ok(Server {
+        to_server,
+        to_client,
+        #[cfg(feature = "test")]
+        tracker,
+    })
 }
 
 /// Send fight request to server after `delay` (like the gui fight button)

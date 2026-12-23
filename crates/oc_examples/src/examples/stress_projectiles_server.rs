@@ -1,20 +1,14 @@
 #![allow(clippy::unwrap_used)]
 
-use std::{
-    path::PathBuf,
-    sync::{Arc, mpsc::channel},
-    time::Duration,
-};
+use std::{path::PathBuf, time::Duration};
 
 use crate::{
-    logging,
+    logging, run,
     snapshot::SnapshotBuilder,
     utils::{Firing, Loaded, direction},
 };
 use oc_network::ToServer;
 use oc_root::{side::Side, static_::StaticSource};
-#[cfg(feature = "test")]
-use oc_world_server::tracker::Tracker;
 use oc_world_server::{bridge::Event, config::ServerConfig};
 
 pub fn main() -> anyhow::Result<()> {
@@ -46,32 +40,7 @@ pub fn main() -> anyhow::Result<()> {
         .region_width(100)
         .region_height(100)
         .build();
-    let state = oc_world_server::state::init::<()>(config.clone(), &map)?;
-    let state = Arc::new(state);
-
-    let (ready_tx, ready_rx) = channel::<std::result::Result<(), String>>();
-    let (_, stop_rx) = channel::<()>();
-    let (to_client_tx, _) = channel();
-    let (to_server_tx, to_server_rx) = channel();
-
-    #[cfg(feature = "test")]
-    let tracker = Tracker::default();
-
-    std::thread::spawn(move || {
-        oc_world_server::runner::Runner::new(
-            config,
-            state,
-            to_client_tx,
-            #[cfg(feature = "test")]
-            tracker,
-            #[cfg(feature = "debug")]
-            None,
-            oc_world_server::end::EndPolicy::None,
-        )
-        .run(to_server_rx, ready_tx, stop_rx);
-    });
-
-    let _ = ready_rx.recv().unwrap();
+    let to_server_tx = run::start_server(config, &map, vec![], None)?.to_server;
 
     let firing = Firing::weapon1(&mod__);
 
