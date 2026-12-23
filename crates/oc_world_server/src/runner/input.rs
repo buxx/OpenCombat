@@ -435,7 +435,7 @@ pub fn set_leader_position_with_orders(
     let formation = match (vehicle, leader_place) {
         (None, Some(leader_place)) => {
             let tile_i = WorldTileIndex::from_(leader_place, &world.w);
-            let reference = leader_place.extend(world.tile_z(&world.w, tile_i));
+            let reference = leader_place.extend(world.physic_z(&world.w, tile_i));
             individual::Processor::new(world, indexes, squad_.leader())
                 .order_formation_places(reference, order)
                 .filter(|formation| formation.iter().all(|(_, p)| inside(*p)))
@@ -460,7 +460,7 @@ pub fn set_leader_position_with_orders(
             Some(embarked) if Some(embarked) == vehicle => vehicle_position,
             _ => {
                 let tile_i = WorldTileIndex::from_(place, &world.w);
-                place.extend(world.tile_z(&world.w, tile_i))
+                place.extend(world.physic_z(&world.w, tile_i))
             }
         };
         let set_position = oc_individual::Update::SetPosition(position);

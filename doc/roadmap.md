@@ -170,3 +170,6 @@
 - [ ] Add the sound of a tank rolling/maneuvering
 - [x] Implement surrender/ceasefire
 - [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
+- [ ] It seems e2e tests use std1 mod. They should not. Modifie theses e2e tests to only use mods/tests1 (you can update std/tests1 values to reproduce missing one).
+- [ ] Refaire vue 3D pour la hateur
+- [ ] Refaire vue carte "monde"

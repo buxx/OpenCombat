@@ -263,7 +263,7 @@ impl Deployments {
     ) -> Result<Individual, anyhow::Error> {
         let tile = WorldTileIndex::from_(squad_position, w);
         let tile = tiles.at(tile);
-        let z = tile.z_pixels(w);
+        let z = tile.physic_z_pixels(w);
         let position = squad_position.extend(z);
         let mut individual = Individual::fresh(w, side, position)
             .with_illustration(

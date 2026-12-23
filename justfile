@@ -228,6 +228,16 @@ test-e2e speed="" jobs="4":
         test-interiors-near-explosion-protected-in-bunker
         test-interiors-trench-outside-explosion-protected
         test-interiors-trench-inside-explosion-not-protected
+        test-interiors-enter-upper-floor
+        test-interiors-exit-upper-floor
+        test-interiors-deployed-upper-floor
+        test-interiors-single-floor-unchanged
+        test-interiors-upper-floor-sees-over-wall
+        test-interiors-ground-sees-not-over-wall
+        test-interiors-tall-building-blocks-sight
+        test-interiors-destroyed-floor-falls-to-ground
+        test-interiors-upper-floor-occupant-shoots-down
+        test-interiors-upper-floor-occupant-can-be-shot
         test-world-support
         test-world-end-time
         test-world-end-morale
@@ -592,6 +602,36 @@ test-interiors-trench-outside-explosion-protected:
 
 test-interiors-trench-inside-explosion-not-protected:
     RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors trench-inside-explosion-not-protected --test
+
+test-interiors-enter-upper-floor:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors enter-upper-floor --test
+
+test-interiors-exit-upper-floor:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors exit-upper-floor --test
+
+test-interiors-deployed-upper-floor:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors deployed-upper-floor --test
+
+test-interiors-single-floor-unchanged:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors single-floor-unchanged --test
+
+test-interiors-upper-floor-sees-over-wall:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors upper-floor-sees-over-wall --test
+
+test-interiors-ground-sees-not-over-wall:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors ground-sees-not-over-wall --test
+
+test-interiors-tall-building-blocks-sight:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors tall-building-blocks-sight --test
+
+test-interiors-destroyed-floor-falls-to-ground:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors destroyed-floor-falls-to-ground --test
+
+test-interiors-upper-floor-occupant-shoots-down:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors upper-floor-occupant-shoots-down --test
+
+test-interiors-upper-floor-occupant-can-be-shot:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test,debug -- interiors upper-floor-occupant-can-be-shot --test
 
 test-world-support:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- world support --test

@@ -228,7 +228,7 @@ impl Processor<'_> {
             self.inaccuracy(individual, weapon),
             self.world.w.burst_climb(),
             rounds as usize,
-            |xy| self.ground_z(xy),
+            |xy| self.physic_z(xy),
         );
         tracing::trace!(name="individual-processor-spawn-projectiles-aim", i=?self.i,
             opacity=?opacity, distance=distance.0, target=?target);
@@ -253,6 +253,12 @@ impl Processor<'_> {
     pub fn ground_z(&self, xy: WorldVec2) -> f32 {
         let w = &self.world.w;
         self.world.tile_z(w, WorldTileIndex::from_(xy, w))
+    }
+
+    /// Altitude (pixels) where individuals stand at `xy` (interior last floor, if any)
+    pub fn physic_z(&self, xy: WorldVec2) -> f32 {
+        let w = &self.world.w;
+        self.world.physic_z(w, WorldTileIndex::from_(xy, w))
     }
 
     /// Fire spread. Target opacity is not part of it: it makes an aim error instead (see

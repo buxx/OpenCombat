@@ -332,7 +332,7 @@ fn spawn_near_wall_lovs(
     let Some(tile) = world.tile_at(&g.w, position) else {
         return;
     };
-    let z = tile.z_pixels(&g.w) + watcher.gesture.body.weapon_z().pixels(&g.w);
+    let z = tile.physic_z_pixels(&g.w) + watcher.gesture.body.weapon_z().pixels(&g.w);
     let start = position.extend(z);
 
     for target in [VNW_EAST_ENEMY, VNW_WEST_ENEMY] {

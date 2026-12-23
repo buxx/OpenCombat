@@ -118,12 +118,7 @@ mod test {
 
         let tile_i = WorldTileIndex(0);
         let tile_z = (tile_meters.0 / geo_meters_per_z.0) as u8;
-        let tile = Tile {
-            i: tile_i,
-            nature: NatureIndex(0),
-            z: tile_z,
-            allow: Traversability::all(),
-        };
+        let tile = Tile::new(tile_i, NatureIndex(0), tile_z, Traversability::all());
 
         let object_i = ObjectId(0);
         let object_x = object_pos.0;
