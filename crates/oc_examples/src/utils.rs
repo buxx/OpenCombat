@@ -7,11 +7,17 @@ use std::{
 };
 
 use anyhow::Context;
-use bevy::math::Vec3;
+use bevy::{
+    app::App,
+    ecs::{observer::On, system::Commands},
+    math::Vec3,
+};
+use oc_battle_gui::{ingame::FirstIngameEnter, network::output::ToServerEvent};
 use oc_deployment::deployment::{Deployments, place::OrderPolicy};
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{Individual, IndividualIndex, Weapons, order::Order, squad::Squad};
 use oc_mod::{Mod, ammunition::AmmunitionIndex, armament::ShotModeIndex, weapons::WeaponIndex};
+use oc_network::ToServer;
 use oc_projectile::spawn::SpawnProjectiles;
 use oc_root::{
     WcfgFrom, WorldConfig,
@@ -155,10 +161,8 @@ impl Firing {
     /// Panic if not found in mod
     pub fn find(mod_: &Mod, weapon: &str, ammunition: &str, shot: &str) -> Self {
         let weapon_ = mod_
-            .weapons
-            .iter()
-            .find(|w| w.name() == weapon)
-            .unwrap_or_else(|| panic!("Weapon '{weapon}' not found"));
+            .weapon_from_name(weapon)
+            .unwrap_or_else(|_| panic!("Weapon '{weapon}' not found"));
         let ammunition_ = weapon_
             .ammunitions()
             .iter()
@@ -200,6 +204,18 @@ impl Firing {
             None,
         )
     }
+}
+
+/// Send `messages` to the server when the game is entered for the first time
+pub fn send_on_first_ingame(app: &mut App, messages: Vec<ToServer>) {
+    if messages.is_empty() {
+        return;
+    }
+    app.add_observer(move |_: On<FirstIngameEnter>, mut commands: Commands| {
+        for message in messages.clone() {
+            commands.trigger(ToServerEvent(message));
+        }
+    });
 }
 
 /// Normalized direction from `from` to `to`

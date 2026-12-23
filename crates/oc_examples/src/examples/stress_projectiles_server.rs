@@ -35,7 +35,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     roots.ensure_server_dirs()?;
     let static_ = StaticSource::Remote(32000);
-    let snapshot = SnapshotBuilder::fight(map.tiles(&w, &mod__)?, vec![], vec![]).build(w.clone(), &mod__)?;
+    let snapshot =
+        SnapshotBuilder::fight(map.tiles(&w, &mod__)?, vec![], vec![]).build(w.clone(), &mod__)?;
     let config = ServerConfig::builder()
         .world(world.clone())
         .mod_(mod_.clone())

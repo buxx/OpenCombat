@@ -48,7 +48,7 @@ const MIN_EXPLOSION_DELAY: Duration = Duration::from_secs(1);
 const AFTER_SUCCESS_WAIT: Duration = Duration::from_secs(1);
 const MOD: &str = "mods/tests1";
 
-#[derive(Parser, Debug, Clone)]
+#[derive(Parser, Debug, Clone, Resource)]
 #[command(version, about, long_about = None)]
 struct Args {
     #[arg()]
@@ -157,7 +157,10 @@ pub fn main() -> Result<(), anyhow::Error> {
     let example = run::Example::builder()
         .world(map)
         .mod_(mod_)
-        .install(Box::new(install))
+        .install(Box::new({
+            let args = args.clone();
+            move |app| install(app, &args)
+        }))
         .snapshot(snapshot)
         .test_app_exit_code(args.test)
         .mute(args.test);
@@ -265,8 +268,8 @@ struct State {
 }
 
 #[allow(unused)]
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
+fn install(app: &mut bevy::app::App, args: &Args) {
+    app.insert_resource(args.clone());
 
     #[cfg(feature = "test")]
     if args.test {
@@ -439,9 +442,14 @@ fn on_set_status(
 }
 
 #[cfg(feature = "test")]
-fn test_tracker(mut commands: Commands, game: Res<Game>, state: ResMut<State>, w: Res<Wcfg>) {
+fn test_tracker(
+    mut commands: Commands,
+    game: Res<Game>,
+    state: ResMut<State>,
+    w: Res<Wcfg>,
+    args: Res<Args>,
+) {
     let_some!(w = &w.0, return);
-    let args = Args::parse_from(crate::args());
     let speed = w.speed();
     // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
     let mut timeout = args.timeout().div_f32(speed).max(MIN_TIMEOUT);
@@ -464,9 +472,9 @@ fn tracking(
     mut state: ResMut<State>,
     query: Query<(&IndividualIndex, &Visibility, &Gesture)>,
     g: Res<GameConfig>,
+    args: Res<Args>,
 ) {
     let_some!(g = &g.0, return);
-    let args = Args::parse_from(crate::args());
 
     static I2_INVISIBLE_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
     static I2_HIDDEN_BEFORE_EXPLOSION: AtomicBool = AtomicBool::new(false);

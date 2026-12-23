@@ -56,7 +56,7 @@ const SUPPRESS_FIRE_MAGAZINES: usize = 2;
 #[cfg(feature = "test")]
 const AFTER_SUCCESS_WAIT: Duration = Duration::from_secs(1);
 
-#[derive(Parser, Debug, Clone)]
+#[derive(Parser, Debug, Clone, Resource)]
 #[command(version, about, long_about = None)]
 struct Args {
     #[arg()]
@@ -182,11 +182,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
     let tiles = loaded.tiles(&loaded.w)?;
-    let Loaded {
-        mod_: mod__,
-        w,
-        ..
-    } = loaded;
+    let Loaded { mod_: mod__, w, .. } = loaded;
     let w = w.with_visibilities_tick(Frequency::new(2.0)); // To ensure one shot and test it
 
     // For som cases, apply perfect accuracy
@@ -236,9 +232,7 @@ pub fn main() -> Result<(), anyhow::Error> {
         // std1 M2 bomb shrapnel radius (39m) plus the full observer opacity scatter (cap 3.0 *
         // 10m) exceed the enemy distance (60m): the gunner itself is a friend near the target and
         // automatic fire is refused. Limit the opacity part of the safety radius.
-        TestCase::MortarTeam => w
-            .with_debug_immortality(true)
-            .with_mortar_opacity_cap(1.0),
+        TestCase::MortarTeam => w.with_debug_immortality(true).with_mortar_opacity_cap(1.0),
         // Hidden enemies are discovered from inside the melee distance: (random) hand to hand
         // combat would kill the (running, so tired) shooters before both enemies are discovered
         TestCase::MoveToHidingThenDiscover => w.with_melee_distance(oc_root::physics::Meters(0.0)),
@@ -259,7 +253,10 @@ pub fn main() -> Result<(), anyhow::Error> {
         .mute(args.test);
 
     #[cfg(feature = "test")]
-    let example = example.install(Box::new(install));
+    let example = example.install(Box::new({
+        let args = args.clone();
+        move |app| install(app, &args)
+    }));
 
     example.build().run()?;
 
@@ -601,8 +598,8 @@ struct State {
 }
 
 #[cfg(feature = "test")]
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
+fn install(app: &mut bevy::app::App, args: &Args) {
+    app.insert_resource(args.clone());
 
     #[cfg(feature = "test")]
     if args.test {
@@ -718,8 +715,13 @@ fn on_set_gesture(event: On<SetGestureEvent>, mut state: ResMut<State>) {
 }
 
 #[cfg(feature = "test")]
-fn test_tracker(mut commands: Commands, game: Res<Game>, state: ResMut<State>, w: Res<Wcfg>) {
-    let args = Args::parse_from(crate::args());
+fn test_tracker(
+    mut commands: Commands,
+    game: Res<Game>,
+    state: ResMut<State>,
+    w: Res<Wcfg>,
+    args: Res<Args>,
+) {
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
     // Success is detected as soon as it happens: a large minimal timeout does not slow down tests,
     // and let time to (maybe slow) rendering and "network" exchange with server
@@ -767,10 +769,10 @@ fn tracking(
     query: Query<(&IndividualIndex, &Status, &Gesture, &Visibility)>,
     w: Res<Wcfg>,
     world: Res<World>,
+    args: Res<Args>,
 ) {
     let_some!(w = &w.0, return);
     let speed = w.speed();
-    let args = Args::parse_from(crate::args());
 
     static I0_SEEN_PRONE: AtomicBool = AtomicBool::new(false);
     static I0_SEEN_DEAD: AtomicBool = AtomicBool::new(false);

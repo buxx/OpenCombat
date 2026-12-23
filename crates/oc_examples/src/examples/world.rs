@@ -22,10 +22,11 @@ use oc_battle_gui::ingame::SetBattlePhase;
 use oc_battle_gui::ingame::{GameConfigReceived, camera::move_::CenterCameraOn};
 use oc_battle_gui::network::output::ToServerEvent;
 use oc_individual::order::Order;
-use oc_mod::Mod;
+use oc_mod::{Mod, shell::ShellIndex};
 use oc_network::ToServer;
 #[cfg(feature = "test")]
 use oc_physics::update::bevy::Position;
+use oc_projectile::spawn::SpawnProjectiles;
 #[cfg(feature = "test")]
 use oc_root::battle::{End, Result as BattleResult, SideResult};
 use oc_root::{
@@ -73,9 +74,16 @@ const LOV_HOLD: Duration = Duration::from_secs(2);
 #[cfg(feature = "test")]
 const LOV_MIN_HOLD: Duration = Duration::from_secs(1);
 
-/// Bullet (from, to) fired by BulletCollideWreck case
+/// Bullet fired by BulletCollideWreck case, towards `to`
+#[derive(Resource, Clone)]
+struct Bullet {
+    to: WorldVec2,
+    spawn: SpawnProjectiles,
+}
+
+/// Shell of the explosion fired by ExplosionAlterWall case
 #[derive(Resource, Clone, Copy)]
-struct Bullet(WorldVec3, WorldVec3);
+struct WallShell(ShellIndex);
 
 /// Precision of smoke durations check (server fading tick, network and frames)
 #[cfg(feature = "test")]
@@ -257,11 +265,18 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             &tiles,
             offset_x(center, PERSIST_WRECK_OFFSET - BULLET_FROM_WRECK),
         );
-        Bullet(
-            WorldVec3::new(from.x, from.y, from.z + height),
-            WorldVec3::new(wreck.x, wreck.y, wreck.z + height),
-        )
+        let from = WorldVec3::new(from.x, from.y, from.z + height);
+        let to = WorldVec3::new(wreck.x, wreck.y, wreck.z + height);
+        let direction = utils::direction(from, to);
+        Bullet {
+            to: to.to_vec2(),
+            spawn: utils::Firing::weapon1(&mod_).spawn(1, from, vec![direction], Side::A),
+        }
     });
+    let wall_shell = matches!(args.case, Case::ExplosionAlterWall)
+        .then(|| mod_.shell_from_name("Destruction Only (10 meters)"))
+        .transpose()?
+        .map(|shell| WallShell(shell.index()));
 
     let mut builder = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_phase(phase)
@@ -278,7 +293,10 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .mute(args.test)
         .world(PathBuf::from(MAP))
         .mod_(mod_path)
-        .install(Box::new(move |app| setup(app, center, speed, bullet)))
+        .install(Box::new({
+            let case = args.case;
+            move |app| setup(app, case, center, speed, bullet.clone(), wall_shell)
+        }))
         .snapshot(snapshot);
     #[cfg(feature = "test")]
     let tracker = example.build().run()?;
@@ -355,15 +373,23 @@ fn persisted_map(
     Ok(path)
 }
 
-fn setup(app: &mut App, center: WorldVec2, #[allow(unused)] speed: f32, bullet: Option<Bullet>) {
-    let args = Args::parse_from(crate::args());
-
+fn setup(
+    app: &mut App,
+    case: Case,
+    center: WorldVec2,
+    #[allow(unused)] speed: f32,
+    bullet: Option<Bullet>,
+    wall_shell: Option<WallShell>,
+) {
     app.insert_resource(Center(center));
     if let Some(bullet) = bullet {
         app.insert_resource(bullet);
     }
+    if let Some(wall_shell) = wall_shell {
+        app.insert_resource(wall_shell);
+    }
 
-    match args.case {
+    match case {
         Case::Support => {
             app.init_resource::<ConfigReceived>()
                 .add_observer(on_game_config_received)
@@ -425,16 +451,8 @@ fn setup(app: &mut App, center: WorldVec2, #[allow(unused)] speed: f32, bullet: 
 
 /// Fire one bullet towards the wreck
 fn fire_bullet(_: On<GameConfigReceived>, bullet: Res<Bullet>, mut commands: Commands) {
-    let mod_ = Mod::load(
-        &PathBuf::from("mods").join(Args::parse_from(crate::args()).mod_),
-        None,
-    )
-    .unwrap();
-    let Bullet(from, to) = *bullet;
-
-    commands.trigger(CenterCameraOn(to.to_vec2()));
-    let spawn =
-        utils::Firing::weapon1(&mod_).spawn(1, from, vec![utils::direction(from, to)], Side::A);
+    commands.trigger(CenterCameraOn(bullet.to));
+    let spawn = bullet.spawn.clone();
     commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
 }
 
@@ -555,19 +573,9 @@ fn world_persist_test(
 
 /// Fire an explosion near the BrickWall square
 #[cfg(feature = "debug")]
-fn explosion_alter_wall(_: On<GameConfigReceived>, mut commands: Commands) {
-    let mod_ = Mod::load(
-        &PathBuf::from("mods").join(Args::parse_from(crate::args()).mod_),
-        None,
-    )
-    .unwrap();
-    let shell = mod_
-        .shell_from_name("Destruction Only (10 meters)")
-        .unwrap()
-        .index();
-
+fn explosion_alter_wall(_: On<GameConfigReceived>, shell: Res<WallShell>, mut commands: Commands) {
     commands.trigger(CenterCameraOn(WALL_POSITION));
-    let explosion = ToServer::DebugExplosion(shell, WALL_POSITION);
+    let explosion = ToServer::DebugExplosion(shell.0, WALL_POSITION);
     commands.trigger(ToServerEvent(explosion));
 }
 

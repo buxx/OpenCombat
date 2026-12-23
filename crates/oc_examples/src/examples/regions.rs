@@ -22,7 +22,6 @@ use oc_battle_gui::{
         input::{individual::InsertIndividualEvent, projectile::InsertProjectileEvent},
         projectile::ForgotProjectile,
     },
-    network::output::ToServerEvent,
     states::Game,
 };
 use oc_individual::{IndividualIndex, order::Order};
@@ -79,6 +78,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     let individuals = individuals(&w, &args);
     let squads = squads(&individuals, &args);
+    let projectiles = projectiles(args.case, &mod__);
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
 
     let example = run::Example::builder()
@@ -88,7 +88,10 @@ pub fn main() -> Result<(), anyhow::Error> {
         .regions_height(2)
         .region_width(10)
         .region_height(10)
-        .install(Box::new(install))
+        .install(Box::new({
+            let args = args.clone();
+            move |app| install(app, &args, projectiles.clone())
+        }))
         .snapshot(snapshot)
         .test_app_exit_code(args.test)
         .mute(args.test);
@@ -129,20 +132,25 @@ static SUCCESS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Resource, Default)]
 struct State {
+    timeout: Duration,
     success: Option<Instant>,
     individuals: Vec<IndividualIndex>,
     projectiles: Vec<ProjectileId>,
 }
 
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
-
+fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
     if args.test {
         app.add_systems(Update, test_tracker);
     }
 
-    app.init_resource::<State>()
-        .add_observer(on_first_ingame_enter);
+    app.insert_resource(State {
+        timeout: args.timeout(),
+        ..default()
+    })
+    .add_observer(|_: On<FirstIngameEnter>, mut commands: Commands| {
+        commands.trigger(GoToPoint(WorldVec2::new(250., 250.)));
+    });
+    utils::send_on_first_ingame(app, projectiles);
 
     match args.case {
         TestCase::ProjectileMoveIn => {
@@ -162,9 +170,8 @@ fn install(app: &mut bevy::app::App) {
 }
 
 fn test_tracker(mut commands: Commands, game: Res<Game>, state: ResMut<State>, w: Res<Wcfg>) {
-    let args = Args::parse_from(crate::args());
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
-    let timeout = args.timeout().div_f32(speed);
+    let timeout = state.timeout.div_f32(speed);
     if game.started.elapsed() > timeout
         || state
             .success
@@ -175,25 +182,21 @@ fn test_tracker(mut commands: Commands, game: Res<Game>, state: ResMut<State>, w
     }
 }
 
-fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
-    let args = Args::parse_from(crate::args());
-    let mod_ = Mod::load(&PathBuf::from(MOD), None).unwrap();
-    let firing = Firing::weapon1(&mod_);
-
-    let from = match args.case {
+/// Projectile fired at game start
+fn projectiles(case: TestCase, mod_: &Mod) -> Vec<ToServer> {
+    let from = match case {
         TestCase::ProjectileMoveIn => Some([450., 248., 8.5]),
         TestCase::ProjectileMoveOut => Some([250., 248., 8.5]),
         TestCase::IndividualMoveIn | TestCase::IndividualMoveOut | TestCase::IndividualAtCross => {
             None
         }
     };
-    if let Some(from) = from {
+    from.map(|from| {
         let directions = vec![direction(from, [100., 248., 8.5])];
-        let spawn = firing.spawn(1, from, directions, Side::A);
-        commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
-    }
-
-    commands.trigger(GoToPoint(WorldVec2::new(250., 250.)));
+        ToServer::ExplodeProjectile(Firing::weapon1(mod_).spawn(1, from, directions, Side::A))
+    })
+    .into_iter()
+    .collect()
 }
 
 fn on_insert_projectile(event: On<InsertProjectileEvent>, mut state: ResMut<State>) {

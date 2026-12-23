@@ -39,7 +39,7 @@ struct Args {
     mod_: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy, ValueEnum)]
+#[derive(Debug, Clone, Copy, ValueEnum, Resource)]
 enum Case {
     /// Individual (our side) enter an interior show this interior
     Enter,
@@ -279,8 +279,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     let individuals = individuals(&w, &tiles, &args);
     let squads = squads(&individuals, &args);
-    let snapshot =
-        SnapshotBuilder::fight(tiles, individuals, squads).build(w, &loaded.mod_)?;
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads).build(w, &loaded.mod_)?;
 
     let example = run::Example::builder()
         .world(map)
@@ -289,7 +288,7 @@ pub fn main() -> Result<(), anyhow::Error> {
         .test_app_exit_code(args.test)
         .mute(args.test);
 
-    let example = example.install(Box::new(install));
+    let example = example.install(Box::new(move |app| install(app, &args)));
 
     example.build().run()?;
 
@@ -356,9 +355,8 @@ fn squads(
     }
 }
 
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
-
+fn install(app: &mut bevy::app::App, args: &Args) {
+    app.insert_resource(args.case);
     let camera = WorldVec2::from(args.case.camera());
     app.add_observer(move |_: On<GameConfigReceived>, mut commands: Commands| {
         commands.trigger(CenterCameraOn(camera));
@@ -395,6 +393,7 @@ fn fire_explosion(
     mut fired: ResMut<Fired>,
     individuals: Query<&oc_battle_gui::entity::individual::IndividualIndex>,
     g: Res<GameConfig>,
+    case: Res<Case>,
 ) {
     use oc_battle_gui::network::output::ToServerEvent;
     use oc_network::ToServer;
@@ -409,7 +408,7 @@ fn fire_explosion(
 
     let_some!(g = &g.0, return);
     let start = *start.get_or_insert_with(std::time::Instant::now);
-    let explosions = Args::parse_from(crate::args()).case.explosions(g.w.speed());
+    let explosions = case.explosions(g.w.speed());
     fired.frames_since_last = fired.frames_since_last.saturating_add(1);
     while let Some((delay, shell, position)) = explosions.get(fired.count) {
         if start.elapsed() < *delay {
@@ -451,16 +450,14 @@ fn explosion_protected_test(
     mut test: ResMut<ExplosionProtectedTest>,
     g: Res<GameConfig>,
     fired_: Res<Fired>,
+    case: Res<Case>,
     individuals: Query<(
         &oc_battle_gui::entity::individual::IndividualIndex,
         &oc_battle_gui::ingame::individual::Status,
     )>,
 ) {
     let_some!(g = &g.0, return);
-    let expected = Args::parse_from(crate::args())
-        .case
-        .individual_positions()
-        .len();
+    let expected = case.individual_positions().len();
     if individuals.iter().count() < expected {
         return;
     }
@@ -469,7 +466,6 @@ fn explosion_protected_test(
     let dead = individuals
         .iter()
         .any(|(_, status)| matches!(status.0, oc_individual::Status::Dead));
-    let case = Args::parse_from(crate::args()).case;
     let all_fired = fired_.count == case.explosions(g.w.speed()).len()
         && fired_.frames_since_last >= MIN_FRAMES_AFTER_LAST_EXPLOSION;
     let elapsed = all_fired && fired.elapsed() > case.test_duration(g.w.speed());
@@ -477,7 +473,7 @@ fn explosion_protected_test(
         return;
     }
 
-    if dead == Args::parse_from(crate::args()).case.expect_dead() {
+    if dead == case.expect_dead() {
         println!("✅ Success !");
         commands.write_message(bevy::app::AppExit::from_code(0));
     } else {
@@ -498,12 +494,12 @@ fn test_interior_visibility(
     g: Res<GameConfig>,
     query: Query<(&Interior, &Visibility)>,
     state: Res<State>,
+    case: Res<Case>,
 ) {
     let_some!(g = &g.0, return);
     let speed = g.w.speed();
-    let args = Args::parse_from(crate::args());
 
-    let timeout = match args.case {
+    let timeout = match *case {
         Case::Enter | Case::Out => Duration::from_secs(10),
         _ => return,
     }
@@ -512,7 +508,7 @@ fn test_interior_visibility(
     // test, and let time to (maybe slow) app start and rendering
     .max(Duration::from_secs(15));
 
-    if match args.case {
+    if match *case {
         Case::Enter => query.iter().any(|(_, v)| matches!(v, Visibility::Visible)),
         Case::Out => {
             state.start.elapsed().as_secs_f32() > 2. / speed

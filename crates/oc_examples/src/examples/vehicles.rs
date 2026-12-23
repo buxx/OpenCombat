@@ -8,7 +8,6 @@ use crate::{
     utils::{self, Firing, Loaded},
 };
 use clap::{Parser, ValueEnum};
-use oc_battle_gui::{ingame::FirstIngameEnter, network::output::ToServerEvent};
 use oc_individual::{IndividualIndex, order::Order};
 use oc_mod::{Mod, vehicle::CrewRole};
 use oc_network::ToServer;
@@ -215,12 +214,21 @@ pub fn main() -> Result<(), anyhow::Error> {
     individuals.extend(enemies(w, &tiles, &args));
     let squads = squads(&individuals, &tanks, &args);
     let vehicles = vehicles(w, &tiles, mod__, &tanks);
-    let projectiles = projectiles(w, &tiles, mod__, &args);
+    // Projectiles and explosions sent at game start
+    #[allow(unused_mut)]
+    let mut fire: Vec<_> = projectiles(w, &tiles, mod__, &args)
+        .into_iter()
+        .map(ToServer::ExplodeProjectile)
+        .collect();
     #[cfg(feature = "debug")]
-    let (explosions, shell) = (
-        explosions(&args),
-        mod__.shell_from_name(TF_SHELL).unwrap().index(),
-    );
+    {
+        let shell = mod__.shell_from_name(TF_SHELL).unwrap().index();
+        fire.extend(
+            explosions(&args)
+                .into_iter()
+                .map(|position| ToServer::DebugExplosion(shell, position)),
+        );
+    }
     #[cfg(feature = "test")]
     let obstacles = obstacles(&tiles, mod__);
     let snapshot = SnapshotBuilder::fight(tiles, individuals, squads)
@@ -237,31 +245,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let example = example.install({
         let args = args.clone();
         Box::new(move |app: &mut bevy::app::App| {
-            if !projectiles.is_empty() {
-                let projectiles = projectiles.clone();
-                app.add_observer(
-                    move |_: bevy::prelude::On<FirstIngameEnter>,
-                          mut commands: bevy::prelude::Commands| {
-                        for spawn in projectiles.clone() {
-                            commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
-                        }
-                    },
-                );
-            }
-
-            #[cfg(feature = "debug")]
-            if !explosions.is_empty() {
-                let explosions = explosions.clone();
-                app.add_observer(
-                    move |_: bevy::prelude::On<FirstIngameEnter>,
-                          mut commands: bevy::prelude::Commands| {
-                        for position in explosions.clone() {
-                            let explosion = ToServer::DebugExplosion(shell, position);
-                            commands.trigger(ToServerEvent(explosion));
-                        }
-                    },
-                );
-            }
+            utils::send_on_first_ingame(app, fire.clone());
 
             #[cfg(feature = "test")]
             if args.test {

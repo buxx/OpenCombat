@@ -2,7 +2,6 @@
 
 use std::{
     path::PathBuf,
-    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -13,11 +12,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use oc_battle_gui::{
-    ingame::{FirstIngameEnter, individual::Status},
-    network::output::ToServerEvent,
-    states::Game,
-};
+use oc_battle_gui::{ingame::individual::Status, states::Game};
 use oc_individual::{
     INDIVIDUAL_PRONE_VOLUME_WIDTH, IndividualIndex, order::Order, squad::SquadFormation,
 };
@@ -62,13 +57,17 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     } = Loaded::new(&mod_, &map)?;
     // Individuals are built with the default geo pixels per meters
     let (individuals, squads) = individuals(&args, &w);
+    let projectiles = projectiles(args.case, &mod__);
     let w = w.with_geo_pixels_per_meters(5.0);
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
 
     let example = run::Example::builder()
         .world(map)
         .mod_(mod_)
-        .install(Box::new(install))
+        .install(Box::new({
+            let args = args.clone();
+            move |app| install(app, &args, projectiles.clone())
+        }))
         .test_app_exit_code(args.test)
         .mute(args.test)
         .snapshot(snapshot);
@@ -158,9 +157,7 @@ fn individuals(
     (individuals, squads)
 }
 
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
-
+fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
     if args.test {
         let (expected_status, expected_duration, timeout) = match args.case {
             TestCase::SamePixel | TestCase::InVolume | TestCase::DifferentTile => (
@@ -178,6 +175,8 @@ fn install(app: &mut bevy::app::App) {
         app.add_systems(
             Update,
             move |mut commands: Commands,
+                  // Instant since which individual is in expected status
+                  mut status_as_expected_since: Local<Option<Instant>>,
                   game: Res<Game>,
                   w: Res<Wcfg>,
                   individuals: Query<
@@ -190,29 +189,10 @@ fn install(app: &mut bevy::app::App) {
                 // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
                 let timeout = timeout.div_f32(speed).max(Duration::from_secs(5));
 
-                // Store instant where individual is in expected status
-                static STATUS_AS_EXPECTED_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
-
-                let mut status_as_expected_since = STATUS_AS_EXPECTED_SINCE.lock().unwrap();
-
-                let status_as_expected = individuals
-                    .iter()
-                    .find(|status| status.0 == expected_status)
-                    .is_some();
-
-                match *status_as_expected_since {
-                    Some(_) => {
-                        // Status is still not or not anymore in expected status, keep or reset instant to None
-                        if !status_as_expected {
-                            *status_as_expected_since = None;
-                        }
-                    }
-                    None => {
-                        // Status just switched to expected, store the instant
-                        if status_as_expected {
-                            *status_as_expected_since = Some(Instant::now());
-                        }
-                    }
+                if individuals.iter().any(|status| status.0 == expected_status) {
+                    status_as_expected_since.get_or_insert_with(Instant::now);
+                } else {
+                    *status_as_expected_since = None;
                 }
 
                 if (*status_as_expected_since)
@@ -231,16 +211,14 @@ fn install(app: &mut bevy::app::App) {
         );
     }
 
-    app.add_observer(on_first_ingame_enter);
+    utils::send_on_first_ingame(app, projectiles);
 }
 
-fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
-    let args = Args::parse_from(crate::args());
-    let mod_ = Mod::load(&PathBuf::from("mods/tests1"), None).unwrap();
-    let firing = Firing::weapon1(&mod_);
-
+/// Projectiles fired at game start
+fn projectiles(case: TestCase, mod_: &Mod) -> Vec<ToServer> {
+    let firing = Firing::weapon1(mod_);
     let body_height = INDIVIDUAL_PRONE_VOLUME_WIDTH.0 * 5.0;
-    let projectiles = match args.case {
+    let projectiles = match case {
         TestCase::SamePixel
         | TestCase::InVolume
         | TestCase::DifferentTile
@@ -254,8 +232,11 @@ fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
         )],
     };
 
-    for (start, end) in projectiles {
-        let spawn = firing.spawn(1, start, vec![direction(start, end)], Side::B);
-        commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
-    }
+    projectiles
+        .into_iter()
+        .map(|(start, end)| {
+            let spawn = firing.spawn(1, start, vec![direction(start, end)], Side::B);
+            ToServer::ExplodeProjectile(spawn)
+        })
+        .collect()
 }

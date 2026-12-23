@@ -53,7 +53,7 @@ use tests::{
 #[cfg(feature = "test")]
 const AFTER_SUCCESS_WAIT: Duration = Duration::from_secs(1);
 
-#[derive(Parser, Debug, Clone)]
+#[derive(Parser, Debug, Clone, Resource)]
 #[command(version, about, long_about = None)]
 struct Args {
     #[arg()]
@@ -222,7 +222,10 @@ pub fn main() -> Result<(), anyhow::Error> {
         .mute(args.test);
 
     #[cfg(feature = "test")]
-    let example = example.install(Box::new(install));
+    let example = example.install(Box::new({
+        let args = args.clone();
+        move |app| install(app, &args)
+    }));
 
     example.build().run()?;
 
@@ -441,8 +444,8 @@ impl State {
 }
 
 #[cfg(feature = "test")]
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
+fn install(app: &mut bevy::app::App, args: &Args) {
+    app.insert_resource(args.clone());
     if !args.test {
         return;
     }
@@ -519,9 +522,9 @@ fn test_tracker(
     state: Res<State>,
     w: Res<Wcfg>,
     mut exiting: Local<bool>,
+    args: Res<Args>,
 ) {
     oc_utils::true_!(!*exiting, return);
-    let args = Args::parse_from(crate::args());
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
     // Large minimal timeout: success is detected as soon as it happens
     let timeout = args
@@ -642,11 +645,11 @@ fn tracking(
     w: Res<Wcfg>,
     g: Res<GameConfig>,
     world: Res<World>,
+    args: Res<Args>,
 ) {
     let_some!(w = &w.0, return);
     let_some!(g = &g.0, return);
     oc_utils::true_!(state.success.is_none() && state.failure.is_none(), return);
-    let args = Args::parse_from(crate::args());
     let ctx = Context {
         w,
         mod_: &g.mod_,

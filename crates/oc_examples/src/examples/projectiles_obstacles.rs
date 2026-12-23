@@ -9,11 +9,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use oc_battle_gui::{
-    ingame::FirstIngameEnter,
-    network::output::ToServerEvent,
-    states::{Game, GameConfig},
-};
+use oc_battle_gui::states::{Game, GameConfig};
 use oc_individual::{Individual, IndividualIndex, order::Order, squad::Squad};
 use oc_mod::Mod;
 use oc_network::ToServer;
@@ -69,12 +65,16 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let (individuals, squads) = individuals_and_squads(&args, &w, &mod__);
+    let projectiles = projectiles(args.case, &mod__);
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
 
     let example = run::Example::builder()
         .world(map)
         .mod_(mod_)
-        .install(Box::new(install))
+        .install(Box::new({
+            let args = args.clone();
+            move |app| install(app, &args, projectiles.clone())
+        }))
         .snapshot(snapshot)
         .test_app_exit_code(args.test)
         .mute(args.test)
@@ -174,15 +174,14 @@ fn individuals_and_squads(
     }
 }
 
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
-
+fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
     if args.test {
+        let case = args.case;
         app.add_systems(
             Update,
-            |mut commands: Commands, game: Res<Game>, g: Res<GameConfig>| {
+            move |mut commands: Commands, game: Res<Game>, g: Res<GameConfig>| {
                 let_some!(g = &g.0, return);
-                let timeout = match Args::parse_from(crate::args()).case {
+                let timeout = match case {
                     TestCase::IndividualShotTraverseVolume => Duration::from_secs(15),
                     TestCase::IndividualShotBlockedByVolume => Duration::from_secs(30),
                     _ => Duration::from_secs(5),
@@ -196,16 +195,14 @@ fn install(app: &mut bevy::app::App) {
         );
     }
 
-    app.add_observer(on_first_ingame_enter);
+    utils::send_on_first_ingame(app, projectiles);
 }
 
-fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
-    let args = Args::parse_from(crate::args());
-    let mod_ = Mod::load(&PathBuf::from(MOD), None).unwrap();
-
+/// Projectiles fired at game start
+fn projectiles(case: TestCase, mod_: &Mod) -> Vec<ToServer> {
     // Weapon2 and Weapon3 fire Weapon1 ammunition (and shot, for Weapon2)
-    let weapon = |name| mod_.weapons.iter().find(|w| w.name() == name).unwrap();
-    let firing1 = Firing::weapon1(&mod_);
+    let weapon = |name| mod_.weapon_from_name(name).unwrap();
+    let firing1 = Firing::weapon1(mod_);
     let firing2 = Firing {
         weapon: weapon("Weapon2").index(),
         ..firing1
@@ -223,7 +220,7 @@ fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
     };
 
     // Projectiles: firing, repeat, from and to (ten directions)
-    let projectiles = match args.case {
+    let projectiles = match case {
         TestCase::MultipleAgainstHill => vec![
             (firing1, 10, [70., 60., 8.5], [100., 60., 8.5]),
             (firing2, 10, [70., 65., 8.5], [100., 65., 8.5]),
@@ -243,8 +240,11 @@ fn on_first_ingame_enter(_: On<FirstIngameEnter>, mut commands: Commands) {
         }
     };
 
-    for (firing, repeat, from, to) in projectiles {
-        let spawn = firing.spawn(repeat, from, vec![direction(from, to); 10], Side::A);
-        commands.trigger(ToServerEvent(ToServer::ExplodeProjectile(spawn)));
-    }
+    projectiles
+        .into_iter()
+        .map(|(firing, repeat, from, to)| {
+            let spawn = firing.spawn(repeat, from, vec![direction(from, to); 10], Side::A);
+            ToServer::ExplodeProjectile(spawn)
+        })
+        .collect()
 }

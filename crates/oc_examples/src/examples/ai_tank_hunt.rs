@@ -67,11 +67,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let map = PathBuf::from(MAP);
     let loaded = Loaded::new(&mod_, &map)?;
     let tiles = loaded.tiles(&loaded.w)?;
-    let Loaded {
-        mod_: mod__,
-        w,
-        ..
-    } = loaded;
+    let Loaded { mod_: mod__, w, .. } = loaded;
 
     let individuals = individuals(&w, &mod__, &tiles);
     let squads = squads(&individuals);
