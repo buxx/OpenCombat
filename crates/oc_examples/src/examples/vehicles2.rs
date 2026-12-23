@@ -223,7 +223,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let center = center(&tanks, &individuals);
     #[cfg(feature = "test")]
     let expect = test::Expect::new(mod__, &tanks, &individuals, &vehicles);
-    let snapshot = SnapshotBuilder::fight(loaded.map.clone(), individuals, squads)
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_vehicles(vehicles)
         .build(w.clone(), mod__)?;
 

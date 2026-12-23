@@ -35,7 +35,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     roots.ensure_server_dirs()?;
     let static_ = StaticSource::Remote(32000);
-    let snapshot = SnapshotBuilder::fight(map.clone(), vec![], vec![]).build(w.clone(), &mod__)?;
+    let snapshot = SnapshotBuilder::fight(map.tiles(&w, &mod__)?, vec![], vec![]).build(w.clone(), &mod__)?;
     let config = ServerConfig::builder()
         .world(world.clone())
         .mod_(mod_.clone())
@@ -74,8 +74,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let firing = Firing::weapon1(&mod__);
 
-    let right = map.width().unwrap() as f32 * w.geo_pixels_per_tile() as f32;
-    let bottom = map.height().unwrap() as f32 * w.geo_pixels_per_tile() as f32;
+    let right = w.world_width_pixels() as f32;
+    let bottom = w.world_height_pixels() as f32;
 
     let mut counter = 0;
     loop {

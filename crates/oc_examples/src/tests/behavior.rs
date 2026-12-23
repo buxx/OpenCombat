@@ -45,7 +45,7 @@ pub fn run(
     let mod_ = PathBuf::from("mods/tests1");
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
-    let (mod__, map_) = (&loaded.mod_, loaded.map.clone());
+    let mod__ = &loaded.mod_;
     // Shorter stun than default, to keep examples fast
     let w = loaded.w.clone().with_stun_recovery(PerSeconds(Stun(51.0)));
     let tiles = loaded.tiles(&w)?;
@@ -59,7 +59,7 @@ pub fn run(
         individuals.push(individual(&w, &tiles, Side::B, *position, &[]));
         squads.push(squad(Side::B, *position, orders, vec![i]));
     }
-    let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, mod__)?;
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads).build(w, mod__)?;
 
     let example = run::Example::builder()
         .world(map)

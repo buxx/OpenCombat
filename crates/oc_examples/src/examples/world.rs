@@ -263,7 +263,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     });
 
-    let mut builder = SnapshotBuilder::fight(map, individuals, squads)
+    let mut builder = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_phase(phase)
         .with_supports(supports);
     if matches!(

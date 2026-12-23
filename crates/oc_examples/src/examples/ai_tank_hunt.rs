@@ -69,15 +69,15 @@ pub fn main() -> Result<(), anyhow::Error> {
     let tiles = loaded.tiles(&loaded.w)?;
     let Loaded {
         mod_: mod__,
-        map: map_,
         w,
         ..
     } = loaded;
 
     let individuals = individuals(&w, &mod__, &tiles);
     let squads = squads(&individuals);
-    let snapshot = SnapshotBuilder::fight(map_, individuals, squads)
-        .with_vehicles(vec![tank(&w, &mod__, &tiles)])
+    let tank = tank(&w, &mod__, &tiles);
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads)
+        .with_vehicles(vec![tank])
         .build(w, &mod__)?;
 
     let example = run::Example::builder()

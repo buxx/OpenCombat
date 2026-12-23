@@ -184,7 +184,6 @@ pub fn main() -> Result<(), anyhow::Error> {
     let tiles = loaded.tiles(&loaded.w)?;
     let Loaded {
         mod_: mod__,
-        map: map_,
         w,
         ..
     } = loaded;
@@ -248,7 +247,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let individuals = individuals(&w, &mod__, &args);
     let squads = squads(&individuals, &args);
     let vehicles = vehicles(&w, &mod__, &tiles, &args);
-    let snapshot = SnapshotBuilder::fight(map_, individuals, squads)
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_vehicles(vehicles)
         .build(w, &mod__)?;
 

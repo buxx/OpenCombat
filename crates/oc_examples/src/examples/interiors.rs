@@ -280,7 +280,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let individuals = individuals(&w, &tiles, &args);
     let squads = squads(&individuals, &args);
     let snapshot =
-        SnapshotBuilder::fight(loaded.map, individuals, squads).build(w, &loaded.mod_)?;
+        SnapshotBuilder::fight(tiles, individuals, squads).build(w, &loaded.mod_)?;
 
     let example = run::Example::builder()
         .world(map)

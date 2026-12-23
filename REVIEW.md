@@ -1,3 +1,2 @@
-- claude/crate-simplification-suggestion-d6ae35
 - claude/simplify-oc-examples
 - claude/projectile-bounce-probability-12752b

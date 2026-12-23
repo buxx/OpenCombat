@@ -223,7 +223,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     );
     #[cfg(feature = "test")]
     let obstacles = obstacles(&tiles, mod__);
-    let snapshot = SnapshotBuilder::fight(loaded.map.clone(), individuals, squads)
+    let snapshot = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_vehicles(vehicles)
         .build(w.clone(), mod__)?;
 
