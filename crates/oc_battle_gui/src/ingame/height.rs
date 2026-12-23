@@ -1,25 +1,23 @@
-use std::f32::consts::PI;
+// WARNING: massively rewroted with AI module
+use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::color::palettes::css::WHITE;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
+use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use bevy_heightmap::{HeightMap, HeightMapPlugin, ValueFunctionHeightMap};
 use oc_geo::region::{RegionXy, WorldRegionIndex};
 use oc_geo::tile::{TileXy, WorldTileIndex};
-use oc_physics::Physic;
-use oc_physics::volume::Volume;
 use oc_root::files::File;
 use oc_root::geo::{ScreenVec3, WorldVec3};
-use oc_root::y::{V, Y};
 use oc_root::{Wcfg, WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::d2::Xy;
 use oc_utils::{let_ok, let_some};
 
-use crate::ingame::InGameState;
-use crate::states::{AppState, GameConfig};
+use crate::ingame::{InGameState, QuitHeightMap};
+use crate::states::{AppState, GameConfig, PointerIn};
 use crate::world::World;
-
-// WARNING: this module is experimental and essentially based on AI help
 
 pub struct HeightPlugin;
 
@@ -29,6 +27,12 @@ pub struct Spawn(pub Vec2);
 #[derive(Component, Default)]
 struct Height {}
 
+/// A region terrain mesh. `z_pixels` is the real (not exaggerated) relief height of the region.
+#[derive(Component)]
+struct Terrain {
+    z_pixels: f32,
+}
+
 /// Marker for the mouse cursor indicator circle
 #[derive(Component)]
 pub struct CursorCircle;
@@ -37,24 +41,107 @@ pub struct CursorCircle;
 #[derive(Resource, Default)]
 pub struct CursorWorldPos(pub Option<ScreenVec3>);
 
+/// Vertical exaggeration of the terrain relief (real relief is very flat compared to map size)
+#[derive(Resource)]
+pub struct ZScale(pub f32);
+
+impl Default for ZScale {
+    fn default() -> Self {
+        Self(DEFAULT_Z_SCALE)
+    }
+}
+
+const DEFAULT_Z_SCALE: f32 = 3.;
+const MIN_Z_SCALE: f32 = 1.;
+const MAX_Z_SCALE: f32 = 20.;
+
+const DEFAULT_PITCH: f32 = 50. * PI / 180.;
+const MIN_PITCH: f32 = 10. * PI / 180.;
+const MAX_PITCH: f32 = 89.5 * PI / 180.;
+const MIN_DISTANCE: f32 = 30.;
+const MAX_DISTANCE: f32 = 50_000.;
+const FOV: f32 = PI / 4.;
+
+/// Classic "map viewer" camera: it looks at a `target` point on the ground from `distance`,
+/// turned around the vertical axis by `yaw` (0 = looking north) and tilted by `pitch`
+/// (angle above the horizon: 90° = top-down). Never rolls.
+#[derive(Component, Debug, Clone)]
+pub struct OrbitCamera {
+    pub target: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    default_distance: f32,
+}
+
+impl OrbitCamera {
+    fn new(target: Vec3, distance: f32) -> Self {
+        Self {
+            target,
+            yaw: 0.,
+            pitch: DEFAULT_PITCH,
+            distance,
+            default_distance: distance,
+        }
+    }
+
+    /// Ground direction the camera looks at
+    fn forward(&self) -> Vec3 {
+        Vec3::new(self.yaw.sin(), self.yaw.cos(), 0.)
+    }
+
+    /// Ground direction at the right of the screen
+    fn right(&self) -> Vec3 {
+        Vec3::new(self.yaw.cos(), -self.yaw.sin(), 0.)
+    }
+
+    fn transform(&self) -> Transform {
+        let offset = -self.forward() * self.pitch.cos() + Vec3::Z * self.pitch.sin();
+        // Camera looks at -Z with +Y up: tilt it toward the horizon, then turn it around Z
+        let rotation =
+            Quat::from_rotation_z(-self.yaw) * Quat::from_rotation_x(FRAC_PI_2 - self.pitch);
+        Transform::from_translation(self.target + offset * self.distance).with_rotation(rotation)
+    }
+
+    /// World units covered by one window pixel at target distance
+    fn units_per_pixel(&self, window_height: f32) -> f32 {
+        2. * self.distance * (FOV / 2.).tan() / window_height.max(1.)
+    }
+
+    fn reset(&mut self) {
+        self.yaw = 0.;
+        self.pitch = DEFAULT_PITCH;
+        self.distance = self.default_distance;
+    }
+}
+
 impl Plugin for HeightPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((HeightMapPlugin, MeshPickingPlugin))
+        // NOTE: no MeshPickingPlugin: cursor position is computed by `update_cursor_world_pos`
+        app.add_plugins(HeightMapPlugin)
+            .init_resource::<ZScale>()
             .add_observer(on_spawn)
+            .add_observer(on_quit)
             .add_systems(
                 Update,
                 (
                     control_camera3d,
+                    apply_z_scale,
                     update_cursor_world_pos,
                     update_cursor_circle_transform,
                 )
+                    .chain()
                     .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::Height)),
+            )
+            .add_systems(
+                EguiPrimaryContextPass,
+                help.run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::Height)),
             );
     }
 }
 
-// FIXME: if all tiles are z0, nothing display
 // FIXME: avoid blocking way of background + mesh generation by doing it in background and before real need
 #[allow(clippy::too_many_arguments)]
 fn on_spawn(
@@ -62,6 +149,7 @@ fn on_spawn(
     g: Res<GameConfig>,
     files: Res<crate::states::GuiFiles>,
     world: Res<World>,
+    z_scale: Res<ZScale>,
     asset_server: Res<AssetServer>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -113,7 +201,11 @@ fn on_spawn(
 
                 tiles
                     .get(&tile_i)
-                    .map(|tile| tile.z as f32 / z_max as f32)
+                    // A flat region (z_max == 0) would give 0/0 = NaN heights: nothing displayed
+                    .map(|tile| match z_max {
+                        0 => 0.,
+                        z_max => tile.z as f32 / z_max as f32,
+                    })
                     .unwrap_or_default()
             })
             .build_mesh(grid_size),
@@ -129,9 +221,11 @@ fn on_spawn(
         let y = region_.0.1 as f32 * height;
         let x = x + width / 2.;
         let y = y + height / 2.;
+        let z_pixels = g.w.z_to_pixels(z_max);
 
         commands.spawn((
             Height::default(),
+            Terrain { z_pixels },
             Mesh3d(mesh),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::WHITE,
@@ -144,114 +238,17 @@ fn on_spawn(
             })),
             Transform {
                 translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
-                scale: Vec3::new(width, height, g.w.z_to_pixels(z_max)),
-                // .extend(z_max as f32 * w.geo_meters_per_z.0 * w.geo_pixels_per_meters),
+                scale: Vec3::new(width, height, terrain_z_scale(z_pixels, z_scale.0)),
                 ..default()
             },
         ));
-
-        // tiles cubes
-        tracing::trace!(name = "ingame-height-on-spawn-tiles");
-        for (i, tile) in tiles {
-            let nature = g.mod_.nature(tile.nature);
-            let nature_z = nature.z.0;
-
-            if nature_z == 0.0 {
-                continue;
-            }
-
-            let xy = TileXy::from_(*i, &g.w);
-            let (x, y) = (
-                xy.0.0 * g.w.geo_pixels_per_tile() + g.w.geo_pixels_per_tile() / 2,
-                xy.0.1 * g.w.geo_pixels_per_tile() + g.w.geo_pixels_per_tile() / 2,
-            );
-            let z = tile.z_pixels(&g.w);
-            let alpha = nature.opacity.min(0.5);
-            let x_length = g.w.geo_pixels_per_tile() as f32;
-            let y_length = g.w.geo_pixels_per_tile() as f32;
-            let z_length = nature_z * g.w.geo_pixels_per_meters();
-            let x = x as f32;
-            let y = (y as f32).to_gui_y(&g.w);
-            tracing::trace!(
-                name = "ingame-height-on-spawn-tiles-tile",
-                x_length = x_length,
-                y_length = y_length,
-                z_length = z_length,
-                x = x,
-                y = y,
-                z = z
-            );
-            commands.spawn((
-                Mesh3d(meshes.add(Cuboid::new(x_length, y_length, z_length))),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: Color::srgba(0.5, 1.0, 0.5, alpha),
-                    alpha_mode: AlphaMode::AlphaToCoverage,
-                    ..default()
-                })),
-                Transform::from_xyz(x, y, z),
-            ));
-        }
-
-        // individuals cube
-        tracing::trace!(name = "ingame-height-on-spawn-individuals");
-        if let Some(individuals) = world.individuals.get(&region) {
-            for (tile, individuals) in individuals {
-                for (_, individual) in individuals {
-                    if let Some(tile) = tiles.get(tile) {
-                        let tile_xy = TileXy::from_(tile.i, &g.w);
-                        let x = tile_xy.0.0 as f32 * g.w.geo_pixels_per_tile() as f32;
-                        let y = tile_xy.0.1 as f32 * g.w.geo_pixels_per_tile() as f32;
-                        let y = y.to_gui_y(&g.w);
-                        let z = tile.z_pixels(&g.w);
-                        let ref_ = [x, y, z].into();
-                        let rotation = individual.gesture.rotation(V::Gui);
-                        for (volume, _, _) in individual.volumes(ref_, false, &g.w, &g.mod_) {
-                            let alpha = 1.0;
-                            if let Volume::Cube {
-                                x,
-                                y,
-                                z,
-                                width,
-                                height,
-                                depth,
-                            } = volume
-                            {
-                                let x_length = width;
-                                let y_length = height;
-                                let z_length = depth;
-                                let x = x + width / 2.0;
-                                let y = y + height / 2.0;
-                                let z = z + depth;
-                                tracing::trace!(
-                                    name = "ingame-height-on-spawn-individuals-individual",
-                                    x_length = x_length,
-                                    y_length = y_length,
-                                    z_length = z_length,
-                                    x = x,
-                                    y = y,
-                                    z = z
-                                );
-                                commands.spawn((
-                                    Mesh3d(meshes.add(Cuboid::new(width, height, depth))),
-                                    MeshMaterial3d(materials.add(StandardMaterial {
-                                        base_color: Color::srgba(0.0, 0.0, 1.0, alpha),
-                                        alpha_mode: AlphaMode::AlphaToCoverage,
-                                        ..default()
-                                    })),
-                                    Transform::from_xyz(x, y, z).with_rotation(rotation),
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
-        };
     }
 
     //
     let mesh = meshes.add(Annulus::new(0.9, 1.0).mesh().resolution(64).build());
 
     commands.spawn((
+        Height::default(),
         CursorCircle,
         Mesh3d(mesh),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -268,50 +265,102 @@ fn on_spawn(
 
     commands.insert_resource(CursorWorldPos::default());
 }
+
+/// Mesh z scale of a region terrain. A zero z scale would collapse the mesh normals (flat region).
+fn terrain_z_scale(z_pixels: f32, z_scale: f32) -> f32 {
+    (z_pixels * z_scale).max(1.)
+}
+
+fn on_quit(_: On<QuitHeightMap>, mut commands: Commands, heights: Query<Entity, With<Height>>) {
+    tracing::debug!("Despawn height map");
+    for entity in &heights {
+        commands.entity(entity).despawn();
+    }
+}
+
+fn apply_z_scale(z_scale: Res<ZScale>, mut terrains: Query<(&Terrain, &mut Transform)>) {
+    if !z_scale.is_changed() {
+        return;
+    }
+    for (terrain, mut transform) in &mut terrains {
+        transform.scale.z = terrain_z_scale(terrain.z_pixels, z_scale.0);
+    }
+}
+
 fn update_cursor_world_pos(
     windows: Query<&Window>,
     cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut cursor_pos: ResMut<CursorWorldPos>,
     w: Res<Wcfg>,
     world: Res<World>,
+    z_scale: Res<ZScale>,
 ) {
     let_ok!(window = windows.single(), return);
     let_ok!((camera, cam_transform) = cameras.single(), return);
+    let_some!(w = &w.0, return);
 
-    let Some(cursor_px) = window.cursor_position() else {
-        cursor_pos.0 = None;
-        return;
-    };
+    cursor_pos.0 = window
+        .cursor_position()
+        .and_then(|cursor| camera.viewport_to_world(cam_transform, cursor).ok())
+        .and_then(|ray| pick_terrain(ray, w, &world, z_scale.0))
+        .map(Into::into);
+}
 
-    let Ok(ray) = camera.viewport_to_world(cam_transform, cursor_px) else {
-        cursor_pos.0 = None;
-        return;
-    };
+/// Find where the ray hits the terrain by marching along it (tile by tile) in the band where relief can be,
+/// then refining by bisection.
+fn pick_terrain(ray: Ray3d, w: &WorldConfig, world: &World, z_scale: f32) -> Option<Vec3> {
+    const MAX_STEPS: usize = 20_000;
+    const REFINE_STEPS: usize = 10;
 
-    if ray.direction.z.abs() <= 1e-6 {
-        cursor_pos.0 = None;
-        return;
+    let dir = *ray.direction;
+    if dir.z >= -1e-6 {
+        return None;
     }
 
-    // --- Passe 1 : intersection avec Z = 0 pour estimer (x, y) ---
-    let t0 = (0.0_f32 - ray.origin.z) / ray.direction.z;
-    let approx_hit = ray.origin + ray.direction * t0;
-
-    // --- Récupère la vraie hauteur du terrain à (x, y) ---
-    let terrain_z = if let Some(cfg) = &w.0 {
-        sample_terrain_z(cfg, &world, &approx_hit.into())
-    } else {
-        0.0
+    let ground = |p: Vec3| sample_terrain_z(w, world, &p.into()) * z_scale;
+    let above = |t: f32| {
+        let p = ray.get_point(t);
+        p.z > ground(p)
     };
 
-    // --- Passe 2 : intersection avec Z = terrain_z ---
-    let t1 = (terrain_z - ray.origin.z) / ray.direction.z;
-    let hit = ray.origin + ray.direction * t1;
+    let top = w.z_to_pixels(u8::MAX) * z_scale;
+    let t_start = ((top - ray.origin.z) / dir.z).max(0.);
+    let t_end = (0. - ray.origin.z) / dir.z;
+    let step = w.geo_pixels_per_tile() as f32 / 2.;
 
-    cursor_pos.0 = Some(hit.into());
+    let mut previous = t_start;
+    let mut t = t_start;
+    for _ in 0..MAX_STEPS {
+        if t >= t_end {
+            t = t_end;
+        }
+        if !above(t) {
+            let (mut lo, mut hi) = (previous, t);
+            for _ in 0..REFINE_STEPS {
+                let mid = (lo + hi) / 2.;
+                if above(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let p = ray.get_point(hi);
+            return Some(Vec3::new(p.x, p.y, ground(p)));
+        }
+        if t >= t_end {
+            break;
+        }
+        previous = t;
+        t += step;
+    }
+
+    let p = ray.get_point(t_end);
+    Some(Vec3::new(p.x, p.y, 0.))
 }
+
 fn update_cursor_circle_transform(
     cursor_pos: Res<CursorWorldPos>,
+    cameras: Query<&OrbitCamera>,
     mut circle: Query<(&mut Transform, &mut Visibility), With<CursorCircle>>,
 ) {
     let Ok((mut transform, mut visibility)) = circle.single_mut() else {
@@ -324,7 +373,11 @@ fn update_cursor_circle_transform(
         }
         Some(pos) => {
             *visibility = Visibility::Inherited;
-            let radius = 5.0_f32;
+            // Keep the circle readable whatever the zoom
+            let radius = cameras
+                .single()
+                .map(|c| (c.distance * 0.01).clamp(3., 200.))
+                .unwrap_or(5.);
 
             // pos.z est déjà terrain_z, on ajoute juste l'offset anti z-fight
             transform.translation = ScreenVec3::new(pos.x, pos.y, pos.z + 0.5).into();
@@ -333,10 +386,16 @@ fn update_cursor_circle_transform(
     }
 }
 
-/// Optional: look up the terrain height at (x, y) the same way on_spawn does.
-/// If you don't need the circle to hug the terrain, just return 0.0.
+/// Terrain height (not exaggerated) at given position, 0.0 outside the known world.
 fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
     let pos = WorldVec3::from_(*pos, w);
+    if pos.x < 0.
+        || pos.y < 0.
+        || pos.x >= w.world_width_pixels() as f32
+        || pos.y >= w.world_height_pixels() as f32
+    {
+        return 0.;
+    }
     let (x, y) = (
         (pos.x / w.geo_pixels_per_tile() as f32) as u64,
         (pos.y / w.geo_pixels_per_tile() as f32) as u64,
@@ -352,79 +411,241 @@ fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
         .unwrap_or_default()
 }
 
-// WARNING: AI generated to remplace bevy_editor_cam
-/// Orthographic camera controls: right drag orbits around the point looked at on the z=0 plane,
-/// middle drag pans, wheel zooms.
+/// Map viewer controls:
+/// - left (or middle) drag: grab and move the map
+/// - right (or ctrl + left) drag: rotate (horizontal move) and tilt (vertical move)
+/// - wheel: zoom toward the cursor
+/// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
+/// - page up/down: relief exaggeration, home: reset view
+#[allow(clippy::too_many_arguments)]
 fn control_camera3d(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     buttons: Res<ButtonInput<MouseButton>>,
-    mut cameras: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pointer: Res<State<PointerIn>>,
+    time: Res<Time<Real>>,
+    window: Single<&Window>,
+    cursor: Res<CursorWorldPos>,
+    w: Res<Wcfg>,
+    world: Res<World>,
+    mut z_scale: ResMut<ZScale>,
+    mut cameras: Query<(&mut OrbitCamera, &mut Transform), With<Camera3d>>,
 ) {
-    const ORBIT_SPEED: f32 = 0.005;
-    const ZOOM_SPEED: f32 = 0.1;
+    const ROTATE_SPEED: f32 = 0.005; // radians per pixel
+    const ZOOM_SPEED: f32 = 0.15;
+    const KEY_MOVE_SPEED: f32 = 900.; // window pixels per second
+    const KEY_ROTATE_SPEED: f32 = 1.5; // radians per second
+    const Z_SCALE_SPEED: f32 = 1.5; // factor per second
 
-    for (mut transform, mut projection) in &mut cameras {
-        let Projection::Orthographic(ortho) = &mut *projection else {
-            continue;
-        };
+    let_some!(w = &w.0, return);
+    let dt = time.delta_secs();
+    let on_map = *pointer.get() == PointerIn::Battle;
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let rotating =
+        buttons.pressed(MouseButton::Right) || (buttons.pressed(MouseButton::Left) && ctrl);
+    let panning =
+        !rotating && (buttons.pressed(MouseButton::Middle) || buttons.pressed(MouseButton::Left));
 
-        if scroll.delta.y != 0. {
-            ortho.scale = (ortho.scale * (-scroll.delta.y * ZOOM_SPEED).exp()).clamp(0.05, 100.);
+    // Relief exaggeration
+    let mut z_factor = 1.;
+    if keys.pressed(KeyCode::PageUp) {
+        z_factor *= Z_SCALE_SPEED.powf(dt);
+    }
+    if keys.pressed(KeyCode::PageDown) {
+        z_factor /= Z_SCALE_SPEED.powf(dt);
+    }
+    if z_factor != 1. {
+        z_scale.0 = (z_scale.0 * z_factor).clamp(MIN_Z_SCALE, MAX_Z_SCALE);
+    }
+
+    for (mut orbit, mut transform) in &mut cameras {
+        let before = orbit.clone();
+        let units_per_pixel = orbit.units_per_pixel(window.height());
+
+        // Mouse
+        if on_map && motion.delta != Vec2::ZERO {
+            let delta = motion.delta;
+            if rotating {
+                orbit.yaw += delta.x * ROTATE_SPEED;
+                orbit.pitch += delta.y * ROTATE_SPEED;
+            } else if panning {
+                // Ground follows the cursor. Vertical screen moves cover more ground when camera is tilted.
+                let (right, forward) = (orbit.right(), orbit.forward());
+                let pitch_sin = orbit.pitch.sin().max(0.3);
+                orbit.target -= right * delta.x * units_per_pixel;
+                orbit.target += forward * delta.y * units_per_pixel / pitch_sin;
+            }
         }
 
-        let delta = motion.delta;
-        if delta == Vec2::ZERO {
-            continue;
+        if on_map && scroll.delta.y != 0. {
+            let distance = (orbit.distance * (-scroll.delta.y * ZOOM_SPEED).exp())
+                .clamp(MIN_DISTANCE, MAX_DISTANCE);
+            // Zoom toward the point under the cursor
+            if let Some(cursor) = cursor.0 {
+                let cursor: Vec3 = cursor.into();
+                let ratio = 1. - distance / orbit.distance;
+                let shift = (cursor - orbit.target) * Vec3::new(ratio, ratio, 0.);
+                orbit.target += shift;
+            }
+            orbit.distance = distance;
         }
 
-        if buttons.pressed(MouseButton::Middle) {
-            let offset = *transform.right() * -delta.x + *transform.up() * delta.y;
-            transform.translation += offset * ortho.scale;
-        } else if buttons.pressed(MouseButton::Right) {
-            let forward = transform.forward();
-            let pivot = if forward.z.abs() > 1e-4 {
-                transform.translation + *forward * (-transform.translation.z / forward.z)
-            } else {
-                transform.translation
-            };
-            let yaw = Quat::from_axis_angle(Vec3::Z, -delta.x * ORBIT_SPEED);
-            let pitch = Quat::from_axis_angle(*transform.right(), -delta.y * ORBIT_SPEED);
-            let rotation = yaw * pitch;
-            transform.translation = pivot + rotation * (transform.translation - pivot);
-            transform.rotation = rotation * transform.rotation;
+        // Keyboard
+        let mut move_ = Vec2::ZERO;
+        if keys.any_pressed([KeyCode::ArrowLeft, KeyCode::KeyA]) {
+            move_.x -= 1.;
+        }
+        if keys.any_pressed([KeyCode::ArrowRight, KeyCode::KeyD]) {
+            move_.x += 1.;
+        }
+        if keys.any_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) {
+            move_.y += 1.;
+        }
+        if keys.any_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) {
+            move_.y -= 1.;
+        }
+        if move_ != Vec2::ZERO && !ctrl {
+            let move_ = move_.normalize() * KEY_MOVE_SPEED * units_per_pixel * dt;
+            let (right, forward) = (orbit.right(), orbit.forward());
+            orbit.target += right * move_.x + forward * move_.y;
+        }
+        if keys.pressed(KeyCode::KeyQ) {
+            orbit.yaw -= KEY_ROTATE_SPEED * dt;
+        }
+        if keys.pressed(KeyCode::KeyE) {
+            orbit.yaw += KEY_ROTATE_SPEED * dt;
+        }
+        if keys.pressed(KeyCode::KeyR) {
+            orbit.pitch += KEY_ROTATE_SPEED * dt;
+        }
+        if keys.pressed(KeyCode::KeyF) && !ctrl {
+            orbit.pitch -= KEY_ROTATE_SPEED * dt;
+        }
+        if keys.just_pressed(KeyCode::Home) {
+            orbit.reset();
+        }
+
+        // Constraints
+        orbit.yaw = orbit.yaw.rem_euclid(2. * PI);
+        orbit.pitch = orbit.pitch.clamp(MIN_PITCH, MAX_PITCH);
+        orbit.target.x = orbit.target.x.clamp(0., w.world_width_pixels() as f32);
+        orbit.target.y = orbit.target.y.clamp(0., w.world_height_pixels() as f32);
+        // Orbit around the ground, not around z=0
+        let target = orbit.target;
+        orbit.target.z = sample_terrain_z(w, &world, &target.into()) * z_scale.0;
+
+        if orbit.target != before.target
+            || orbit.yaw != before.yaw
+            || orbit.pitch != before.pitch
+            || orbit.distance != before.distance
+            || transform.is_added()
+        {
+            *transform = orbit.transform();
         }
     }
 }
 
-pub fn setup_camera3d(commands: &mut Commands, center: &Vec2) {
-    let mut transform = Transform::from_xyz(0.0, 0.0, 1000.0).looking_at(Vec3::ZERO, Vec3::Y);
-    transform.translation.x = center.x;
-    transform.translation.y = center.y;
+fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
+    let_ok!(ctx = contexts.ctx_mut(), return);
+    egui::Area::new(egui::Id::new("height-help"))
+        .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(8., -8.))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.small(format!(
+                    "Relief x{:.1} (PgUp/PgDn) · Left drag: move · Right/Ctrl+left drag: rotate & tilt\n\
+                     Wheel: zoom · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset · F2: back",
+                    z_scale.0
+                ));
+            });
+        });
+}
+
+pub fn setup_camera3d(commands: &mut Commands, center: &Vec2, window_height: f32) {
+    // Same ground size as in the 2D view at the window center
+    let distance = (window_height / 2. / (FOV / 2.).tan()).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    let orbit = OrbitCamera::new(center.extend(0.), distance);
+    let transform = orbit.transform();
 
     commands.spawn((
         // Camera2d is despawned: egui windows must be displayed by this camera (see `spawn_camera2d`)
         bevy_egui::PrimaryEguiContext,
         Camera3d::default(),
-        Projection::Orthographic(OrthographicProjection {
-            scale: 1.0,
-            near: -100.0, // negative near lets you see meshes slightly in front of camera Z
-            far: 20000.0,
-            ..OrthographicProjection::default_3d()
+        Projection::Perspective(PerspectiveProjection {
+            fov: FOV,
+            near: 1.,
+            far: MAX_DISTANCE * 4.,
+            ..default()
         }),
+        AmbientLight {
+            brightness: 250.,
+            ..default()
+        },
+        orbit,
         transform,
     ));
 }
 
 pub fn setup_light3d(commands: &mut Commands) {
     commands.spawn((
-        Transform::from_xyz(0.0, 0.0, 1000.) // original light position
-            .with_rotation(Quat::from_axis_angle(Vec3::ONE, -PI / 6.)),
+        // Classic hillshade: sun from north-west, 40° above the horizon
+        Transform::from_xyz(-1., 1., 1.2).looking_at(Vec3::ZERO, Vec3::Z),
         DirectionalLight {
             color: WHITE.into(),
             illuminance: 4500.,
             shadow_maps_enabled: true,
             ..default()
         },
+        CascadeShadowConfigBuilder {
+            first_cascade_far_bound: 2_000.,
+            maximum_distance: 30_000.,
+            ..default()
+        }
+        .build(),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(a: Vec3, b: Vec3) {
+        assert!(a.distance(b) < 1e-4, "{a:?} != {b:?}");
+    }
+
+    #[test]
+    fn orbit_camera_looks_at_target() {
+        for yaw in [0., 0.7, PI, 4.] {
+            for pitch in [MIN_PITCH, DEFAULT_PITCH, MAX_PITCH] {
+                // Given
+                let mut orbit = OrbitCamera::new(Vec3::new(100., 200., 10.), 500.);
+                orbit.yaw = yaw;
+                orbit.pitch = pitch;
+
+                // When
+                let transform = orbit.transform();
+
+                // Then
+                let to_target = (orbit.target - transform.translation).normalize();
+                assert_close(*transform.forward(), to_target);
+                assert!((transform.translation.distance(orbit.target) - 500.).abs() < 1e-3);
+                // Never rolls: screen right stays horizontal and matches ground right
+                assert_close(*transform.right(), orbit.right());
+            }
+        }
+    }
+
+    #[test]
+    fn orbit_camera_default_looks_north() {
+        // Given
+        let orbit = OrbitCamera::new(Vec3::ZERO, 500.);
+
+        // When
+        let transform = orbit.transform();
+
+        // Then
+        let forward = transform.forward();
+        assert!(forward.y > 0. && forward.z < 0. && forward.x.abs() < 1e-5);
+    }
 }

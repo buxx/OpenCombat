@@ -320,7 +320,7 @@ pub fn on_switch_to_height_map(
 
     commands.entity(*camera2d).despawn();
     *ingame = NextState::Pending(InGameState::Height);
-    height::setup_camera3d(&mut commands, &center);
+    height::setup_camera3d(&mut commands, &center, height);
     height::setup_light3d(&mut commands);
 
     tracing::debug!("Set game state to height");
