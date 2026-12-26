@@ -206,7 +206,8 @@ impl Processor<'_> {
                 WorldTileIndex::try_from_pixels(target, w).and_then(|i| self.world.tile(i)),
             return (Gesture::body(BodyGesture::Prone(direction)), vec![])
         );
-        let tile_z = target_tile.z_pixels(w);
+        // Aim where individuals stand (interior last floor, if any)
+        let tile_z = target_tile.physic_z_pixels(w);
         // Individual own vehicle (when embarked) doesn't block the view
         let ignore = [individual.embarked.map(|(v, _)| v)];
         let at = self.path_objects(&ignore);

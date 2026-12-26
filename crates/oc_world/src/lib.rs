@@ -449,8 +449,14 @@ impl World {
         self.phase = value;
     }
 
+    /// Ground altitude (pixels) of tile `i`
     pub fn tile_z(&self, w: &WorldConfig, i: WorldTileIndex) -> f32 {
         self.tile(i).map(|t| t.z_pixels(w)).unwrap_or(0.)
+    }
+
+    /// Altitude (pixels) where individuals stand on tile `i` (see [`Tile::physic_z_pixels`])
+    pub fn physic_z(&self, w: &WorldConfig, i: WorldTileIndex) -> f32 {
+        self.tile(i).map(|t| t.physic_z_pixels(w)).unwrap_or(0.)
     }
 }
 

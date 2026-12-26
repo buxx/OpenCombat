@@ -63,7 +63,7 @@ pub trait Physic: Material {
     fn ignore_underground(&self) -> bool {
         false
     }
-    fn apply_z(&self, _: &WorldConfig) -> Option<f32> {
+    fn apply_z(&self, _: &WorldConfig, _kind: Option<MaterialKind>) -> Option<f32> {
         None
     }
     fn receive_z(&self) -> bool {
@@ -515,7 +515,7 @@ where
         }
 
         if self.receive_z
-            && let Some(z) = other.apply_z(self.w)
+            && let Some(z) = other.apply_z(self.w, self.kind)
         {
             self.apply_z = Some(z);
         }

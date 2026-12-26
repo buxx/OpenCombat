@@ -12,7 +12,8 @@ use oc_geo::tile::WorldTileIndex;
 use oc_mod::Mod;
 use oc_root::{
     DEFAULT_DECOR_DESTRUCTION_RESISTANCE, DEFAULT_INTERIOR_DESTRUCTION_RESISTANCE,
-    DEFAULT_INTERIOR_PENETRATION_PROTECT, WorldConfig, geo::WorldVec2,
+    DEFAULT_INTERIOR_FLOOR_HEIGHT, DEFAULT_INTERIOR_FLOORS, DEFAULT_INTERIOR_PENETRATION_PROTECT,
+    WorldConfig, geo::WorldVec2, physics::Meters,
 };
 use oc_utils::tileset::TILE_ID_PROPERTY_KEY;
 use tiled::{
@@ -28,6 +29,8 @@ const INTERIORS_IMAGE_LAYER_NAME: &str = "interiors_image";
 const PENETRATION_PROTECT_KEY: &str = "PENETRATION_PROTECT";
 const DESTRUCTION_ALTER_NATURES_KEY: &str = "DESTRUCTION_ALTER_NATURES";
 const DESTRUCTION_RESISTANCE_KEY: &str = "DESTRUCTION_RESISTANCE";
+const FLOORS_KEY: &str = "FLOORS";
+const FLOOR_HEIGHT_KEY: &str = "FLOOR_HEIGHT";
 const INTERIORS_ZONES_LAYER_NAME: &str = "interiors_zones";
 const SPAWN_ZONES_LAYER_NAME: &str = "spawn_zones";
 const PLACES_LAYER_NAME: &str = "places";
@@ -214,6 +217,18 @@ impl MapReader {
                             _ => None,
                         };
 
+                    let floors = match object.properties.get(FLOORS_KEY) {
+                        Some(tiled::PropertyValue::IntValue(v)) => (*v).clamp(1, u8::MAX as i32) as u8,
+                        Some(tiled::PropertyValue::FloatValue(v)) => v.clamp(1., u8::MAX as f32) as u8,
+                        _ => DEFAULT_INTERIOR_FLOORS,
+                    };
+
+                    let floor_height = match object.properties.get(FLOOR_HEIGHT_KEY) {
+                        Some(tiled::PropertyValue::FloatValue(v)) => Meters(*v),
+                        Some(tiled::PropertyValue::IntValue(v)) => Meters(*v as f32),
+                        _ => DEFAULT_INTERIOR_FLOOR_HEIGHT,
+                    };
+
                     Interior::new(
                         object.id(),
                         start,
@@ -222,6 +237,7 @@ impl MapReader {
                         destruction_resistance,
                         destruction_alter_natures,
                     )
+                    .with_floors(floors, floor_height)
                 }
             });
         }
@@ -373,7 +389,8 @@ impl MapReader {
         }
     }
 
-    pub fn tiles(&self, _: &WorldConfig, mod_: &Mod) -> Result<Vec<Tile>, MapReaderError> {
+    /// Map tiles, with interiors floors (see [`crate::tile::apply_floors`])
+    pub fn tiles(&self, w: &WorldConfig, mod_: &Mod) -> Result<Vec<Tile>, MapReaderError> {
         let terrain_layer = self.terrain_layer()?;
         let height_layer = self.height_layer()?;
         let terrain_tileset = self.terrain_tileset()?;
@@ -440,17 +457,13 @@ impl MapReader {
                     )))?;
                 let i = WorldTileIndex(tile_id);
                 let prohibe = mod_.nature(nature).traversability.clone();
-                let tile = Tile {
-                    i,
-                    nature,
-                    z,
-                    allow: prohibe,
-                };
+                let tile = Tile::new(i, nature, z, prohibe);
 
                 tiles.push(tile);
                 tile_id += 1;
             }
         }
+        crate::tile::apply_floors(w, &mut tiles, &self.interiors()?);
         Ok(tiles)
     }
 
@@ -563,6 +576,46 @@ mod tests {
             error.to_string(),
             "Invalid layer: Layer 'terrain' in map is not an object layer"
         );
+    }
+
+    #[test]
+    fn test_interiors_floors() {
+        // Given: test map with a 3 floors building (H3), a 1 floor one (H1) and another 3 floors
+        // one (T2), on a ground at 2 meters
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps/interiors_floors");
+        let reader = MapReader::new(&path).unwrap();
+        let mod_ = Mod::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1"),
+            None,
+        )
+        .unwrap();
+        let w = WorldConfig::new(
+            reader.width().unwrap() as u64,
+            reader.height().unwrap() as u64,
+        );
+
+        // When
+        let interiors = reader.interiors().unwrap();
+        let tiles = reader.tiles(&w, &mod_).unwrap();
+
+        // Then
+        let floors: Vec<_> = interiors
+            .iter()
+            .map(|i| (i.floors, i.floor_height))
+            .collect();
+        assert_eq!(
+            floors,
+            vec![(3, Meters(3.)), (1, Meters(3.)), (3, Meters(3.))]
+        );
+        let floor_z = |x: u64, y: u64| tiles[(y * w.world_width() + x) as usize].floor_z;
+        // H3 inside and wall
+        assert_eq!(floor_z(25, 25), Meters(6.));
+        assert_eq!(floor_z(29, 25), Meters(6.));
+        // H1
+        assert_eq!(floor_z(35, 17), Meters(0.));
+        // Outside
+        assert_eq!(floor_z(30, 25), Meters(0.));
+        assert_eq!(floor_z(19, 25), Meters(0.));
     }
 
     #[test]

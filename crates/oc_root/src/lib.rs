@@ -50,6 +50,10 @@ pub const DEFAULT_FIGHT_DURATION: Duration = Duration::from_secs(15 * 60);
 pub const DEFAULT_INTERIOR_PENETRATION_PROTECT: f32 = 0.2;
 pub const DEFAULT_INTERIOR_DESTRUCTION_RESISTANCE: f32 = 0.15;
 pub const DEFAULT_DECOR_DESTRUCTION_RESISTANCE: f32 = 0.5;
+/// Interior floors count (occupants are at the last one)
+pub const DEFAULT_INTERIOR_FLOORS: u8 = 1;
+/// Interior floor height
+pub const DEFAULT_INTERIOR_FLOOR_HEIGHT: Meters = Meters(3.0);
 
 /// Salts given to `WorldTileIndex::pick`/`seeded` so each feature gets an uncorrelated
 /// pseudo-random value for the same tile

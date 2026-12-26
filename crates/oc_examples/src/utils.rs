@@ -91,9 +91,11 @@ pub fn save_snapshot(snapshot: &Snapshot) -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
-/// Position on the ground (z of the tile) at given position
+/// Position on the ground (z of the tile, or of its interior last floor) at given position
 pub fn on_ground(w: &WorldConfig, tiles: &[Tile], position: WorldVec2) -> WorldVec3 {
-    let z = tiles.at(WorldTileIndex::from_(position, w)).z_pixels(w);
+    let z = tiles
+        .at(WorldTileIndex::from_(position, w))
+        .physic_z_pixels(w);
     position.extend(z)
 }
 

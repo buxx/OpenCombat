@@ -331,7 +331,8 @@ pub fn path_objects_at(
     let Some(t) = world.tile(i) else {
         return;
     };
-    let tile_z = w.z_to_pixels(t.z);
+    // Interior is opaque until its last floor (where occupants are)
+    let tile_z = t.physic_z_pixels(w);
     oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, world.smoke_at(i), out);
 
     // Wreck chassis blocks the view
