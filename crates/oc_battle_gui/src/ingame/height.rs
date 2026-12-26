@@ -490,8 +490,8 @@ fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
 }
 
 /// Map viewer controls:
-/// - left (or middle) drag: grab and move the map
-/// - right (or ctrl + left) drag: rotate (horizontal move) and tilt (vertical move)
+/// - right (or ctrl + left, or middle) drag: grab and move the map, like in the battle view
+/// - left drag: rotate around the vertical axis only (camera height and tilt are kept)
 /// - wheel: zoom toward the cursor
 /// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
 /// - page up/down: relief exaggeration, home: reset view
@@ -520,10 +520,10 @@ fn control_camera3d(
     let dt = time.delta_secs();
     let on_map = *pointer.get() == PointerIn::Battle;
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    let rotating =
-        buttons.pressed(MouseButton::Right) || (buttons.pressed(MouseButton::Left) && ctrl);
-    let panning =
-        !rotating && (buttons.pressed(MouseButton::Middle) || buttons.pressed(MouseButton::Left));
+    let panning = buttons.pressed(MouseButton::Right)
+        || buttons.pressed(MouseButton::Middle)
+        || (buttons.pressed(MouseButton::Left) && ctrl);
+    let rotating = !panning && buttons.pressed(MouseButton::Left);
 
     // Relief exaggeration
     let mut z_factor = 1.;
@@ -546,7 +546,6 @@ fn control_camera3d(
             let delta = motion.delta;
             if rotating {
                 orbit.yaw += delta.x * ROTATE_SPEED;
-                orbit.pitch += delta.y * ROTATE_SPEED;
             } else if panning {
                 // Ground follows the cursor. Vertical screen moves cover more ground when camera is tilted.
                 let (right, forward) = (orbit.right(), orbit.forward());
@@ -632,7 +631,7 @@ fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.small(format!(
-                    "Relief x{:.1} (PgUp/PgDn) · Left drag: move · Right/Ctrl+left drag: rotate & tilt\n\
+                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Left drag: rotate\n\
                      Wheel: zoom · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset · F2: back",
                     z_scale.0
                 ));
