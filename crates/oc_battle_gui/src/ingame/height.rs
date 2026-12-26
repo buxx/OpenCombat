@@ -70,6 +70,10 @@ const FOV: f32 = PI / 4.;
 const ENTER_DURATION: f32 = 0.5;
 /// Max frame duration accounted in the enter move
 const ENTER_MAX_FRAME: f32 = 1. / 30.;
+/// Duration of the glide toward a clicked point
+const CLICK_MOVE_DURATION: f32 = 0.1;
+/// Max cursor travel (window pixels) between left press and release to be a click (not a rotation drag)
+const CLICK_MAX_TRAVEL: f32 = 4.;
 
 /// Classic "map viewer" camera: it looks at a `target` point on the ground from `distance`,
 /// turned around the vertical axis by `yaw` (0 = looking north) and tilted by `pitch`
@@ -164,6 +168,39 @@ impl OrbitTransition {
     }
 }
 
+/// Glide of the camera target toward a clicked point. Applied as deltas, so other moves (drag, keys)
+/// made during the glide are kept.
+#[derive(Component, Debug, Clone)]
+pub struct OrbitMove {
+    from: Vec2,
+    to: Vec2,
+    elapsed: f32,
+    duration: f32,
+}
+
+impl OrbitMove {
+    fn new(from: Vec2, to: Vec2, duration: f32) -> Self {
+        Self {
+            from,
+            to,
+            elapsed: 0.,
+            duration,
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.elapsed >= self.duration
+    }
+
+    /// Advance of `dt` and return the target change to apply
+    fn advance(&mut self, dt: f32) -> Vec2 {
+        let before = ease_in_out(self.elapsed / self.duration);
+        self.elapsed = (self.elapsed + dt).min(self.duration);
+        let progress = ease_in_out(self.elapsed / self.duration) - before;
+        (self.to - self.from) * progress
+    }
+}
+
 fn ease_in_out(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     if t < 0.5 {
@@ -184,9 +221,11 @@ impl Plugin for HeightPlugin {
                 Update,
                 (
                     animate_camera3d,
+                    glide_camera3d,
                     control_camera3d,
                     apply_z_scale,
                     update_cursor_world_pos,
+                    click_to_move,
                     update_cursor_circle_transform,
                 )
                     .chain()
@@ -572,9 +611,67 @@ fn animate_camera3d(
     }
 }
 
+fn glide_camera3d(
+    time: Res<Time<Real>>,
+    mut commands: Commands,
+    mut cameras: Query<(Entity, &mut OrbitCamera, &mut OrbitMove, &mut Transform)>,
+) {
+    // Ground z of the target is then followed by `control_camera3d`
+    let dt = time.delta_secs().min(ENTER_MAX_FRAME);
+    for (entity, mut orbit, mut move_, mut transform) in &mut cameras {
+        let delta = move_.advance(dt);
+        orbit.target += delta.extend(0.);
+        *transform = orbit.transform();
+        if move_.finished() {
+            commands.entity(entity).remove::<OrbitMove>();
+        }
+    }
+}
+
+/// Left click (press and release without moving, which would be a rotation): move the map to the
+/// clicked point.
+#[allow(clippy::too_many_arguments)]
+fn click_to_move(
+    mut commands: Commands,
+    buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pointer: Res<State<PointerIn>>,
+    window: Single<&Window>,
+    cursor: Res<CursorWorldPos>,
+    cameras: Query<(Entity, &OrbitCamera), With<Camera3d>>,
+    mut pressed_at: Local<Option<Vec2>>,
+) {
+    let on_map = *pointer.get() == PointerIn::Battle;
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+
+    if buttons.just_pressed(MouseButton::Left) {
+        *pressed_at = window.cursor_position().filter(|_| on_map && !ctrl);
+    }
+    if !buttons.just_released(MouseButton::Left) {
+        return;
+    }
+    let_some!(pressed_at = pressed_at.take(), return);
+    let_some!(released_at = window.cursor_position(), return);
+    if !on_map || ctrl || pressed_at.distance(released_at) > CLICK_MAX_TRAVEL {
+        return;
+    }
+    let_some!(point = cursor.0, return);
+    let point: Vec3 = point.into();
+
+    for (entity, orbit) in &cameras {
+        tracing::debug!("Move height map to {point:?}");
+        commands.entity(entity).insert(OrbitMove::new(
+            orbit.target.truncate(),
+            point.truncate(),
+            CLICK_MOVE_DURATION,
+        ));
+    }
+}
+
 /// Map viewer controls:
 /// - right (or ctrl + left, or middle) drag: grab and move the map, like in the battle view
 /// - left drag: rotate around the vertical axis only (camera height and tilt are kept)
+/// - left click: move the map to the clicked point (see `click_to_move`)
 /// - wheel: zoom toward the cursor
 /// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
 /// - page up/down: relief exaggeration, home: reset view
@@ -714,7 +811,7 @@ fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.small(format!(
-                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Left drag: rotate\n\
+                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Left drag: rotate · Left click: go to\n\
                      Wheel: zoom · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset · F2: back",
                     z_scale.0
                 ));
@@ -836,6 +933,27 @@ mod tests {
             // Then
             assert!((pitch - to.pitch).abs() < 1e-4, "dt={dt}: {pitch}");
             assert!((distance - to.distance).abs() < 1e-2, "dt={dt}: {distance}");
+        }
+    }
+
+    #[test]
+    fn orbit_move_reaches_clicked_point_whatever_frame_rate() {
+        for dt in [1. / 144., 1. / 60., 0.1, 0.5, 2.] {
+            // Given
+            let (from, to) = (Vec2::new(100., 200.), Vec2::new(5_000., -300.));
+            let mut move_ = OrbitMove::new(from, to, 0.4);
+            let mut target = from;
+
+            // When
+            let mut frames = 0;
+            while !move_.finished() {
+                target += move_.advance(dt);
+                frames += 1;
+                assert!(frames < 10_000);
+            }
+
+            // Then
+            assert!(target.distance(to) < 1e-2, "dt={dt}: {target}");
         }
     }
 
