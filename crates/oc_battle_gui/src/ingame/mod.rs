@@ -336,11 +336,22 @@ pub fn on_switch_to_height_map(
 pub fn on_quit_height_map(
     _: On<QuitHeightMap>,
     mut commands: Commands,
-    camera3d: Single<Entity, With<Camera3d>>,
+    camera3d: Single<(Entity, &height::OrbitCamera), With<Camera3d>>,
     light3d: Single<Entity, With<DirectionalLight>>,
+    mut state: ResMut<camera::State>,
 ) {
+    let (camera3d, orbit) = *camera3d;
+
+    // Battle map must be displayed where the height map was moved (same world coordinates)
+    let center = orbit.target.truncate();
+    tracing::debug!("Set battle center to height map center ({center:?})");
+    let z = state.previously.map(|p| p.z).unwrap_or_default();
+    state.previously = Some(oc_root::geo::ScreenVec3::new(center.x, center.y, z));
+    commands.trigger(camera::move_::UpdateVisibleBattleSquare(center));
+    commands.trigger(camera::region::UpdateRegions(center));
+
     tracing::debug!("Despawn camera3d");
-    commands.entity(*camera3d).despawn();
+    commands.entity(camera3d).despawn();
 
     tracing::debug!("Despawn light3d");
     commands.entity(*light3d).despawn();
