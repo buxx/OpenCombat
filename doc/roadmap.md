@@ -173,4 +173,18 @@
 - [ ] It seems e2e tests use std1 mod. They should not. Modifie theses e2e tests to only use mods/tests1 (you can update std/tests1 values to reproduce missing one).
 - [ ] Refaire vue 3D pour la hateur
 - [ ] Refaire vue carte "monde"
-- rebond calcul cote gui
+- [ ] rebond calcul cote gui
+- [ ] Communication / recrutement testeurs sur discord et reddit.
+- [ ] Poc pour serveur "persistant"
+- [ ] Comment faire pour "big map" ? split .tmx, .png
+- [ ] Version OC basecamp : btn copier
+- [ ] Message d'accueil basecamp + résumé projet
+- [ ] Métriques anonymes, désactivable sur le message d'accueil + param
+- [ ] Equipages : pas de stunned systématique
+- [ ] Suppress : baisse moins vite (facteur xp)
+- [ ] Doc : liste des algorithmes (visé, suppress, etc)
+- [ ] Surcharge World Config par mod.
+- [ ] Roulette bas transition vue haute / height
+- [ ] Vue world == vue height
+- [ ] Transition : dezoom + angle de vue
+  ↳ fondue des objets visibles
