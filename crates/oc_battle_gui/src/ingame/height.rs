@@ -20,6 +20,7 @@ use crate::states::{AppState, GameConfig, PointerIn};
 use crate::world::World;
 
 mod interiors;
+pub mod sepia;
 
 use interiors::InteriorVolume;
 
@@ -170,7 +171,7 @@ fn on_spawn(
     let grid_size = UVec2::new(g.w.region_width() as u32, g.w.region_height() as u32);
 
     for region in regions {
-        let background = File::Region {
+        let background = File::RegionSepia {
             index: region.0,
             width: g.w.region_width(),
             height: g.w.region_height(),

@@ -56,6 +56,12 @@ fn download(
             height: r_height,
         };
         ensure_file(files, region)?;
+        let sepia = File::RegionSepia {
+            index,
+            width: r_width,
+            height: r_height,
+        };
+        ingame::height::sepia::ensure(&files.fs(region), &files.fs(sepia))?;
     }
 
     for interior in &world_.interiors {
