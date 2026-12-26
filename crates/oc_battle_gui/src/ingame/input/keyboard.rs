@@ -2,19 +2,15 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::prelude::*;
 
-use crate::ingame::camera::WindowResizeWhenWorldMap;
 #[cfg(feature = "debug")]
 use crate::ingame::camera::debug::tile::ToggleShowTiles;
-use crate::ingame::camera::map::SaveCurrentWindowCenterAsBattleCenter;
 #[cfg(feature = "debug")]
 use crate::ingame::debug::accuracy::ToggleShowAccuracy;
 use crate::ingame::input::left_click::{LeftClickMode, LeftClickModeType, SetLeftClick};
+use crate::ingame::input::map_switch;
 use crate::ingame::lov::SpawnLovConfig;
 use crate::ingame::squad::menu::contextual;
-use crate::ingame::{
-    BattlePhase, QuitHeightMap, RestoreBattleCenter, SwitchToBattleMap, SwitchToWorldMap,
-};
-use crate::ingame::{SwitchToHeightMap, camera};
+use crate::ingame::{BattlePhase, camera};
 use crate::menu::contextual::{ContextMenu, close::CloseContextMenu};
 use crate::window::{ActiveWindow, ToggleWindow};
 
@@ -44,32 +40,9 @@ pub fn on_key_press(
                 camera::Focus::Height | camera::Focus::World => {}
             },
             (ButtonState::Released, KeyCode::F1) => match camera.focus {
-                camera::Focus::Battle => {
-                    tracing::debug!("Trigger switch to world map (from battle map)");
-                    commands.trigger(SaveCurrentWindowCenterAsBattleCenter);
-                    commands.trigger(SwitchToWorldMap);
-                    commands.trigger(WindowResizeWhenWorldMap);
-                }
+                camera::Focus::Battle => map_switch::battle_to_world(&mut commands),
                 camera::Focus::Height => {}
-                camera::Focus::World => {
-                    tracing::debug!("Trigger switch to battle map (from world map)");
-                    commands.trigger(RestoreBattleCenter);
-                    commands.trigger(SwitchToBattleMap);
-                }
-            },
-            (ButtonState::Released, KeyCode::F2) => match camera.focus {
-                camera::Focus::Battle => {
-                    tracing::debug!("Trigger switch to height map (from battle map)");
-                    commands.trigger(SaveCurrentWindowCenterAsBattleCenter);
-                    commands.trigger(SwitchToHeightMap);
-                }
-                camera::Focus::Height => {
-                    tracing::debug!("Trigger switch to battle map (from height map)");
-                    commands.trigger(QuitHeightMap);
-                    commands.trigger(RestoreBattleCenter);
-                    commands.trigger(SwitchToBattleMap);
-                }
-                camera::Focus::World => {}
+                camera::Focus::World => map_switch::world_to_battle(&mut commands),
             },
             (ButtonState::Released, KeyCode::KeyF)
                 if ctrl && matches!(phase.get(), BattlePhase::Deployment) =>

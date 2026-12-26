@@ -12,6 +12,7 @@ pub mod client;
 pub mod individual;
 pub mod keyboard;
 pub mod left_click;
+pub mod map_switch;
 pub mod projectile;
 pub mod vehicle;
 
@@ -108,6 +109,12 @@ impl Plugin for InputPlugin {
             .add_systems(
                 Update,
                 (keyboard::on_key_press,).run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                map_switch::on_wheel
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(PointerIn::Battle)),
             )
             .add_systems(
                 Update,

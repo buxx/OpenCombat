@@ -175,6 +175,10 @@ pub fn move_in_world_map(
         let_some!(cursor = window.cursor_position(), return);
 
         let point = window_point_to_world_map_point(w, cursor, window.size());
+        // Click in black bands (out of the map)
+        if point.cmplt(Vec2::ZERO).any() || point.cmpgt(w.size_pixels()).any() {
+            return;
+        }
         let center = ScreenVec3::new(
             point.x - window.width() / 2.,
             point.y - window.height() / 2.,

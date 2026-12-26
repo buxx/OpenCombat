@@ -18,8 +18,8 @@ pub fn on_save_current_window_center_as_battle_center(
 
 pub fn window_point_to_world_map_point(w: &WorldConfig, point: Vec2, window: Vec2) -> Vec2 {
     let display = WorldMapDisplay::from_env(w, window);
-    let point = Vec2::new(point.x, display.size.y - point.y); // Invert y (as bevy y way)
-    let point = point - display.padding;
+    let point = Vec2::new(point.x, window.y - point.y); // Invert y (as bevy y way)
+    let point = point - display.margin;
     let ratio = point / display.size;
     ratio * w.size_pixels()
 }

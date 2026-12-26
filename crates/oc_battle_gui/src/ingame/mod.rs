@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use oc_network::ToServer;
 use oc_root::Wcfg;
-use oc_utils::{let_ok, let_some};
+use oc_utils::let_some;
 use oc_world::resume::{EndResume, WorldResume};
 
 #[cfg(feature = "debug")]
@@ -93,7 +93,7 @@ pub struct SwitchToBattleMap;
 pub struct QuitHeightMap;
 
 #[derive(Debug, Event)]
-pub struct SwitchToHeightMap;
+pub struct SwitchToHeightMap(pub height::EnterFrom);
 
 #[derive(Debug, Event)]
 pub struct RestoreBattleCenter;
@@ -301,26 +301,25 @@ pub fn on_switch_to_battle_map(
 
 // TODO: rethink order of things to remove camera2d only when height map ready (to instant change things)
 pub fn on_switch_to_height_map(
-    _: On<SwitchToHeightMap>,
+    switch: On<SwitchToHeightMap>,
     mut commands: Commands,
-    camera2d: Single<Entity, With<Camera2d>>,
-    camera: Single<(&Camera, &GlobalTransform)>,
+    camera2d: Single<(Entity, &Transform), With<Camera2d>>,
     window: Single<&Window>,
     mut ingame: ResMut<NextState<InGameState>>,
     mut state: ResMut<camera::State>,
 ) {
     tracing::debug!("Switch to height map");
 
-    let (camera, transform) = *camera;
-    let width = window.resolution.width();
+    // Camera2d is centered on the window and not scaled: its translation is the window center.
+    // (Its `GlobalTransform` is not used because it is not yet updated when the camera has just
+    // been moved, ex. by `RestoreBattleCenter` when coming from world map)
+    let (camera2d, transform) = *camera2d;
+    let center = transform.translation.truncate();
     let height = window.resolution.height();
-    let center = Vec2::new(width / 2., height / 2.);
-    let center = camera.viewport_to_world_2d(transform, center);
-    let_ok!(center = center, return);
 
-    commands.entity(*camera2d).despawn();
+    commands.entity(camera2d).despawn();
     *ingame = NextState::Pending(InGameState::Height);
-    height::setup_camera3d(&mut commands, &center, height);
+    height::setup_camera3d(&mut commands, &center, height, switch.0);
     height::setup_light3d(&mut commands);
 
     tracing::debug!("Set game state to height");

@@ -16,6 +16,9 @@ pub fn ensure(source: &Path, target: &Path) -> Result<(), image::ImageError> {
     let mut rgba = image::open(source)?.into_rgba8();
     sepia(&mut rgba);
 
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     // Written aside then renamed: an interrupted write never leaves a truncated cache file
     let mut partial = target.as_os_str().to_owned();
     partial.push(".part");

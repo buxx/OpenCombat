@@ -42,7 +42,7 @@ pub fn on_spawn_minimap(
     let_some!(files = &files.0, return);
 
     let display = WorldMapDisplay::from_env(w, window.size());
-    let minimap = files.asset(oc_root::files::File::Minimap);
+    let minimap = files.asset(oc_root::files::File::MinimapSepia);
 
     let x = display.center.x;
     let y = display.center.y;
@@ -111,9 +111,10 @@ pub fn on_spawn_world_map_background(
 
     commands.spawn((
         WorldMapBackground,
+        // Whole window: black bands where the map (which keeps its ratio) doesn't cover it
         Transform::from_xyz(display.center.x, display.center.y, Z_WORLD_MAP_BACKGROUND),
-        Mesh2d(meshes.add(Rectangle::new(display.size.x, display.size.y))),
-        MeshMaterial2d(materials.add(Color::srgb(0.1, 0.1, 0.1))),
+        Mesh2d(meshes.add(Rectangle::new(window.width(), window.height()))),
+        MeshMaterial2d(materials.add(Color::BLACK)),
     ));
 }
 

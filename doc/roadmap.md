@@ -108,7 +108,7 @@
 - [x] Squad order menu
 - [x] Order previews (paths, line of sight, throw range, direction markers)
 - [x] Line of sight tool
-- [x] World map overview and 3D relief view (F2)
+- [x] World map overview and 3D relief view (mouse wheel)
 - [x] Hide decor (T)
 - [x] Minimap
 - [x] Basic HUD: squads, soldiers (portrait, status, ammo, grenades), morale bar, remaining time, support buttons

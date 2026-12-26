@@ -49,6 +49,8 @@ fn download(
     world_.interiors = map.interiors()?;
     ensure_derived_files(files, g, &map, &world_.interiors)?;
 
+    ingame::height::sepia::ensure(&files.fs(File::Minimap), &files.fs(File::MinimapSepia))?;
+
     for index in 0..g.w.regions_count() {
         let region = File::Region {
             index,
