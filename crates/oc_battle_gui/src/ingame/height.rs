@@ -19,6 +19,10 @@ use crate::ingame::{InGameState, QuitHeightMap};
 use crate::states::{AppState, GameConfig, PointerIn};
 use crate::world::World;
 
+mod interiors;
+
+use interiors::InteriorVolume;
+
 pub struct HeightPlugin;
 
 #[derive(Event)]
@@ -162,6 +166,7 @@ fn on_spawn(
     tracing::trace!(name="ingame-height-on-spawn-center", center=?center);
 
     let regions: Vec<WorldRegionIndex> = world.tiles.keys().cloned().collect();
+    let mut region_materials = rustc_hash::FxHashMap::default();
     let grid_size = UVec2::new(g.w.region_width() as u32, g.w.region_height() as u32);
 
     for region in regions {
@@ -223,19 +228,22 @@ fn on_spawn(
         let y = y + height / 2.;
         let z_pixels = g.w.z_to_pixels(z_max);
 
+        let material = materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: Some(texture),
+            perceptual_roughness: 1.0,
+            metallic: 0.0,
+            reflectance: 0.0,
+            specular_transmission: 0.0,
+            ..default()
+        });
+        region_materials.insert(region, material.clone());
+
         commands.spawn((
             Height::default(),
             Terrain { z_pixels },
             Mesh3d(mesh),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::WHITE,
-                base_color_texture: Some(texture),
-                perceptual_roughness: 1.0,
-                metallic: 0.0,
-                reflectance: 0.0,
-                specular_transmission: 0.0,
-                ..default()
-            })),
+            MeshMaterial3d(material),
             Transform {
                 translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
                 scale: Vec3::new(width, height, terrain_z_scale(z_pixels, z_scale.0)),
@@ -243,6 +251,16 @@ fn on_spawn(
             },
         ));
     }
+
+    spawn_interiors(
+        g,
+        &world,
+        z_scale.0,
+        &region_materials,
+        &mut materials,
+        &mut meshes,
+        &mut commands,
+    );
 
     //
     let mesh = meshes.add(Annulus::new(0.9, 1.0).mesh().resolution(64).build());
@@ -266,6 +284,58 @@ fn on_spawn(
     commands.insert_resource(CursorWorldPos::default());
 }
 
+fn spawn_interiors(
+    g: &oc_network::GameConfig,
+    world: &World,
+    z_scale: f32,
+    region_materials: &rustc_hash::FxHashMap<WorldRegionIndex, Handle<StandardMaterial>>,
+    materials: &mut Assets<StandardMaterial>,
+    meshes: &mut Assets<Mesh>,
+    commands: &mut Commands,
+) {
+    let wall_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.66, 0.62, 0.56),
+        perceptual_roughness: 1.0,
+        metallic: 0.0,
+        reflectance: 0.0,
+        ..default()
+    });
+    let tile = |xy: TileXy| {
+        let i: WorldTileIndex = xy.into_(&g.w);
+        let region = WorldRegionIndex::from_(i, &g.w);
+        let tile = world.tiles.get(&region)?.get(&i)?;
+        let nature = g.mod_.nature(tile.nature).z.pixels(&g.w);
+        Some((tile.z_pixels(&g.w), nature))
+    };
+
+    for interior in &world.interiors {
+        let_some!(volume = InteriorVolume::new(&g.w, interior, tile), continue);
+        tracing::trace!(name = "ingame-height-spawn-interior", id = interior.id, volume = ?volume);
+
+        let walls = interiors::walls_mesh(&g.w, interior);
+        let roofs = interiors::interior_regions(&g.w, interior)
+            .into_iter()
+            .filter_map(|region| {
+                let material = region_materials.get(&region)?;
+                Some((
+                    interiors::roof_mesh(&g.w, interior, region),
+                    material.clone(),
+                ))
+            });
+        let parts = std::iter::once((walls, wall_material.clone())).chain(roofs);
+
+        for (mesh, material) in parts.filter(|(mesh, _)| !mesh.is_empty()) {
+            commands.spawn((
+                Height::default(),
+                volume,
+                Mesh3d(meshes.add(mesh.build())),
+                MeshMaterial3d(material),
+                volume.transform(z_scale),
+            ));
+        }
+    }
+}
+
 /// Mesh z scale of a region terrain. A zero z scale would collapse the mesh normals (flat region).
 fn terrain_z_scale(z_pixels: f32, z_scale: f32) -> f32 {
     (z_pixels * z_scale).max(1.)
@@ -278,12 +348,19 @@ fn on_quit(_: On<QuitHeightMap>, mut commands: Commands, heights: Query<Entity, 
     }
 }
 
-fn apply_z_scale(z_scale: Res<ZScale>, mut terrains: Query<(&Terrain, &mut Transform)>) {
+fn apply_z_scale(
+    z_scale: Res<ZScale>,
+    mut terrains: Query<(&Terrain, &mut Transform), Without<InteriorVolume>>,
+    mut interiors: Query<(&InteriorVolume, &mut Transform), Without<Terrain>>,
+) {
     if !z_scale.is_changed() {
         return;
     }
     for (terrain, mut transform) in &mut terrains {
         transform.scale.z = terrain_z_scale(terrain.z_pixels, z_scale.0);
+    }
+    for (volume, mut transform) in &mut interiors {
+        *transform = volume.transform(z_scale.0);
     }
 }
 
