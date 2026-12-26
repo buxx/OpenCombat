@@ -72,8 +72,6 @@ const ENTER_DURATION: f32 = 0.5;
 const ENTER_MAX_FRAME: f32 = 1. / 30.;
 /// Duration of the glide toward a clicked point
 const CLICK_MOVE_DURATION: f32 = 0.1;
-/// Max cursor travel (window pixels) between left press and release to be a click (not a rotation drag)
-const CLICK_MAX_TRAVEL: f32 = 4.;
 
 /// Classic "map viewer" camera: it looks at a `target` point on the ground from `distance`,
 /// turned around the vertical axis by `yaw` (0 = looking north) and tilted by `pitch`
@@ -628,7 +626,7 @@ fn glide_camera3d(
     }
 }
 
-/// Left click (press and release without moving, which would be a rotation): move the map to the
+/// Left click (press and release without moving, which would be a drag): move the map to the
 /// clicked point.
 #[allow(clippy::too_many_arguments)]
 fn click_to_move(
@@ -650,9 +648,7 @@ fn click_to_move(
     if !buttons.just_released(MouseButton::Left) {
         return;
     }
-    let_some!(pressed_at = pressed_at.take(), return);
-    let_some!(released_at = window.cursor_position(), return);
-    if !on_map || ctrl || pressed_at.distance(released_at) > CLICK_MAX_TRAVEL {
+    if !on_map || ctrl {
         return;
     }
     let_some!(point = cursor.0, return);
@@ -669,8 +665,8 @@ fn click_to_move(
 }
 
 /// Map viewer controls:
-/// - right (or ctrl + left, or middle) drag: grab and move the map, like in the battle view
-/// - left drag: rotate around the vertical axis only (camera height and tilt are kept)
+/// - right (or ctrl + left) drag: grab and move the map, like in the battle view
+/// - middle drag: rotate around the vertical axis only (camera height and tilt are kept)
 /// - left click: move the map to the clicked point (see `click_to_move`)
 /// - wheel: zoom toward the cursor
 /// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
@@ -700,10 +696,9 @@ fn control_camera3d(
     let dt = time.delta_secs();
     let on_map = *pointer.get() == PointerIn::Battle;
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    let panning = buttons.pressed(MouseButton::Right)
-        || buttons.pressed(MouseButton::Middle)
-        || (buttons.pressed(MouseButton::Left) && ctrl);
-    let rotating = !panning && buttons.pressed(MouseButton::Left);
+    let panning =
+        buttons.pressed(MouseButton::Right) || (buttons.pressed(MouseButton::Left) && ctrl);
+    let rotating = !panning && buttons.pressed(MouseButton::Middle);
 
     // Relief exaggeration
     let mut z_factor = 1.;
