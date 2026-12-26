@@ -66,6 +66,10 @@ const MAX_PITCH: f32 = 89.5 * PI / 180.;
 const MIN_DISTANCE: f32 = 30.;
 const MAX_DISTANCE: f32 = 50_000.;
 const FOV: f32 = PI / 4.;
+/// Duration of the move from the (top-down) battle view to the height map view
+const ENTER_DURATION: f32 = 0.5;
+/// Max frame duration accounted in the enter move
+const ENTER_MAX_FRAME: f32 = 1. / 30.;
 
 /// Classic "map viewer" camera: it looks at a `target` point on the ground from `distance`,
 /// turned around the vertical axis by `yaw` (0 = looking north) and tilted by `pitch`
@@ -120,6 +124,55 @@ impl OrbitCamera {
     }
 }
 
+#[derive(Component, Debug, Clone)]
+pub struct OrbitTransition {
+    from: OrbitView,
+    to: OrbitView,
+    elapsed: f32,
+    duration: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct OrbitView {
+    pitch: f32,
+    distance: f32,
+}
+
+impl OrbitTransition {
+    fn new(from: OrbitView, to: OrbitView, duration: f32) -> Self {
+        Self {
+            from,
+            to,
+            elapsed: 0.,
+            duration,
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.elapsed >= self.duration
+    }
+
+    /// Advance of `dt` and return the (pitch, distance) change to apply
+    fn advance(&mut self, dt: f32) -> (f32, f32) {
+        let before = ease_in_out(self.elapsed / self.duration);
+        self.elapsed = (self.elapsed + dt).min(self.duration);
+        let progress = ease_in_out(self.elapsed / self.duration) - before;
+        (
+            (self.to.pitch - self.from.pitch) * progress,
+            (self.to.distance - self.from.distance) * progress,
+        )
+    }
+}
+
+fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    if t < 0.5 {
+        4. * t * t * t
+    } else {
+        1. - (-2. * t + 2.).powi(3) / 2.
+    }
+}
+
 impl Plugin for HeightPlugin {
     fn build(&self, app: &mut App) {
         // NOTE: no MeshPickingPlugin: cursor position is computed by `update_cursor_world_pos`
@@ -130,6 +183,7 @@ impl Plugin for HeightPlugin {
             .add_systems(
                 Update,
                 (
+                    animate_camera3d,
                     control_camera3d,
                     apply_z_scale,
                     update_cursor_world_pos,
@@ -489,6 +543,35 @@ fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
         .unwrap_or_default()
 }
 
+fn animate_camera3d(
+    time: Res<Time<Real>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut commands: Commands,
+    mut cameras: Query<(
+        Entity,
+        &mut OrbitCamera,
+        &mut OrbitTransition,
+        &mut Transform,
+    )>,
+) {
+    let dt = time.delta_secs().min(ENTER_MAX_FRAME);
+    for (entity, mut orbit, mut transition, mut transform) in &mut cameras {
+        // View reset: the move is no longer relevant
+        if keys.just_pressed(KeyCode::Home) {
+            commands.entity(entity).remove::<OrbitTransition>();
+            continue;
+        }
+        let (pitch, distance) = transition.advance(dt);
+        orbit.pitch = (orbit.pitch + pitch).clamp(MIN_PITCH, MAX_PITCH);
+        orbit.distance = (orbit.distance + distance).clamp(MIN_DISTANCE, MAX_DISTANCE);
+        *transform = orbit.transform();
+
+        if transition.finished() {
+            commands.entity(entity).remove::<OrbitTransition>();
+        }
+    }
+}
+
 /// Map viewer controls:
 /// - right (or ctrl + left, or middle) drag: grab and move the map, like in the battle view
 /// - left drag: rotate around the vertical axis only (camera height and tilt are kept)
@@ -642,7 +725,18 @@ fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
 pub fn setup_camera3d(commands: &mut Commands, center: &Vec2, window_height: f32) {
     // Same ground size as in the 2D view at the window center
     let distance = (window_height / 2. / (FOV / 2.).tan()).clamp(MIN_DISTANCE, MAX_DISTANCE);
-    let orbit = OrbitCamera::new(center.extend(0.), distance);
+    let mut orbit = OrbitCamera::new(center.extend(0.), distance);
+    // Start from the battle view (top-down) and move to the height map view
+    let to = OrbitView {
+        pitch: orbit.pitch,
+        distance: orbit.distance,
+    };
+    let from = OrbitView {
+        pitch: MAX_PITCH,
+        distance: orbit.distance,
+    };
+    orbit.pitch = from.pitch;
+    let transition = OrbitTransition::new(from, to, ENTER_DURATION);
     let transform = orbit.transform();
 
     commands.spawn((
@@ -660,6 +754,7 @@ pub fn setup_camera3d(commands: &mut Commands, center: &Vec2, window_height: f32
             ..default()
         },
         orbit,
+        transition,
         transform,
     ));
 }
@@ -710,6 +805,37 @@ mod tests {
                 // Never rolls: screen right stays horizontal and matches ground right
                 assert_close(*transform.right(), orbit.right());
             }
+        }
+    }
+
+    #[test]
+    fn orbit_transition_reaches_target_whatever_frame_rate() {
+        for dt in [1. / 144., 1. / 60., 0.1, 0.5, 2.] {
+            // Given
+            let from = OrbitView {
+                pitch: MAX_PITCH,
+                distance: 1000.,
+            };
+            let to = OrbitView {
+                pitch: DEFAULT_PITCH,
+                distance: 600.,
+            };
+            let mut transition = OrbitTransition::new(from, to, 1.2);
+            let (mut pitch, mut distance) = (from.pitch, from.distance);
+
+            // When
+            let mut frames = 0;
+            while !transition.finished() {
+                let (dp, dd) = transition.advance(dt);
+                pitch += dp;
+                distance += dd;
+                frames += 1;
+                assert!(frames < 10_000);
+            }
+
+            // Then
+            assert!((pitch - to.pitch).abs() < 1e-4, "dt={dt}: {pitch}");
+            assert!((distance - to.distance).abs() < 1e-2, "dt={dt}: {distance}");
         }
     }
 
