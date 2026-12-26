@@ -878,6 +878,52 @@ mod test {
     }
 
     #[test]
+    fn test_tile_steps_raised_tile_z() {
+        // Given: a transparent nature (like an interior floor) whose tile z is raised to an
+        // interior last floor (6 meters, 30 pixels)
+        let w = WorldConfig::new(10, 10);
+        let nature = oc_mod::nature::Nature {
+            opacity: 0.0,
+            ..test_nature()
+        };
+        let mut steps = vec![];
+
+        // When: seen under the floor, then just above it
+        tile_steps(&w, &nature, 30., 29., Percent(0.0), &mut steps);
+        tile_steps(&w, &nature, 30., 31., Percent(0.0), &mut steps);
+        // And from the ground of a not raised tile
+        tile_steps(&w, &nature, 0., 1., Percent(0.0), &mut steps);
+
+        // Then: the interior is opaque under its last floor
+        let opacities: Vec<_> = steps.iter().map(|s| s.opacity.0).collect();
+        assert_eq!(opacities, vec![1.0, 0.0, 0.0]);
+    }
+
+    /// 1 meter high nature with 0.3 opacity
+    fn test_nature() -> oc_mod::nature::Nature {
+        oc_mod::nature::Nature {
+            name: "test".to_string(),
+            opacity: 0.3,
+            z: Meters(1.),
+            traversability: oc_mod::nature::Traversability::all(),
+            crawling_opacity_bonus: 0.0,
+            hiding_opacity_bonus: 0.0,
+            movement: Default::default(),
+            intercept: Default::default(),
+            impact: Default::default(),
+            destruction_alter: None,
+            destruction_resistance: 0.0,
+            hiding_save: 0.0,
+            prone_save: 0.0,
+            save: 0.0,
+            explosion_protection: false,
+            penetration_resistance: 0.0,
+            alters: vec![],
+            crater: None,
+        }
+    }
+
+    #[test]
     fn test_ignorable_pixels() {
         // Given: each tile has an ignorable nature and a not ignorable obstacle
         let w = WorldConfig::new(6, 1).with_geo_pixels_per_tile(5);

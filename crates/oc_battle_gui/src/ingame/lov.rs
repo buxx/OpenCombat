@@ -152,7 +152,7 @@ fn on_spawn_beginning_lov(
     tracing::trace!(name = "lov-spawn-beginning", spawn=?spawn);
     let_some!(w = &w.0, return);
     let_some!(tile = world.tile_at(w, spawn.start), return);
-    let z = tile.z_pixels(w) + spawn.start_plus_z.0 * w.geo_pixels_per_meters();
+    let z = tile.physic_z_pixels(w) + spawn.start_plus_z.0 * w.geo_pixels_per_meters();
     let start = spawn.start.extend(z);
 
     tracing::trace!(name = "lov-spawn-beginning", start=?start);
@@ -181,7 +181,7 @@ fn on_set_beginning_lovs(
 
     for profile in set.iter() {
         let_some!(tile = world.tile_at(w, profile.start), continue);
-        let z = tile.z_pixels(w) + profile.start_plus_z.0 * w.geo_pixels_per_meters();
+        let z = tile.physic_z_pixels(w) + profile.start_plus_z.0 * w.geo_pixels_per_meters();
         let start = profile.start.extend(z);
 
         match existing.next() {
@@ -271,7 +271,7 @@ fn on_update_lov_for(
     let_some!(stop_tile = stop_tile, return);
     tracing::trace!(name = "on-update-lov-for");
 
-    let stop = position.extend(stop_tile.z_pixels(&g.w) + lov.stop_plus_z.pixels(&g.w));
+    let stop = position.extend(stop_tile.physic_z_pixels(&g.w) + lov.stop_plus_z.pixels(&g.w));
     let at =
         |xy, z, out: &mut Vec<oc_lov::Step>| path_objects_at(&g.w, &g.mod_, &world, xy, z, out);
     let modifier = oc_lov::Modifier::Point;
@@ -341,7 +341,8 @@ pub fn path_objects_at(
     out: &mut Vec<oc_lov::Step>,
 ) {
     if let Some(t) = world.tile(w, TileXy(at)) {
-        let tile_z = w.z_to_pixels(t.z);
+        // Interior is opaque until its last floor (where occupants are)
+        let tile_z = t.physic_z_pixels(w);
         let smoke = world.smoke_at(TileXy(at), w);
         oc_lov::tile_steps(w, mod_.nature(t.nature), tile_z, z, smoke, out);
     }
