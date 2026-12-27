@@ -17,7 +17,7 @@ pub use camera::{OrbitCamera, setup_camera3d};
 use controls::{click_to_move, control_camera3d};
 use cursor::{update_cursor_circle_transform, update_cursor_world_pos};
 use terrain::{TerrainCache, apply_z_scale, on_spawn};
-pub use terrain::{ZScale, setup_light3d};
+pub use terrain::{ZScale, sample_terrain_z, setup_light3d};
 
 pub struct HeightPlugin;
 
@@ -25,7 +25,7 @@ pub struct HeightPlugin;
 pub struct Spawn(pub Vec2);
 
 #[derive(Component)]
-struct Height;
+pub struct Height;
 
 impl Plugin for HeightPlugin {
     fn build(&self, app: &mut App) {
@@ -45,6 +45,7 @@ impl Plugin for HeightPlugin {
                     update_cursor_world_pos,
                     click_to_move,
                     update_cursor_circle_transform,
+                    crate::ingame::symbol::height::update_squad_symbols,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))

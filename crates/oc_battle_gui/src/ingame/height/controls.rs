@@ -2,9 +2,8 @@ use std::f32::consts::PI;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
 use oc_root::Wcfg;
-use oc_utils::{let_ok, let_some};
+use oc_utils::let_some;
 
 use super::camera::{
     CLICK_MOVE_DURATION, Eased, MAX_PITCH, MIN_PITCH, OrbitCamera, OrbitMove, OrbitTransition,

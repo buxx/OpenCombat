@@ -344,7 +344,7 @@ pub(super) fn apply_z_scale(
 }
 
 /// Terrain height (not exaggerated) at given position, 0.0 outside the known world.
-pub(super) fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
+pub fn sample_terrain_z(w: &WorldConfig, world: &World, pos: &ScreenVec3) -> f32 {
     world
         .tile_at(w, WorldVec3::from_(*pos, w).into())
         .map(|tile| tile.z_pixels(w))

@@ -9,10 +9,9 @@ use crate::{
 };
 
 use bevy::prelude::*;
-use oc_individual::Status;
 use oc_root::geo::WorldVec2;
 use oc_utils::{every, let_some};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub const MINIMAP_SIZE: f32 = HUD_HEIGHT - 2. * GAP;
 const MARKER_SIZE: f32 = 4.;
@@ -174,9 +173,14 @@ pub fn update_squad_markers(
         commands.entity(marker).despawn();
     }
 
-    let all = config.see_all_enemies;
-    points.extend(owned_squad_points(&world, identity.side));
-    points.extend(opposite_squad_points(world, identity.side.opposite(), all));
+    let marks = crate::ingame::symbol::squad_marks(&world, identity.side, config.see_all_enemies);
+    for mark in marks {
+        let color = match mark.own {
+            true => SQUAD_MARKER_COLOR_OWNED,
+            false => SQUAD_MARKER_COLOR_OPPOSITE,
+        };
+        points.push((mark.position, color.with_alpha(mark.alpha)));
+    }
 
     for (position, color) in points {
         let x = (position.x / world_width).clamp(0., 1.) * size.x;
@@ -200,62 +204,6 @@ fn marker(x: f32, y: f32, color: Color) -> impl Scene {
         BackgroundColor({color})
         Pickable::IGNORE
     }
-}
-
-fn opposite_squad_points(
-    world: Res<'_, crate::world::World>,
-    side: oc_root::side::Side,
-    see_all: bool,
-) -> Vec<(WorldVec2, Color)> {
-    let mut points = vec![];
-    let now = Instant::now();
-
-    for (_, squad) in world.side_squads(side) {
-        let visible = squad
-            .members
-            .iter()
-            .any(|i| world.operational(*i) && (see_all || world.individual_visible(*i)));
-        if visible {
-            let_some!(leader = world.individual(squad.leader()), continue);
-            points.push((leader.position.into(), SQUAD_MARKER_COLOR_OPPOSITE));
-            continue;
-        }
-
-        // Squad not visible anymore: show its most recent member trace, fading with time
-        let trace = squad
-            .members
-            .iter()
-            .filter_map(|i| world.traces.get(*i))
-            .max_by_key(|trace| trace.last);
-        if let Some(trace) = trace {
-            let alpha = trace.freshness(now);
-            let color = SQUAD_MARKER_COLOR_OPPOSITE.with_alpha(alpha);
-            points.push((trace.position, color));
-        }
-    }
-
-    points
-}
-
-fn owned_squad_points(
-    world: &Res<'_, crate::world::World>,
-    side: oc_root::side::Side,
-) -> Vec<(WorldVec2, Color)> {
-    let mut points = vec![];
-
-    for (_, squad) in world.side_squads(side) {
-        let visible = squad.members.iter().any(|i| {
-            world
-                .individual(*i)
-                .is_some_and(|individual| individual.status == Status::Operational)
-        });
-        if visible {
-            let_some!(leader = world.individual(squad.leader()), continue);
-            points.push((leader.position.into(), SQUAD_MARKER_COLOR_OWNED));
-        }
-    }
-
-    points
 }
 
 pub fn update_viewport(

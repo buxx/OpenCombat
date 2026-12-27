@@ -86,7 +86,7 @@ fn squads() -> impl Scene {
     }
 }
 
-fn status_color(status: &SquadStatus) -> Color {
+pub fn status_color(status: &SquadStatus) -> Color {
     match status {
         SquadStatus::Operational => STATUS_BG_OPERATIONAL,
         SquadStatus::Casualities => STATUS_BG_CASUALITIES,

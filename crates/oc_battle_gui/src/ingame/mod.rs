@@ -64,6 +64,7 @@ pub mod region;
 pub mod spawn;
 pub mod squad;
 pub mod state;
+pub mod symbol;
 pub mod tile;
 pub mod trace;
 pub mod vehicle;
@@ -168,6 +169,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(InputPlugin)
             .add_plugins(WorldPlugin)
             .add_plugins(HeightPlugin)
+            .add_plugins(symbol::SymbolPlugin)
             .add_plugins(HudPlugin)
             .add_plugins(oc_utils::bevy::button::ButtonPlugin)
             .add_plugins(IndividualPlugin)
