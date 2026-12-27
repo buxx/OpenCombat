@@ -1,6 +1,5 @@
 // WARNING: massively rewritten with AI module
 use bevy::prelude::*;
-use bevy_egui::EguiPrimaryContextPass;
 use bevy_heightmap::HeightMapPlugin;
 
 use crate::ingame::{InGameState, QuitHeightMap};
@@ -15,7 +14,7 @@ mod terrain;
 
 use camera::animate_camera3d;
 pub use camera::{OrbitCamera, setup_camera3d};
-use controls::{click_to_move, control_camera3d, help};
+use controls::{click_to_move, control_camera3d};
 use cursor::{update_cursor_circle_transform, update_cursor_world_pos};
 pub use terrain::{ZScale, setup_light3d};
 use terrain::{apply_z_scale, on_spawn};
@@ -47,11 +46,6 @@ impl Plugin for HeightPlugin {
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))
-                    .run_if(in_state(InGameState::Height)),
-            )
-            .add_systems(
-                EguiPrimaryContextPass,
-                help.run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::Height)),
             );
     }

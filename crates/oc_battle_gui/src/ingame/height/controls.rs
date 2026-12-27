@@ -180,19 +180,3 @@ pub(super) fn control_camera3d(
         }
     }
 }
-
-pub(super) fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
-    let_ok!(ctx = contexts.ctx_mut(), return);
-    egui::Area::new(egui::Id::new("height-help"))
-        .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(8., -8.))
-        .interactable(false)
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.small(format!(
-                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Middle drag: rotate · Left click: go to\n\
-                     Wheel: world map (up) / battle map (down) · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset",
-                    z_scale.0
-                ));
-            });
-        });
-}

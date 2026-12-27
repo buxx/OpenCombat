@@ -48,6 +48,18 @@ pub fn world_map_point_to_bevy_world_point(
     Vec2::new(point.x + display.start.x, point.y + display.start.y)
 }
 
+/// Inverse of `world_map_point_to_bevy_world_point`
+pub fn bevy_world_point_to_world_map_point(
+    w: &WorldConfig,
+    point: Vec2,
+    window: Vec2,
+    yaw: f32,
+) -> Vec2 {
+    let display = WorldMapDisplay::from_env(w, window, yaw);
+    let ratio = (point - display.start) / display.size;
+    ratio * w.size_pixels()
+}
+
 #[cfg(test)]
 mod tests {
     use std::f32::consts::FRAC_PI_2;
@@ -86,6 +98,18 @@ mod tests {
         let center = w.size_pixels() / 2.;
         assert!(point.x > center.x, "{point:?}");
         assert!((point.y - center.y).abs() < 0.1, "{point:?}");
+    }
+
+    #[test]
+    fn bevy_to_world_map_point_is_inverse_of_world_map_to_bevy() {
+        let w = world();
+        let window = Vec2::new(1200., 800.);
+        let point = Vec2::new(4321., 1234.);
+        for yaw in [0., 0.6, FRAC_PI_2] {
+            let bevy = world_map_point_to_bevy_world_point(&w, point, window, yaw);
+            let back = bevy_world_point_to_world_map_point(&w, bevy, window, yaw);
+            assert!((back - point).length() < 0.1, "{yaw}: {back:?}");
+        }
     }
 
     #[test]
