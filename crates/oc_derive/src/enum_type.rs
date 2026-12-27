@@ -1,6 +1,6 @@
 // /!\ AI GENERATED /!\
 //
-//! `#[derive(EnumType)]`
+//! `#[derive(oc_derive::EnumType)]`
 //!
 //! Given:
 //! ```ignore
@@ -30,24 +30,11 @@
 //! impl From<&Order> for OrderType { ... }
 //! ```
 
-use proc_macro::TokenStream;
 use proc_macro2::Span;
 use quote::quote;
-use syn::{parse_macro_input, punctuated::Punctuated, Data, DeriveInput, Fields, Ident};
+use syn::{Data, DeriveInput, Fields, Ident, punctuated::Punctuated};
 
-#[proc_macro_derive(EnumType, attributes(enum_type))]
-pub fn derive_enum_type(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
-
-    let expanded = match expand(input) {
-        Ok(tokens) => tokens,
-        Err(err) => err.to_compile_error(),
-    };
-
-    TokenStream::from(expanded)
-}
-
-fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let enum_name = &input.ident;
     let vis = &input.vis;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();

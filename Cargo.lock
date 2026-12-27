@@ -385,7 +385,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
 dependencies = [
  "clipboard-win",
- "image 0.25.10",
+ "image",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -864,7 +864,7 @@ dependencies = [
  "disqualified",
  "egui",
  "fuzzy-matcher",
- "image 0.25.10",
+ "image",
  "opener",
  "smallvec",
  "uuid",
@@ -1341,7 +1341,7 @@ dependencies = [
  "egui",
  "encase",
  "getrandom 0.4.3",
- "image 0.25.10",
+ "image",
  "itertools 0.15.0",
  "js-sys",
  "smithay-clipboard",
@@ -1574,7 +1574,7 @@ dependencies = [
  "bevy-inspector-egui",
  "bevy_egui",
  "bytemuck",
- "image 0.25.10",
+ "image",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1599,7 +1599,7 @@ dependencies = [
  "futures-lite",
  "guillotiere",
  "half",
- "image 0.25.10",
+ "image",
  "ktx2",
  "rectangle-pack",
  "ruzstd",
@@ -2135,7 +2135,7 @@ dependencies = [
  "downcast-rs 2.0.2",
  "encase",
  "glam 0.33.12",
- "image 0.25.10",
+ "image",
  "indexmap",
  "itertools 0.14.0",
  "js-sys",
@@ -3570,7 +3570,7 @@ dependencies = [
  "egui_glow",
  "glutin",
  "glutin-winit",
- "image 0.25.10",
+ "image",
  "js-sys",
  "log",
  "objc2 0.6.5",
@@ -3673,7 +3673,7 @@ dependencies = [
  "ahash",
  "egui",
  "enum-map",
- "image 0.25.10",
+ "image",
  "itertools 0.15.0",
  "log",
  "mime_guess2",
@@ -3814,15 +3814,6 @@ dependencies = [
  "proc-macro2",
  "quote 1.0.47",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "enum_type_derive"
-version = "0.17.1"
-dependencies = [
- "proc-macro2",
- "quote 1.0.47",
- "syn 3.0.9",
 ]
 
 [[package]]
@@ -4353,16 +4344,6 @@ dependencies = [
  "proc-macro2",
  "quote 1.0.47",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "gif"
-version = "0.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ae047235e33e2829703574b54fdec96bfbad892062d97fed2f76022287de61b"
-dependencies = [
- "color_quant",
- "weezl",
 ]
 
 [[package]]
@@ -5133,24 +5114,6 @@ dependencies = [
 
 [[package]]
 name = "image"
-version = "0.24.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5690139d2f55868e080017335e4b94cb7414274c74f1669c84fb5feba2c9f69d"
-dependencies = [
- "bytemuck",
- "byteorder",
- "color_quant",
- "exr",
- "gif 0.13.3",
- "jpeg-decoder",
- "num-traits",
- "png 0.17.16",
- "qoi",
- "tiff 0.9.1",
-]
-
-[[package]]
-name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
@@ -5159,16 +5122,16 @@ dependencies = [
  "byteorder-lite",
  "color_quant",
  "exr",
- "gif 0.14.2",
+ "gif",
  "image-webp",
  "moxcms",
  "num-traits",
- "png 0.18.1",
+ "png",
  "qoi",
  "ravif",
  "rayon",
  "rgb",
- "tiff 0.11.3",
+ "tiff",
  "zune-core",
  "zune-jpeg",
 ]
@@ -5371,15 +5334,6 @@ checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
-]
-
-[[package]]
-name = "jpeg-decoder"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
-dependencies = [
- "rayon",
 ]
 
 [[package]]
@@ -6639,7 +6593,7 @@ dependencies = [
  "eframe",
  "egui_extras",
  "egui_kittest",
- "image 0.25.10",
+ "image",
  "oc_ai",
  "oc_battle",
  "oc_deployment",
@@ -6689,12 +6643,12 @@ dependencies = [
  "derive_is_enum_variant",
  "derive_more",
  "egui_dock",
- "enum_type_derive",
  "fs_extra",
  "geo",
  "glam 0.33.12",
- "image 0.25.10",
+ "image",
  "message-io",
+ "oc_derive",
  "oc_geo",
  "oc_individual",
  "oc_lov",
@@ -6828,7 +6782,6 @@ version = "0.17.1"
 dependencies = [
  "bevy",
  "derive_more",
- "enum_type_derive",
  "getset",
  "glam 0.33.12",
  "oc_derive",
@@ -6873,7 +6826,7 @@ dependencies = [
  "derive_more",
  "fastrand",
  "gungraun",
- "image 0.25.10",
+ "image",
  "oc_derive",
  "oc_root",
  "oc_utils",
@@ -7025,7 +6978,7 @@ dependencies = [
  "geo",
  "glam 0.33.12",
  "gungraun",
- "image 0.25.10",
+ "image",
  "oc_derive",
  "oc_root",
  "rkyv",
@@ -7066,7 +7019,7 @@ dependencies = [
  "geo",
  "glam 0.33.12",
  "gungraun",
- "image 0.25.10",
+ "image",
  "oc_derive",
  "oc_geo",
  "oc_individual",
@@ -7100,17 +7053,9 @@ version = "0.17.1"
 dependencies = [
  "anyhow",
  "clap",
- "derive_more",
- "image 0.24.9",
+ "image",
  "noise",
- "num_cpus",
- "oc_root",
  "rayon",
- "rstest",
- "rustc-hash 2.1.3",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -7533,19 +7478,6 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
-
-[[package]]
-name = "png"
-version = "0.17.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82151a2fc869e011c153adc57cf2789ccb8d9906ce52c0b39a6b5697749d7526"
-dependencies = [
- "bitflags 1.3.2",
- "crc32fast",
- "fdeflate",
- "flate2",
- "miniz_oxide 0.8.9",
-]
 
 [[package]]
 name = "png"
@@ -9357,17 +9289,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
-]
-
-[[package]]
-name = "tiff"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba1310fcea54c6a9a4fd1aad794ecc02c31682f6bfbecdf460bf19533eed1e3e"
-dependencies = [
- "flate2",
- "jpeg-decoder",
- "weezl",
 ]
 
 [[package]]

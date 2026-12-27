@@ -1,7 +1,7 @@
 use bevy::color::palettes::css::YELLOW;
 use bevy::prelude::*;
 use derive_is_enum_variant::is_enum_variant;
-use enum_type_derive::EnumType;
+use oc_derive::EnumType;
 use oc_individual::order::OrderType;
 use oc_root::WcfgFrom;
 use oc_root::geo::ScreenVec2;

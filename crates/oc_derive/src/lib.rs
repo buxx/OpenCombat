@@ -1,7 +1,18 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{Item, parse_macro_input};
+use syn::{DeriveInput, Item, parse_macro_input};
+
+mod enum_type;
+
+/// Generate a fieldless "kind" enum (`<Name>Type`) for an enum. See [`enum_type`] module docs.
+#[proc_macro_derive(EnumType, attributes(enum_type))]
+pub fn derive_enum_type(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    enum_type::expand(input)
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
 
 /// Make a struct or enum archivable with rkyv (and optionally serializable with serde).
 ///

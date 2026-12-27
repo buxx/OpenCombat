@@ -1,4 +1,4 @@
-use enum_type_derive::EnumType;
+use oc_derive::EnumType;
 use glam::Vec2;
 use oc_root::geo::WorldVec2;
 use oc_utils::d2::Direction;

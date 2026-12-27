@@ -30,7 +30,7 @@ oc_lov = { path = "../oc_lov" }
 oc_individual = { path = "../oc_individual", features = ["bevy"] }
 oc_vehicle = { path = "../oc_vehicle" }
 oc_projectile = { path = "../oc_projectile" }
-enum_type_derive = { path = "../enum_type_derive" }
+oc_derive = { path = "../oc_derive" }
 bevy_heightmap = { path = "../bevy_heightmap" }
 bevy.workspace = true
 bevy_spritesheet_animation.workspace = true
