@@ -68,6 +68,8 @@ impl Plugin for CameraPlugin {
                 world_zoom::zoom_world_map
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::World))
+                    // Zoom out is seen from its start
+                    .run_if(crate::ingame::fade::revealing)
                     .after(rotation::rotate_map)
                     .before(move_::move_in_world_map)
                     .before(rotation::keep_upright),

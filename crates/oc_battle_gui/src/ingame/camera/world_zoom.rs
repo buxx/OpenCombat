@@ -12,12 +12,12 @@ use crate::ingame::{
 };
 
 /// Duration of the zoom out to the whole world map
-const DURATION: f32 = 0.6;
+const DURATION: f32 = 0.35;
 /// Max frame duration accounted in the zoom (first frames can be long: maps switch)
 const MAX_FRAME: f32 = 1. / 30.;
 
 /// Start the world map zoom out from a view of the ground
-#[derive(Debug, Event)]
+#[derive(Debug, Clone, Event)]
 pub struct ZoomOutWorldMapFrom {
     /// Ground point at window center (battle/world pixels)
     pub center: Vec2,

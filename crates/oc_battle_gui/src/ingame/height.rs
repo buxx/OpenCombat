@@ -16,8 +16,8 @@ use camera::animate_camera3d;
 pub use camera::{OrbitCamera, setup_camera3d};
 use controls::{click_to_move, control_camera3d};
 use cursor::{update_cursor_circle_transform, update_cursor_world_pos};
+use terrain::{TerrainCache, apply_z_scale, on_spawn};
 pub use terrain::{ZScale, setup_light3d};
-use terrain::{apply_z_scale, on_spawn};
 
 pub struct HeightPlugin;
 
@@ -32,12 +32,14 @@ impl Plugin for HeightPlugin {
         // NOTE: no MeshPickingPlugin: cursor position is computed by `update_cursor_world_pos`
         app.add_plugins(HeightMapPlugin)
             .init_resource::<ZScale>()
+            .init_resource::<TerrainCache>()
             .add_observer(on_spawn)
             .add_observer(on_quit)
             .add_systems(
                 Update,
                 (
-                    animate_camera3d,
+                    // Enter move is seen from its start
+                    animate_camera3d.run_if(crate::ingame::fade::revealing),
                     control_camera3d,
                     apply_z_scale,
                     update_cursor_world_pos,

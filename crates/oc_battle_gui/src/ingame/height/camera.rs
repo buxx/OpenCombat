@@ -8,7 +8,7 @@ pub(super) const MIN_PITCH: f32 = 10. * PI / 180.;
 pub(super) const MAX_PITCH: f32 = 89.5 * PI / 180.;
 const FOV: f32 = PI / 4.;
 /// Duration of the move from the (top-down) battle view to the height map view
-const ENTER_DURATION: f32 = 0.5;
+const ENTER_DURATION: f32 = 0.3;
 /// Max frame duration accounted in the enter move
 const ENTER_MAX_FRAME: f32 = 1. / 30.;
 /// Duration of the glide toward a clicked point

@@ -47,6 +47,7 @@ pub mod debug;
 pub mod decor;
 pub mod draw;
 pub mod exit;
+pub mod fade;
 pub mod flag;
 pub mod height;
 pub mod hud;
@@ -182,6 +183,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(TilePlugin)
             .add_plugins(TracePlugin)
             .add_plugins(exit::plugin)
+            .add_plugins(fade::plugin)
             .init_resource::<DisplayPaths>()
             .add_observer(on_game_config_received)
             .add_observer(on_end_resume)
@@ -300,7 +302,6 @@ pub fn on_switch_to_battle_map(
     *ingame = NextState::Pending(InGameState::Battle);
 }
 
-// TODO: rethink order of things to remove camera2d only when height map ready (to instant change things)
 pub fn on_switch_to_height_map(
     _: On<SwitchToHeightMap>,
     mut commands: Commands,
