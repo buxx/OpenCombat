@@ -334,16 +334,14 @@ mod tests {
     }
 
     #[test]
-    fn own_damaged_squads_have_a_status_color() {
-        for status in [SquadStatus::PartiallyDestroyed, SquadStatus::Destroyed] {
+    fn own_squads_always_have_a_status_color() {
+        for status in [
+            SquadStatus::Operational,
+            SquadStatus::Casualities,
+            SquadStatus::PartiallyDestroyed,
+            SquadStatus::Destroyed,
+        ] {
             assert_ne!(mark(true, status).status_color(), Color::NONE);
-        }
-    }
-
-    #[test]
-    fn own_fighting_squads_have_no_status_color() {
-        for status in [SquadStatus::Operational, SquadStatus::Casualities] {
-            assert_eq!(mark(true, status).status_color(), Color::NONE);
         }
     }
 
