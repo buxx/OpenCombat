@@ -4,7 +4,7 @@ use oc_utils::let_some;
 use oc_world::flag::{FlagName, Flags, Ownership};
 
 use crate::{
-    ingame::draw::Z_FLAG,
+    ingame::{camera::rotation::KeepUpright, draw::Z_FLAG},
     states::GuiFiles,
     utils::hover::{self, Hovered},
 };
@@ -78,6 +78,8 @@ pub fn on_update_flags(
                 },
                 Transform::from_xyz(center.x, center.y, Z_FLAG),
                 FlagSprite(flag.name.clone()),
+                // Label: stays readable when the map is rotated
+                KeepUpright,
                 Pickable::default(),
                 Hovered::default(),
                 children![(

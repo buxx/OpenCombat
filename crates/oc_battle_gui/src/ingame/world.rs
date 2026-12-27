@@ -7,7 +7,10 @@ use oc_utils::let_some;
 use crate::{
     entity::world::{VisibleBattleSquare, WorldMapBackground, minimap::Minimap},
     ingame::{
-        camera::{map::world_map_point_to_bevy_world_point, move_::UpdateVisibleBattleSquare},
+        camera::{
+            self, map::world_map_point_to_bevy_world_point, move_::UpdateVisibleBattleSquare,
+            rotation::KeepUpright,
+        },
         draw::{
             Z_WORLD_MAP_BACKGROUND, Z_WORLD_MAP_BATTLE_SQUARE, Z_WORLD_MAP_MINIMAP,
             world::WorldMapDisplay,
@@ -35,13 +38,14 @@ pub fn on_spawn_minimap(
     mut commands: Commands,
     w: Res<Wcfg>,
     window: Single<&Window>,
+    camera: Res<camera::State>,
     assets: Res<AssetServer>,
     files: Res<GuiFiles>,
 ) {
     let_some!(w = &w.0, return);
     let_some!(files = &files.0, return);
 
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
     let minimap = files.asset(oc_root::files::File::MinimapSepia);
 
     let x = display.center.x;
@@ -64,10 +68,11 @@ pub fn on_adjust_minimap(
     w: Res<Wcfg>,
     mut minimap: Single<&mut Transform, With<Minimap>>,
     window: Single<&Window>,
+    camera: Res<camera::State>,
 ) {
     let_some!(w = &w.0, return);
     tracing::debug!("Adjust world minimap");
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
     let x = display.center.x;
     let y = display.center.y;
     let scale_x = display.size.x / w.minimap_width_pixels() as f32;
@@ -86,12 +91,15 @@ pub fn on_spawn_visible_battle_square(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     window: Single<&Window>,
+    camera: Res<camera::State>,
 ) {
     let_some!(w = &w.0, return);
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
 
     commands.spawn((
         VisibleBattleSquare,
+        // Battle map is seen with the same orientation: its window is aligned with this one
+        KeepUpright,
         Transform::from_xyz(display.start.x, display.start.y, Z_WORLD_MAP_BATTLE_SQUARE),
         Mesh2d(meshes.add(Rectangle::new(0.0, 0.0).to_ring(1.0))),
         MeshMaterial2d(materials.add(Color::srgb(0.8, 0.8, 0.8))),
@@ -105,15 +113,17 @@ pub fn on_spawn_world_map_background(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     window: Single<&Window>,
+    camera: Res<camera::State>,
 ) {
     let_some!(w = &w.0, return);
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
 
     commands.spawn((
         WorldMapBackground,
-        // Whole window: black bands where the map (which keeps its ratio) doesn't cover it
+        // Whole window: black bands where the map (which keeps its ratio) doesn't cover it. Window
+        // diagonal sized square, to cover it whatever the camera rotation.
         Transform::from_xyz(display.center.x, display.center.y, Z_WORLD_MAP_BACKGROUND),
-        Mesh2d(meshes.add(Rectangle::new(window.width(), window.height()))),
+        Mesh2d(meshes.add(Rectangle::from_length(window.size().length()))),
         MeshMaterial2d(materials.add(Color::BLACK)),
     ));
 }
@@ -130,13 +140,14 @@ pub fn on_update_battle_square(
     center: On<UpdateVisibleBattleSquare>,
     w: Res<Wcfg>,
     window: Single<&Window>,
+    camera: Res<camera::State>,
     square: Single<(&mut Transform, &mut Mesh2d), With<VisibleBattleSquare>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let_some!(w = &w.0, return);
     let (mut transform, mut mesh) = square.into_inner();
-    let display = WorldMapDisplay::from_env(w, window.size());
-    let point = world_map_point_to_bevy_world_point(w, center.0, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
+    let point = world_map_point_to_bevy_world_point(w, center.0, window.size(), camera.yaw);
 
     transform.translation.x = point.x;
     transform.translation.y = point.y;

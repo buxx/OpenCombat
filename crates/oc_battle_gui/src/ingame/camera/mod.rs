@@ -31,7 +31,9 @@ pub mod debug;
 pub mod map;
 pub mod move_;
 pub mod region;
+pub mod rotation;
 pub mod squad;
+pub mod world_zoom;
 
 pub struct CameraPlugin;
 
@@ -58,12 +60,38 @@ impl Plugin for CameraPlugin {
             .add_observer(move_::on_go_to_point)
             .add_observer(move_::on_center_camera_on)
             .add_observer(on_window_resize_when_world_map)
+            .init_resource::<world_zoom::WorldZoom>()
+            .add_observer(world_zoom::on_zoom_out_world_map_from)
+            .add_systems(OnExit(InGameState::World), world_zoom::stop_world_map_zoom)
+            .add_systems(
+                Update,
+                world_zoom::zoom_world_map
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::World))
+                    .after(rotation::rotate_map)
+                    .before(move_::move_in_world_map)
+                    .before(rotation::keep_upright),
+            )
             .add_systems(OnEnter(AppState::InGame), init)
             .add_systems(
                 Update,
                 (update,)
                     .run_if(in_state(AppState::InGame))
                     .after(move_::move_battle),
+            )
+            .add_systems(
+                Update,
+                (rotation::rotate_map,)
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(not(in_state(InGameState::Height)))
+                    .before(move_::move_battle),
+            )
+            .add_systems(
+                Update,
+                // Not only on rotation: new elements must also be turned
+                rotation::keep_upright
+                    .run_if(in_state(AppState::InGame))
+                    .after(rotation::rotate_map),
             )
             .add_systems(
                 Update,
@@ -143,6 +171,8 @@ pub struct State {
     pub focus: Focus, // FIXME: use InGameState instead
     /// Previous camera translation before focus change
     pub previously: Option<ScreenVec3>,
+    /// Battle map orientation, shared with height map (see `rotation`)
+    pub yaw: f32,
     /// Tile currently under cursor
     #[cfg(feature = "debug")]
     pub tile: Option<WorldTileIndex>,

@@ -93,7 +93,7 @@ pub struct SwitchToBattleMap;
 pub struct QuitHeightMap;
 
 #[derive(Debug, Event)]
-pub struct SwitchToHeightMap(pub height::EnterFrom);
+pub struct SwitchToHeightMap;
 
 #[derive(Debug, Event)]
 pub struct RestoreBattleCenter;
@@ -285,6 +285,7 @@ fn on_restore_battle_center(
     camera.translation.x = previously.x;
     camera.translation.y = previously.y;
     camera.translation.z = previously.z;
+    camera.rotation = camera::rotation::yaw_rotation(state.yaw);
 }
 
 pub fn on_switch_to_battle_map(
@@ -301,7 +302,7 @@ pub fn on_switch_to_battle_map(
 
 // TODO: rethink order of things to remove camera2d only when height map ready (to instant change things)
 pub fn on_switch_to_height_map(
-    switch: On<SwitchToHeightMap>,
+    _: On<SwitchToHeightMap>,
     mut commands: Commands,
     camera2d: Single<(Entity, &Transform), With<Camera2d>>,
     window: Single<&Window>,
@@ -319,7 +320,7 @@ pub fn on_switch_to_height_map(
 
     commands.entity(camera2d).despawn();
     *ingame = NextState::Pending(InGameState::Height);
-    height::setup_camera3d(&mut commands, &center, height, switch.0);
+    height::setup_camera3d(&mut commands, &center, height, state.yaw);
     height::setup_light3d(&mut commands);
 
     tracing::debug!("Set game state to height");
@@ -346,6 +347,8 @@ pub fn on_quit_height_map(
     tracing::debug!("Set battle center to height map center ({center:?})");
     let z = state.previously.map(|p| p.z).unwrap_or_default();
     state.previously = Some(oc_root::geo::ScreenVec3::new(center.x, center.y, z));
+    // Battle map keeps the height map orientation (applied by `RestoreBattleCenter`)
+    state.yaw = orbit.yaw;
     commands.trigger(camera::move_::UpdateVisibleBattleSquare(center));
     commands.trigger(camera::region::UpdateRegions(center));
 
@@ -370,11 +373,13 @@ pub fn on_switch_to_world_map(
     tracing::debug!("Switch to world map");
     let_some!(w = &w.0, return);
 
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), state.yaw);
     tracing::debug!("Set camera focus on World");
     state.focus = camera::Focus::World;
     camera.translation.x = display.center.x;
     camera.translation.y = display.center.y;
+    // Same orientation as the battle map
+    camera.rotation = camera::rotation::yaw_rotation(state.yaw);
 
     tracing::debug!("Set game state to world");
     *ingame = NextState::Pending(InGameState::World);

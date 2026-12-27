@@ -62,8 +62,10 @@ pub fn move_battle(
     {
         let diff = cursor1 - cursor2;
         if diff != Vec2::ZERO {
+            // Window move to (rotated) map move
+            let diff = camera.rotation * Vec3::new(diff.x, -diff.y, 0.);
             camera.translation.x += diff.x;
-            camera.translation.y -= diff.y;
+            camera.translation.y += diff.y;
             tracing::trace!(name = "ingame-camera-trigger-moved-battle-camera");
             commands.trigger(MovedBattleCamera)
         }
@@ -92,6 +94,8 @@ pub fn move_battle_edges(
     }
 
     let diff = direction.normalize() * EDGE_SCROLL_SPEED * time.delta_secs();
+    // Window direction to (rotated) map direction
+    let diff = camera.rotation * diff.extend(0.);
     camera.translation.x += diff.x;
     camera.translation.y += diff.y;
     tracing::trace!(name = "ingame-camera-edge-trigger-moved-battle-camera");
@@ -174,7 +178,7 @@ pub fn move_in_world_map(
     if buttons.just_released(MouseButton::Left) {
         let_some!(cursor = window.cursor_position(), return);
 
-        let point = window_point_to_world_map_point(w, cursor, window.size());
+        let point = window_point_to_world_map_point(w, cursor, window.size(), state.yaw);
         // Click in black bands (out of the map)
         if point.cmplt(Vec2::ZERO).any() || point.cmpgt(w.size_pixels()).any() {
             return;

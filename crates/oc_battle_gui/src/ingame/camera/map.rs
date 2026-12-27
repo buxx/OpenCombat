@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 use oc_root::WorldConfig;
 
-use crate::ingame::{camera, draw::world::WorldMapDisplay};
+use crate::ingame::{
+    camera::{self, rotation::yaw_rotation},
+    draw::world::WorldMapDisplay,
+};
 
 #[derive(Debug, Event)]
 pub struct SaveCurrentWindowCenterAsBattleCenter;
@@ -16,17 +19,94 @@ pub fn on_save_current_window_center_as_battle_center(
     state.previously = Some(point.into());
 }
 
-pub fn window_point_to_world_map_point(w: &WorldConfig, point: Vec2, window: Vec2) -> Vec2 {
-    let display = WorldMapDisplay::from_env(w, window);
-    let point = Vec2::new(point.x, window.y - point.y); // Invert y (as bevy y way)
-    let point = point - display.margin;
+/// World point (pixels) under a window point, on the world map (camera centered on the map
+/// center and turned by `yaw`)
+pub fn window_point_to_world_map_point(
+    w: &WorldConfig,
+    point: Vec2,
+    window: Vec2,
+    yaw: f32,
+) -> Vec2 {
+    let display = WorldMapDisplay::from_env(w, window, yaw);
+    // From window center, bevy way (y to top)
+    let point = Vec2::new(point.x - window.x / 2., window.y / 2. - point.y);
+    let point = (yaw_rotation(yaw) * point.extend(0.)).truncate();
+    let point = display.center + point - display.start;
     let ratio = point / display.size;
     ratio * w.size_pixels()
 }
 
-pub fn world_map_point_to_bevy_world_point(w: &WorldConfig, point: Vec2, window: Vec2) -> Vec2 {
-    let display = WorldMapDisplay::from_env(w, window);
+pub fn world_map_point_to_bevy_world_point(
+    w: &WorldConfig,
+    point: Vec2,
+    window: Vec2,
+    yaw: f32,
+) -> Vec2 {
+    let display = WorldMapDisplay::from_env(w, window, yaw);
     let ratio = point / w.size_pixels();
     let point = ratio * display.size;
     Vec2::new(point.x + display.start.x, point.y + display.start.y)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f32::consts::FRAC_PI_2;
+
+    use super::*;
+
+    fn world() -> WorldConfig {
+        // Not square: rotation matters
+        WorldConfig::new(200, 100)
+    }
+
+    #[test]
+    fn window_center_is_world_center_whatever_yaw() {
+        let w = world();
+        let window = Vec2::new(1200., 800.);
+        for yaw in [0., 0.6, FRAC_PI_2, 3.] {
+            let point = window_point_to_world_map_point(&w, window / 2., window, yaw);
+            assert!(
+                (point - w.size_pixels() / 2.).length() < 0.1,
+                "{yaw}: {point:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn east_on_top_puts_world_east_at_window_top() {
+        // Given
+        let w = world();
+        let window = Vec2::new(1200., 800.);
+
+        // When: a window point above the center
+        let point = Vec2::new(600., 300.);
+        let point = window_point_to_world_map_point(&w, point, window, FRAC_PI_2);
+
+        // Then: is east of the world center (same y)
+        let center = w.size_pixels() / 2.;
+        assert!(point.x > center.x, "{point:?}");
+        assert!((point.y - center.y).abs() < 0.1, "{point:?}");
+    }
+
+    #[test]
+    fn window_to_world_then_to_bevy_is_the_point_seen_by_camera() {
+        // Given
+        let w = world();
+        let window = Vec2::new(1200., 800.);
+        let yaw = 0.6;
+        let display = WorldMapDisplay::from_env(&w, window, yaw);
+        let cursor = Vec2::new(900., 150.);
+
+        // When
+        let point = window_point_to_world_map_point(&w, cursor, window, yaw);
+        let point = world_map_point_to_bevy_world_point(&w, point, window, yaw);
+
+        // Then: same as camera (at map center, turned by yaw) projection
+        let from_center = Vec2::new(cursor.x - window.x / 2., window.y / 2. - cursor.y);
+        let expected = display.center + (yaw_rotation(yaw) * from_center.extend(0.)).truncate();
+        assert!(
+            (point - expected).length() < 0.1,
+            "{point:?} != {expected:?}"
+        );
+    }
 }

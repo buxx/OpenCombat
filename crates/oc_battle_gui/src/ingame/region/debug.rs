@@ -29,6 +29,7 @@ pub fn on_spawn_region_wire_frame_debug(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     window: Single<&Window>,
+    camera: Res<crate::ingame::camera::State>,
 ) {
     let_some!(w = &w.0, return);
 
@@ -51,7 +52,7 @@ pub fn on_spawn_region_wire_frame_debug(
     ));
 
     // World display
-    let display = WorldMapDisplay::from_env(w, window.size());
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
     let width = w.region_width_pixels() as f32 * display.ratio.x;
     let height = w.region_height_pixels() as f32 * display.ratio.y;
     let rectangle = Rectangle::new(width, height);

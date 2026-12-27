@@ -15,6 +15,8 @@ use oc_root::{Wcfg, WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::d2::Xy;
 use oc_utils::{let_ok, let_some};
 
+use crate::ingame::camera::rotation::YawDrag;
+use crate::ingame::camera::world_zoom::ZoomOutWorldMapFrom;
 use crate::ingame::input::map_switch;
 use crate::ingame::{InGameState, QuitHeightMap};
 use crate::states::{AppState, GameConfig, PointerIn};
@@ -64,10 +66,6 @@ const MAX_Z_SCALE: f32 = 20.;
 const DEFAULT_PITCH: f32 = 50. * PI / 180.;
 const MIN_PITCH: f32 = 10. * PI / 180.;
 const MAX_PITCH: f32 = 89.5 * PI / 180.;
-// Zoom range: around the battle view scale (see `setup_camera3d`, ~1300 for a 1080 pixels high
-// window). Beyond: wheel switches to battle map or world map.
-const MIN_DISTANCE: f32 = 1_000.;
-const MAX_DISTANCE: f32 = 2_000.;
 const FOV: f32 = PI / 4.;
 /// Duration of the move from the (top-down) battle view to the height map view
 const ENTER_DURATION: f32 = 0.5;
@@ -603,7 +601,7 @@ fn animate_camera3d(
         }
         let (pitch, distance) = transition.advance(dt);
         orbit.pitch = (orbit.pitch + pitch).clamp(MIN_PITCH, MAX_PITCH);
-        orbit.distance = (orbit.distance + distance).clamp(MIN_DISTANCE, MAX_DISTANCE);
+        orbit.distance += distance;
         *transform = orbit.transform();
 
         if transition.finished() {
@@ -669,9 +667,10 @@ fn click_to_move(
 
 /// Map viewer controls:
 /// - right (or ctrl + left) drag: grab and move the map, like in the battle view
-/// - middle drag: rotate around the vertical axis only (camera height and tilt are kept)
+/// - middle drag: rotate around the vertical axis only (camera height and tilt are kept), glued
+///   to cardinal axes (see `camera::rotation`)
 /// - left click: move the map to the clicked point (see `click_to_move`)
-/// - wheel: zoom toward the cursor, beyond max zoom out: world map, beyond max zoom in: battle map
+/// - wheel: no zoom, wheel up: world map, wheel down: battle map
 /// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
 /// - page up/down: relief exaggeration, home: reset view
 #[allow(clippy::too_many_arguments)]
@@ -684,14 +683,12 @@ fn control_camera3d(
     pointer: Res<State<PointerIn>>,
     time: Res<Time<Real>>,
     window: Single<&Window>,
-    cursor: Res<CursorWorldPos>,
     w: Res<Wcfg>,
     world: Res<World>,
     mut z_scale: ResMut<ZScale>,
     mut cameras: Query<(&mut OrbitCamera, &mut Transform), With<Camera3d>>,
+    mut drag: Local<YawDrag>,
 ) {
-    const ROTATE_SPEED: f32 = 0.005; // radians per pixel
-    const ZOOM_SPEED: f32 = 0.15;
     const KEY_MOVE_SPEED: f32 = 900.; // window pixels per second
     const KEY_ROTATE_SPEED: f32 = 1.5; // radians per second
     const Z_SCALE_SPEED: f32 = 1.5; // factor per second
@@ -703,6 +700,9 @@ fn control_camera3d(
     let panning =
         buttons.pressed(MouseButton::Right) || (buttons.pressed(MouseButton::Left) && ctrl);
     let rotating = !panning && buttons.pressed(MouseButton::Middle);
+    if !rotating {
+        drag.stop();
+    }
 
     // Relief exaggeration
     let mut z_factor = 1.;
@@ -724,7 +724,7 @@ fn control_camera3d(
         if on_map && motion.delta != Vec2::ZERO {
             let delta = motion.delta;
             if rotating {
-                orbit.yaw += delta.x * ROTATE_SPEED;
+                orbit.yaw = drag.update(orbit.yaw, delta.x);
             } else if panning {
                 // Ground follows the cursor. Vertical screen moves cover more ground when camera is tilted.
                 let (right, forward) = (orbit.right(), orbit.forward());
@@ -734,28 +734,19 @@ fn control_camera3d(
             }
         }
 
-        // Wheel beyond zoom limits leaves the height map (only from an already reached limit, so
-        // the wheel move which reaches it doesn't also switch)
-        if on_map && scroll.delta.y < 0. && orbit.distance >= MAX_DISTANCE {
-            map_switch::height_to_world(&mut commands);
+        // No zoom: wheel directly leaves the height map
+        if on_map && scroll.delta.y < 0. {
+            // World map starts showing the ground as seen here
+            let from = ZoomOutWorldMapFrom {
+                center: orbit.target.truncate(),
+                units_per_pixel,
+            };
+            map_switch::height_to_world(&mut commands, from);
             return;
         }
-        if on_map && scroll.delta.y > 0. && orbit.distance <= MIN_DISTANCE {
+        if on_map && scroll.delta.y > 0. {
             map_switch::height_to_battle(&mut commands);
             return;
-        }
-
-        if on_map && scroll.delta.y != 0. {
-            let distance = (orbit.distance * (-scroll.delta.y * ZOOM_SPEED).exp())
-                .clamp(MIN_DISTANCE, MAX_DISTANCE);
-            // Zoom toward the point under the cursor
-            if let Some(cursor) = cursor.0 {
-                let cursor: Vec3 = cursor.into();
-                let ratio = 1. - distance / orbit.distance;
-                let shift = (cursor - orbit.target) * Vec3::new(ratio, ratio, 0.);
-                orbit.target += shift;
-            }
-            orbit.distance = distance;
         }
 
         // Keyboard
@@ -821,36 +812,29 @@ fn help(mut contexts: EguiContexts, z_scale: Res<ZScale>) {
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.small(format!(
-                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Left drag: rotate · Left click: go to\n\
-                     Wheel: zoom (beyond max: world map, beyond min: battle map) · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset",
+                    "Relief x{:.1} (PgUp/PgDn) · Right/Ctrl+left drag: move · Middle drag: rotate · Left click: go to\n\
+                     Wheel: world map (up) / battle map (down) · Arrows/WASD: move · Q/E: rotate · R/F: tilt · Home: reset",
                     z_scale.0
                 ));
             });
         });
 }
 
-/// Map the height map is entered from
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterFrom {
-    Battle,
-    World,
+/// Camera distance: same ground size as in the 2D battle view at the window center
+fn camera_distance(window_height: f32) -> f32 {
+    window_height / 2. / (FOV / 2.).tan()
 }
 
-/// Camera distance when entering the height map
-fn enter_distance(from: EnterFrom, window_height: f32) -> f32 {
-    match from {
-        // Same ground size as in the 2D view at the window center
-        EnterFrom::Battle => {
-            (window_height / 2. / (FOV / 2.).tan()).clamp(MIN_DISTANCE, MAX_DISTANCE)
-        }
-        // Coming from the most zoomed out view: start at max zoom out
-        EnterFrom::World => MAX_DISTANCE,
-    }
-}
-
-pub fn setup_camera3d(commands: &mut Commands, center: &Vec2, window_height: f32, from: EnterFrom) {
-    let distance = enter_distance(from, window_height);
+pub fn setup_camera3d(
+    commands: &mut Commands,
+    center: &Vec2,
+    window_height: f32,
+    yaw: f32,
+) {
+    let distance = camera_distance(window_height);
     let mut orbit = OrbitCamera::new(center.extend(0.), distance);
+    // Same orientation as the battle map
+    orbit.yaw = yaw;
     // Start from the battle view (top-down) and move to the height map view
     let to = OrbitView {
         pitch: orbit.pitch,
@@ -910,20 +894,6 @@ mod tests {
 
     fn assert_close(a: Vec3, b: Vec3) {
         assert!(a.distance(b) < 1e-4, "{a:?} != {b:?}");
-    }
-
-    #[test]
-    fn enter_from_world_is_max_zoom_out_and_from_battle_is_battle_scale() {
-        // Given
-        let window_height = 1080.;
-
-        // When
-        let from_world = enter_distance(EnterFrom::World, window_height);
-        let from_battle = enter_distance(EnterFrom::Battle, window_height);
-
-        // Then
-        assert_eq!(from_world, MAX_DISTANCE);
-        assert!(from_battle > MIN_DISTANCE && from_battle < MAX_DISTANCE);
     }
 
     #[test]

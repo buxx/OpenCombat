@@ -267,7 +267,14 @@ pub fn update_viewport(
     let_some!(g = &g.0, return);
     let world = g.w.size_pixels();
     let map = map_size(g);
-    let size = window.size();
+    // Map area seen through the (maybe rotated) window: its bounding box
+    let x_axis = transform.rotation * Vec3::X;
+    let (cos, sin) = (x_axis.x.abs(), x_axis.y.abs());
+    let window = window.size();
+    let size = Vec2::new(
+        window.x * cos + window.y * sin,
+        window.x * sin + window.y * cos,
+    );
     let center = Vec2::new(transform.translation.x, world.y - transform.translation.y);
     let top_left = (center - size / 2.) / world * map;
     let size = (size / world * map).min(map);
