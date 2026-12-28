@@ -66,6 +66,8 @@ pub enum ToClient {
     SetSupportCount(SupportType, u8),
     SupportExecuted(SupportType),
     Collision(WorldVec3, std::time::Duration), // Duration is lag
+    /// A projectile ricocheted (visual effect only)
+    Ricochet(oc_projectile::ricochet::Bounce),
     FightRequested(Side),
     CeaseFireRequested(Side),
     CeaseFireRefused,

@@ -164,6 +164,9 @@ pub struct Vehicle<
     pub turret_rotation_speed: DegreesPerSeconds,
     /// Chassis resistance to shell penetration, by side
     pub structure: VehicleStructure,
+    /// Projectiles ricochet on the vehicle armor
+    #[serde(default = "crate::ricochet::Ricochet::armor")]
+    pub ricochet: crate::ricochet::Ricochet,
     /// Weapons of the vehicle (at most one cannon), each operated by a crew role
     pub weapons: Vec<VehicleWeapon<S, N, W>>,
 }

@@ -5,6 +5,7 @@ use oc_mod::shell::ShellIndex;
 use oc_physics::Force;
 use oc_root::geo::WorldVec3;
 use oc_root::physics::Meters;
+use oc_root::physics::MetersSeconds;
 use oc_root::side::Side;
 use oc_root::{WcfgInto, WorldConfig};
 
@@ -20,6 +21,7 @@ pub struct Shell {
     pub tile: WorldTileIndex,
     pub region: WorldRegionIndex,
     pub forces: Vec<Force>,
+    pub speed: MetersSeconds,
     pub shooter: Option<IndividualIndex>,
     /// Maximum flight distance
     pub range: Option<Meters>,
@@ -32,11 +34,13 @@ impl Shell {
             .is_some_and(|range| self.origin.distance(self.position) > range.pixels(w))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         shell: ShellIndex,
         position: WorldVec3,
         side: Side,
-        forces: Vec<Force>,
+        direction: WorldVec3,
+        speed: MetersSeconds,
         shooter: Option<IndividualIndex>,
         range: Option<Meters>,
         w: &WorldConfig,
@@ -52,7 +56,8 @@ impl Shell {
             side,
             tile,
             region,
-            forces,
+            forces: vec![Force::Translation(direction, speed)],
+            speed,
             shooter,
             range,
         }

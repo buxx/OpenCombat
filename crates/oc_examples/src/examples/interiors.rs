@@ -271,7 +271,7 @@ pub fn main() -> Result<(), anyhow::Error> {
             .snapshot(snapshot)
             .test_app_exit_code(args.test)
             .mute(args.test)
-            .install(Box::new(install))
+            .install(Box::new(move |app| install(app, &args)))
             .build()
             .run()?;
         return Ok(());

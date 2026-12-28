@@ -53,6 +53,7 @@ fs_extra.workspace = true
 tempfile.workspace = true
 image.workspace = true
 glam.workspace = true
+fastrand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

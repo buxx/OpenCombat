@@ -205,6 +205,19 @@ impl Firing {
         }
     }
 
+    /// Given weapon with its first ammunition. Panic if not found in mod.
+    pub fn first_ammunition(mod_: &Mod, weapon: &str, shot: &str) -> Self {
+        let ammunition = mod_
+            .weapon_from_name(weapon)
+            .unwrap_or_else(|_| panic!("Weapon '{weapon}' not found"))
+            .ammunitions()
+            .first()
+            .unwrap_or_else(|| panic!("Weapon '{weapon}' has no ammunition"))
+            .name()
+            .to_string();
+        Self::find(mod_, weapon, &ammunition, shot)
+    }
+
     /// "Weapon1" with "Ammo1" and "Single" shot (declared by tests1 mod)
     pub fn weapon1(mod_: &Mod) -> Self {
         Self::find(mod_, "Weapon1", "Ammo1", "Single")

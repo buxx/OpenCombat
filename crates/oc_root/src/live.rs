@@ -134,6 +134,8 @@ live! {
         proximity_projectile_fly_tick_increase_value: (Meters, Suppress),
         proximity_projectile_impact_tick_increase_value: (Meters, Suppress),
         impact_sound_chance: f32,
+        ricochet_shell_angle_factor: f32,
+        ricochet_shell_chance_factor: f32,
         audio_scale: f32,
         suppress_recovery: PerSeconds<Suppress>,
         stun_recovery: PerSeconds<Stun>,

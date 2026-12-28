@@ -6634,6 +6634,7 @@ dependencies = [
  "derive_is_enum_variant",
  "derive_more",
  "egui_dock",
+ "fastrand",
  "fs_extra",
  "geo",
  "glam 0.33.12",

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::indexed::{Indexed, index_all, read_ron};
+use crate::ricochet::Ricochet;
 use oc_root::{
     WorldConfig, alter::Alter, craters::CraterType, material::MaterialKind, opacity::Opacity,
     physics::Meters,
@@ -122,6 +123,8 @@ pub struct NatureRaw {
     #[serde(default)]
     pub impact: ImpactKind,
     #[serde(default)]
+    pub ricochet: Option<Ricochet>,
+    #[serde(default)]
     /// Name of the nature this one becomes when destroyed
     pub destruction_alter: Option<String>,
     #[serde(default = "default_destruction_resistance")]
@@ -165,6 +168,9 @@ impl From<NatureRaw> for Nature {
             movement: value.movement,
             intercept: value.intercept,
             impact: value.impact,
+            ricochet: value
+                .ricochet
+                .unwrap_or_else(|| Ricochet::of_impact(value.impact)),
             destruction_alter: None,
             destruction_resistance: value.destruction_resistance,
             hiding_save: value.hiding_save,
@@ -190,6 +196,8 @@ pub struct Nature {
     pub movement: Movement,
     pub intercept: Intercept,
     pub impact: ImpactKind,
+    /// Projectiles ricochet on this nature
+    pub ricochet: Ricochet,
     /// When tile destroyed, insert alter tile of this nature
     pub destruction_alter: Option<NatureIndex>,
     /// When explosion, alter tiles in destruction_rayon and destruction_resistance

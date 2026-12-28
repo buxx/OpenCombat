@@ -61,6 +61,7 @@ pub mod path;
 pub mod physics;
 pub mod projectile;
 pub mod region;
+pub mod ricochet;
 pub mod spawn;
 pub mod squad;
 pub mod state;
@@ -236,6 +237,17 @@ impl Plugin for IngamePlugin {
             .add_systems(
                 Update,
                 collision::show_collisions
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(InGameState::Battle)),
+            );
+
+        app.init_gizmo_group::<ricochet::RicochetGizmos>()
+            .init_resource::<ricochet::Ricochets>()
+            .add_systems(Startup, ricochet::setup)
+            .add_observer(ricochet::on_ricochet)
+            .add_systems(
+                Update,
+                ricochet::show_ricochets
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::Battle)),
             );

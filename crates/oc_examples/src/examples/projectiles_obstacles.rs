@@ -17,8 +17,6 @@ use oc_root::{WorldConfig, side::Side};
 use oc_utils::let_some;
 use tests::squad::TestSquad;
 
-const MOD: &str = "mods/tests1";
-
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
 struct Args {
@@ -27,6 +25,45 @@ struct Args {
 
     #[arg(long, action)]
     test: bool,
+
+    /// Mod name, in the `mods` folder (must declare the weapons used by the cases)
+    #[arg(long = "mod", default_value = "tests1")]
+    mod_: String,
+}
+
+/// Mod weapons used by the cases
+#[derive(Debug, Clone, Copy)]
+struct Weapons {
+    /// Single shot rifle
+    rifle1: &'static str,
+    /// Another single shot rifle
+    rifle2: &'static str,
+    /// Weapon with "Single" and "Burst3" shots, also used to arm soldiers
+    burst: &'static str,
+    /// Mortar with "Single" shot
+    mortar: &'static str,
+}
+
+impl Weapons {
+    fn of(mod_name: &str) -> anyhow::Result<Self> {
+        Ok(match mod_name {
+            "tests1" => Self {
+                rifle1: "Weapon1",
+                rifle2: "Weapon2",
+                burst: "Weapon3",
+                mortar: "Mortar1",
+            },
+            "std1" => Self {
+                rifle1: "Karabiner 98k",
+                rifle2: "M1 Garand",
+                burst: "MP 40",
+                mortar: "8 cm Granatwerfer 34",
+            },
+            other => {
+                anyhow::bail!("No weapons defined for mod '{other}' (expected tests1 or std1)")
+            }
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -39,6 +76,8 @@ enum TestCase {
     OneStartInsideWall,
     IndividualShotTraverseVolume,
     IndividualShotBlockedByVolume,
+    GrazingRicochets,
+    ShellRicochets,
 }
 
 pub fn main() -> anyhow::Result<()> {
@@ -47,7 +86,8 @@ pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(crate::args());
     utils::ensure_test_feature(args.test);
 
-    let mod_ = PathBuf::from(MOD);
+    let weapons = Weapons::of(&args.mod_)?;
+    let mod_ = PathBuf::from("mods").join(&args.mod_);
     let map = PathBuf::from("maps/height");
     let Loaded {
         mod_: mod__,
@@ -64,8 +104,8 @@ pub fn main() -> anyhow::Result<()> {
         _ => w,
     };
 
-    let (individuals, squads) = individuals_and_squads(&args, &w, &mod__);
-    let projectiles = projectiles(args.case, &mod__);
+    let (individuals, squads) = individuals_and_squads(&args, &w, &mod__, &weapons);
+    let projectiles = projectiles(args.case, &mod__, &weapons);
     let snapshot = SnapshotBuilder::fight(map_, individuals, squads).build(w, &mod__)?;
 
     let example = run::Example::builder()
@@ -112,6 +152,13 @@ pub fn main() -> anyhow::Result<()> {
                 TestCase::OneTraverseVolumes | TestCase::OneStartInsideWall => {
                     assert!(collisions == 0)
                 }
+                // Wall grazing shots ricochet with high chance (many bullets)
+                TestCase::GrazingRicochets => {
+                    assert!(collisions > 0);
+                    assert!(!tracker.ricochets.is_empty());
+                }
+                // Shell ricochets are rare: only ensure shells hit
+                TestCase::ShellRicochets => assert!(collisions > 0),
             };
             println!("✅ Test success");
         }
@@ -124,11 +171,12 @@ fn individuals_and_squads(
     args: &Args,
     w: &WorldConfig,
     mod_: &Mod,
+    weapons: &Weapons,
 ) -> (Vec<Individual>, Vec<Squad>) {
     match args.case {
         TestCase::IndividualShotTraverseVolume => (
             vec![
-                armed_soldier(w, mod_, Side::A, [123., 127., 0.], "Weapon3"),
+                armed_soldier(w, mod_, Side::A, [123., 127., 0.], weapons.burst),
                 soldier(w, Side::B, [180., 125., 0.]),
             ],
             vec![
@@ -151,7 +199,7 @@ fn individuals_and_squads(
         TestCase::IndividualShotBlockedByVolume => (
             vec![
                 soldier(w, Side::A, [123., 127., 0.]),
-                armed_soldier(w, mod_, Side::B, [245., 125., 19.5], "Weapon3"),
+                armed_soldier(w, mod_, Side::B, [245., 125., 19.5], weapons.burst),
             ],
             vec![
                 TestSquad::builder()
@@ -199,28 +247,25 @@ fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
 }
 
 /// Projectiles fired at game start
-fn projectiles(case: TestCase, mod_: &Mod) -> Vec<ToServer> {
-    // Weapon2 and Weapon3 fire Weapon1 ammunition (and shot, for Weapon2)
-    let weapon = |name| mod_.weapon_from_name(name).unwrap();
-    let firing1 = Firing::weapon1(mod_);
-    let firing2 = Firing {
-        weapon: weapon("Weapon2").index(),
-        ..firing1
-    };
-    let weapon3 = weapon("Weapon3");
-    let firing3 = Firing {
-        weapon: weapon3.index(),
-        shot: weapon3
-            .shots()
-            .iter()
-            .find(|s| s.name() == "Burst3")
-            .unwrap()
-            .index(),
-        ..firing1
-    };
+fn projectiles(case: TestCase, mod_: &Mod, weapons: &Weapons) -> Vec<ToServer> {
+    // Each weapon fires its first ammunition
+    let firing = |weapon, shot| Firing::first_ammunition(mod_, weapon, shot);
+    let firing1 = firing(weapons.rifle1, "Single");
+    let firing2 = firing(weapons.rifle2, "Single");
+    let firing3 = firing(weapons.burst, "Burst3");
+    let mortar = firing(weapons.mortar, "Single");
 
     // Projectiles: firing, repeat, from and to (ten directions)
     let projectiles = match case {
+        // Flat area (tiles rows 20 to 29, z 0) with a concrete wall box (pixels x 110..140,
+        // y 115..140): ground hit with ~1.5° grazing angle (under std1 soils 3° critical angle),
+        // wall north face with ~4° (out of the collision ignored distance around the origin)
+        TestCase::GrazingRicochets => vec![
+            (firing1, 10, [10., 103., 2.], [100., 103., 0.]),
+            (firing3, 10, [60., 110., 5.], [160., 117., 5.]),
+        ],
+        // Ground hit with ~0.75° grazing angle
+        TestCase::ShellRicochets => vec![(mortar, 10, [10., 145., 3.], [240., 145., 0.])],
         TestCase::MultipleAgainstHill => vec![
             (firing1, 10, [70., 60., 8.5], [100., 60., 8.5]),
             (firing2, 10, [70., 65., 8.5], [100., 65., 8.5]),

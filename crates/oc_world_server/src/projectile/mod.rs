@@ -2,7 +2,6 @@ use std::time::{Duration, Instant};
 
 use derive_more::Constructor;
 use oc_mod::Mod;
-use oc_physics::Force;
 use oc_projectile::{
     Projectile,
     bullet::Bullet,
@@ -27,13 +26,13 @@ impl<'a, 'b> Builder<'a, 'b> {
         let from = self.spawn.from;
         let direction = WorldVec3::from(self.spawn.direction);
         let speed = weapon.velocity();
-        let forces = vec![Force::Translation(direction, speed)];
 
         match ammunition {
             oc_mod::ammunition::Ammunition::Cartridge(_) => Projectile::Bullet(Bullet::new(
                 from,
                 self.spawn.side,
-                forces,
+                direction,
+                speed,
                 self.spawn.shooter,
                 self.w,
             )),
@@ -41,7 +40,8 @@ impl<'a, 'b> Builder<'a, 'b> {
                 warhead.shell(),
                 from,
                 self.spawn.side,
-                forces,
+                direction,
+                speed,
                 self.spawn.shooter,
                 weapon.range(),
                 self.w,

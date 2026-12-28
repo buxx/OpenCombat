@@ -35,6 +35,7 @@ pub mod indexed;
 pub mod magazine;
 pub mod nature;
 pub mod outline;
+pub mod ricochet;
 pub mod shell;
 pub mod sound;
 pub mod squad;
@@ -268,6 +269,7 @@ impl Mod {
             chassis_rotation_speed: raw.chassis_rotation_speed,
             turret_rotation_speed: raw.turret_rotation_speed,
             structure: raw.structure,
+            ricochet: raw.ricochet,
             weapons,
         })
     }
@@ -736,6 +738,7 @@ mod tests {
                 right: 0.85,
                 rear: 0.8,
             },
+            ricochet: ricochet::Ricochet::armor(),
             weapons,
         }
     }

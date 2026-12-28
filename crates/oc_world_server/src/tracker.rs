@@ -31,6 +31,8 @@ pub struct Tracker_ {
     pub explosions: Vec<(WorldVec2, ExplosionOrigin)>,
     /// Individuals status changes, with the (real) instant they were applied
     pub statuses: Vec<(Instant, IndividualIndex, oc_individual::Status)>,
+    /// Projectiles ricochets
+    pub ricochets: Vec<oc_projectile::ricochet::Bounce>,
 }
 
 impl Tracker_ {

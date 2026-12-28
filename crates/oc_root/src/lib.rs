@@ -227,6 +227,14 @@ pub struct WorldConfig {
     /// Chance (0.0..=1.0) that a projectile impact plays a sound
     #[getset(set_with = "pub")]
     impact_sound_chance: f32,
+    /// Factor applied to surfaces ricochet critical angle when the projectile is a shell (heavier
+    /// and less deflected than a bullet)
+    #[getset(set_with = "pub")]
+    ricochet_shell_angle_factor: f32,
+    /// Factor applied to surfaces ricochet chance when the projectile is a shell (a ricocheting
+    /// shell doesn't explode)
+    #[getset(set_with = "pub")]
+    ricochet_shell_chance_factor: f32,
     /// Spatial audio scale (pixels to audio space units)
     #[getset(set_with = "pub")]
     audio_scale: f32,
@@ -429,6 +437,8 @@ impl WorldConfig {
         let proximity_projectile_fly_tick_increase_value = (Meters(20.), Suppress(50.0));
         let proximity_projectile_impact_tick_increase_value = (Meters(30.), Suppress(100.0));
         let impact_sound_chance = 0.35;
+        let ricochet_shell_angle_factor = 0.6;
+        let ricochet_shell_chance_factor = 0.5;
         let audio_scale = 1. / 350.0;
         let suppress_recovery = PerSeconds(Suppress(20.0));
         let stun_recovery = PerSeconds(Stun(5.0));
@@ -525,6 +535,8 @@ impl WorldConfig {
             proximity_projectile_fly_tick_increase_value,
             proximity_projectile_impact_tick_increase_value,
             impact_sound_chance,
+            ricochet_shell_angle_factor,
+            ricochet_shell_chance_factor,
             audio_scale,
             suppress_recovery,
             stun_recovery,

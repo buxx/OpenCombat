@@ -12,6 +12,7 @@ use crate::world::InsertWrecks;
 use crate::{
     fx::FxEvent,
     ingame::collision::CollisionEvent,
+    ingame::ricochet::RicochetEvent,
     ingame::{
         EndResumeEvent, GameConfigReceived, SetBattlePhase, WorldResumeEvent,
         individual::ForgotIndividual,
@@ -191,6 +192,7 @@ pub fn on_to_client(
         }
         ToClient::SupportExecuted(type_) => commands.trigger(SupportExecutedEvent(type_.clone())),
         ToClient::Collision(position, lag) => commands.trigger(CollisionEvent(*position, *lag)),
+        ToClient::Ricochet(bounce) => commands.trigger(RicochetEvent(bounce.clone())),
         ToClient::FightRequested(side) => {
             tracing::debug!(name="ingame-input-fight-requested", side=?side);
             commands.trigger(FightRequested)

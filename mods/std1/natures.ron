@@ -11,6 +11,7 @@
         crater: Mud,
         destruction_resistance: 0.1,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "MiddleGrass",
@@ -25,6 +26,7 @@
         crater: Mud,
         destruction_resistance: 0.1,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "HighGrass",
@@ -39,6 +41,7 @@
         crater: Mud,
         destruction_resistance: 0.1,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "Dirt",
@@ -49,6 +52,7 @@
         z: Meters(0.0),
         crater: Mud,
         deny: [],
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "Mud",
@@ -62,6 +66,7 @@
         save: 0.0,
         crater: Mud,
         alters: ["Generic"],
+        ricochet: (critical_angle: 3.0, chance: 0.05, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "Sand",
@@ -74,6 +79,7 @@
         prone_save: 0.2,
         save: 0.0,
         crater: Mud,
+        ricochet: (critical_angle: 3.0, chance: 0.2, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "Gravel",
@@ -86,6 +92,7 @@
         save: 0.0,
         crawling_opacity_bonus: 0.02,
         hiding_opacity_bonus: 0.05,
+        ricochet: (critical_angle: 10.0, chance: 0.4, exit_factor: (0.8, 1.4)),
     ),
     (
         name: "Concrete",
@@ -93,6 +100,7 @@
         opacity: 0.0,
         z: Meters(0.0),
         deny: [],
+        ricochet: (critical_angle: 15.0, chance: 0.5, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "BrickWall",
@@ -108,6 +116,7 @@
         destruction_resistance: 0.7,
         destruction_alter: "BrickWallDebris",
         movement: (individual: (force: Walk, factor: 0.5)),
+        ricochet: (critical_angle: 12.0, chance: 0.4, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "BrickWallDebris",
@@ -124,6 +133,7 @@
         save: 0.3,
         alters: ["MixedDebris", "BrickDebris", "StoneDebris", "WoodDebris"],
         movement: (individual: (force: Walk, factor: 0.7)),
+        ricochet: (critical_angle: 4.0, chance: 0.2, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "ConcreteWall",
@@ -139,6 +149,7 @@
         destruction_resistance: 0.9,
         destruction_alter: "ConcreteWallDebris",
         movement: (individual: (force: Walk, factor: 0.5)),
+        ricochet: (critical_angle: 20.0, chance: 0.5, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "ConcreteWallDebris",
@@ -155,6 +166,7 @@
         hiding_opacity_bonus: 0.22,
         alters: ["StoneDebris"],
         movement: (individual: (force: Walk, factor: 0.7)),
+        ricochet: (critical_angle: 4.0, chance: 0.2, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Trunk",
@@ -169,6 +181,7 @@
         crater: Mud,
         destruction_resistance: 0.2,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 6.0, chance: 0.3, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Water",
@@ -193,6 +206,7 @@
         save: 0.2,
         deny: [Individual, Vehicle],
         movement: (individual: (force: Sneak, factor: 0.3)),
+        ricochet: (critical_angle: 21.0, chance: 0.9, exit_factor: (1.0, 1.5)),
     ),
     (
         name: "Underbrush",
@@ -207,6 +221,7 @@
         crater: Mud,
         destruction_resistance: 0.1,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "LightUnderbrush",
@@ -221,6 +236,7 @@
         crater: Mud,
         destruction_resistance: 0.1,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "MiddleWoodLogs",
@@ -237,6 +253,7 @@
         crater: Mud,
         destruction_resistance: 0.3,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 10.0, chance: 0.3, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Hedge",
@@ -252,6 +269,7 @@
         destruction_resistance: 0.3,
         movement: (individual: (force: Walk, factor: 0.8)),
         destruction_alter: "VegetalDebris",
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "VegetalDebris",
@@ -266,6 +284,7 @@
         save: 0.15,
         movement: (individual: (force: Walk, factor: 0.8)),
         alters: ["VegetalDebris"],
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "MiddleRock",
@@ -279,6 +298,7 @@
         crater: Mud,
         destruction_resistance: 0.5,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 25.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "BigRock",
@@ -292,6 +312,7 @@
         crater: Mud,
         destruction_resistance: 0.8,
         destruction_alter: "Mud",
+        ricochet: (critical_angle: 25.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Cliff",
@@ -301,6 +322,7 @@
         deny: [Individual, Projectile, Vehicle],
         crater: None,
         destruction_resistance: 1.0,
+        ricochet: (critical_angle: 20.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Tschechenigel",
@@ -315,6 +337,7 @@
         save: 0.2,
         crater: Mud,
         destruction_resistance: 0.8,
+        ricochet: (critical_angle: 35.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "ThickSheetMetal",
@@ -329,6 +352,7 @@
         hiding_save: 0.6,
         prone_save: 0.4,
         save: 0.2,
+        ricochet: (critical_angle: 22.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
     (
         name: "Barbed",
@@ -353,6 +377,7 @@
         destruction_resistance: 0.1,
         crawling_opacity_bonus: 0.9,
         hiding_opacity_bonus: 0.9,
+        ricochet: (critical_angle: 3.0, chance: 0.1, exit_factor: (1.2, 2.0)),
     ),
     (
         name: "MiddleStoneWall",
@@ -366,5 +391,6 @@
         destruction_resistance: 0.3,
         crawling_opacity_bonus: 0.7,
         hiding_opacity_bonus: 0.7,
+        ricochet: (critical_angle: 20.0, chance: 0.6, exit_factor: (0.6, 1.0)),
     ),
 ]

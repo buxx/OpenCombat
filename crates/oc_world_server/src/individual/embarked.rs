@@ -715,12 +715,12 @@ impl Processor<'_> {
             |xy| self.ground_z(xy),
         );
         let direction = WorldVec3::from(directions[0]);
-        let forces = vec![Force::Translation(direction, velocity)];
         let projectile = Projectile::Shell(oc_projectile::shell::Shell::new(
             shell,
             from,
             vehicle.side,
-            forces,
+            direction,
+            velocity,
             Some(self.i),
             None,
             w,

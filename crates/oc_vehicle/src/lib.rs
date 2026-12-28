@@ -657,6 +657,7 @@ mod tests {
                 right: 0.85,
                 rear: 0.8,
             },
+            ricochet: oc_mod::ricochet::Ricochet::armor(),
             weapons: vec![],
         }
     }

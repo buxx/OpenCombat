@@ -345,6 +345,7 @@ impl<'x, E: Client> Processor<'x, E> {
         }
     }
 
+    /// React to physics `events`.
     fn react(&self, events: Vec<Event<ObjectId>>) -> Vec<crate::runner::update::Update> {
         let w = &self.ctx.state.w;
         let mut updates = vec![];
@@ -364,11 +365,31 @@ impl<'x, E: Client> Processor<'x, E> {
                 self.ctx.broadcast(Listening::Any, messages);
             }
 
-            if let Event::Collision(ObjectId::Projectile(id), _, _) = event
-                && let Some(updates_) = self.shell_impact(id)
-            {
-                updates.extend(updates_);
-                continue;
+            if let Event::Collision(ObjectId::Projectile(id), other, progress) = event {
+                match self.ricochet(id, other, self.lag(progress)) {
+                    Some(bounce) => {
+                        use oc_network::ToClient;
+
+                        tracing::debug!(name="physics-collision-ricochet", projectile=?id, other=?other, bounce=?bounce);
+                        let shell = bounce.kind == oc_projectile::ricochet::BounceKind::Shell;
+                        #[cfg(feature = "tracker")]
+                        self.ctx.tracker.take().ricochets.push(bounce.clone());
+                        self.ctx
+                            .broadcast(Listening::Any, vec![ToClient::Ricochet(bounce)]);
+
+                        // Ricocheting shell doesn't explode
+                        if shell {
+                            updates.push(crate::runner::update::Update::RemoveProjectile(id));
+                            continue;
+                        }
+                    }
+                    None => {
+                        if let Some(updates_) = self.shell_impact(id) {
+                            updates.extend(updates_);
+                            continue;
+                        }
+                    }
+                }
             }
 
             match event {

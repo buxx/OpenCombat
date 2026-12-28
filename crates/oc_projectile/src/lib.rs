@@ -8,7 +8,9 @@ use oc_geo::{
 };
 use oc_mod::{Mod, nature::Traversability};
 use oc_physics::{Force, IgnoreSide, Physic, UpdatePhysic, collision::Material, volume::Volume};
-use oc_root::{WorldConfig, geo::WorldVec3, ids::Ids, material::MaterialKind};
+use oc_root::{
+    WorldConfig, geo::WorldVec3, ids::Ids, material::MaterialKind, physics::MetersSeconds,
+};
 use oc_utils::{collections::WithIds, d2::Direction};
 
 use crate::{bullet::Bullet, shell::Shell};
@@ -30,6 +32,7 @@ macro_rules! each {
 pub mod bullet;
 pub mod fire;
 pub mod network;
+pub mod ricochet;
 pub mod shell;
 pub mod spawn;
 
@@ -65,6 +68,10 @@ impl Projectile {
 
     pub fn shooter(&self) -> Option<oc_individual::IndividualIndex> {
         each!(self, p => p.shooter)
+    }
+
+    pub fn speed(&self) -> MetersSeconds {
+        each!(self, p => p.speed)
     }
 }
 

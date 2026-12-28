@@ -3,6 +3,7 @@ use oc_geo::{region::WorldRegionIndex, tile::WorldTileIndex};
 use oc_individual::IndividualIndex;
 use oc_physics::Force;
 use oc_root::geo::WorldVec3;
+use oc_root::physics::MetersSeconds;
 use oc_root::side::Side;
 use oc_root::{WcfgInto, WorldConfig};
 
@@ -15,6 +16,7 @@ pub struct Bullet {
     pub tile: WorldTileIndex,
     pub region: WorldRegionIndex,
     pub forces: Vec<Force>,
+    pub speed: MetersSeconds,
     pub shooter: Option<IndividualIndex>,
 }
 
@@ -22,7 +24,8 @@ impl Bullet {
     pub fn new(
         position: WorldVec3,
         side: Side,
-        forces: Vec<Force>,
+        direction: WorldVec3,
+        speed: MetersSeconds,
         shooter: Option<IndividualIndex>,
         w: &WorldConfig,
     ) -> Self {
@@ -36,7 +39,8 @@ impl Bullet {
             side,
             tile,
             region,
-            forces,
+            forces: vec![Force::Translation(direction, speed)],
+            speed,
             shooter,
         }
     }
