@@ -184,3 +184,4 @@
 - [ ] Mur de brique s'abime à force de bullets ? (en fonction calibre)
 - [ ] Complèter la liste des exemples justfile
 - [ ] relecture approfondie height/world
+- [ ] feu et fumée sur véhicles détruits
