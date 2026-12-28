@@ -122,7 +122,7 @@ impl<E: Client> super::State<E> {
             if !removed_decor.is_empty() {
                 updates.push(Update::RemoveDecor(removed_decor));
             }
-            updates.extend(crater_update(&world, &explosion, position, tile));
+            updates.extend(crater_update(w, &world, &explosion, position, tile));
             let (smoke_update, smoke_fx) = smoke_update(&world, origin, position);
             updates.extend(smoke_update);
 
@@ -282,12 +282,14 @@ fn blast_updates(
 
 /// Crater left by the explosion on explosion `tile` nature (none in interiors)
 fn crater_update(
+    w: &WorldConfig,
     world: &World,
     explosion: &Explosion,
     position: WorldVec2,
     tile: WorldTileIndex,
 ) -> Option<Update> {
-    let crater_size = explosion.destruction_rayon.pixels(&world.w);
+    let factor = w.crater_destruction_rayon_factor();
+    let crater_size = explosion.destruction_rayon.pixels(&world.w) * factor;
     if crater_size <= 0. || world.interiors.iter().any(|i| i.contains(position)) {
         return None;
     }

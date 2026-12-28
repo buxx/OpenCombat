@@ -295,6 +295,9 @@ pub struct WorldConfig {
     /// Maximum distance at which a walking individual fires on a target it chose itself
     #[getset(set_with = "pub")]
     walk_fire_max_distance: Meters,
+    /// destruction rayon factor to obtain crater size
+    #[getset(set_with = "pub", get_copy = "pub")]
+    crater_destruction_rayon_factor: f32,
     /// Maximum distance at which a running individual fires on a target it chose itself
     #[getset(set_with = "pub")]
     run_fire_max_distance: Meters,
@@ -456,6 +459,7 @@ impl WorldConfig {
         let hide_opacity_bonus_meter_factor = 0.005;
         let tiles_radius_opacity_picking = 1;
         let tiles_radius_save = 4;
+        let crater_destruction_rayon_factor = 2.;
 
         let walk_fire_max_distance = Meters(100.0);
         let run_fire_max_distance = Meters(70.0);
@@ -555,6 +559,7 @@ impl WorldConfig {
             tiles_radius_opacity_picking,
             tiles_radius_save,
             walk_fire_max_distance,
+            crater_destruction_rayon_factor,
             run_fire_max_distance,
             crawl_fire_max_distance,
             walking_aim_factor,
