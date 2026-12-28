@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use crate::{
     logging, run,
@@ -9,7 +12,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use oc_battle_gui::states::{Game, GameConfig};
+use oc_battle_gui::{ingame::FirstIngameEnter, states::GameConfig};
 use oc_individual::{Individual, IndividualIndex, order::Order, squad::Squad};
 use oc_mod::Mod;
 use oc_network::ToServer;
@@ -222,13 +225,23 @@ fn individuals_and_squads(
     }
 }
 
+/// When the game entered ingame (projectiles are fired then)
+#[derive(Resource, Default)]
+struct IngameStart(Option<Instant>);
+
 fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
     if args.test {
         let case = args.case;
+        // Timeout counts from projectiles firing, not app start (loading duration varies)
+        app.init_resource::<IngameStart>()
+            .add_observer(|_: On<FirstIngameEnter>, mut start: ResMut<IngameStart>| {
+                start.0 = Some(Instant::now());
+            });
         app.add_systems(
             Update,
-            move |mut commands: Commands, game: Res<Game>, g: Res<GameConfig>| {
+            move |mut commands: Commands, start: Res<IngameStart>, g: Res<GameConfig>| {
                 let_some!(g = &g.0, return);
+                let_some!(start = start.0, return);
                 let timeout = match case {
                     TestCase::IndividualShotTraverseVolume => Duration::from_secs(15),
                     TestCase::IndividualShotBlockedByVolume => Duration::from_secs(30),
@@ -236,7 +249,7 @@ fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
                 };
                 // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
                 let timeout = timeout.div_f32(g.w.speed()).max(Duration::from_secs(1));
-                if game.started.elapsed() > timeout {
+                if start.elapsed() > timeout {
                     commands.write_message(bevy::app::AppExit::from_code(0));
                 }
             },
