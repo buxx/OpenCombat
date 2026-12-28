@@ -709,7 +709,24 @@ release level *args:
 list:
     just --list
 
-relay_version := `grep -m1 '^version' Cargo.toml | cut -d'"' -f2`
+oc_version := `grep -m1 '^version' Cargo.toml | cut -d'"' -f2`
 
 build-docker-relay:
-    docker build -f docker/Dockerfile.relay -t oc_relay:{{ relay_version }} -t oc_relay:latest .
+    docker build -f docker/Dockerfile.relay -t oc_relay:{{ oc_version }} -t oc_relay:latest .
+
+build-docker-metrics:
+    docker build -f docker/Dockerfile.metrics -t oc_metrics:{{ oc_version }} -t oc_metrics:latest .
+
+# Build the relay image, tag it with the version and latest, and push both to Docker Hub
+push-docker-relay: build-docker-relay
+    docker tag oc_relay:{{ oc_version }} buxx/oc_relay:{{ oc_version }}
+    docker tag oc_relay:latest buxx/oc_relay:latest
+    docker push buxx/oc_relay:{{ oc_version }}
+    docker push buxx/oc_relay:latest
+
+# Build the metrics image, tag it with the version and latest, and push both to Docker Hub
+push-docker-metrics: build-docker-metrics
+    docker tag oc_metrics:{{ oc_version }} buxx/oc_metrics:{{ oc_version }}
+    docker tag oc_metrics:latest buxx/oc_metrics:latest
+    docker push buxx/oc_metrics:{{ oc_version }}
+    docker push buxx/oc_metrics:latest

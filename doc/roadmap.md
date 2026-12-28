@@ -185,3 +185,6 @@
 - [ ] Complèter la liste des exemples justfile
 - [ ] relecture approfondie height/world
 - [x] feu et fumée sur véhicles détruits
+- [ ] metrics page : filter by game version
+- [ ] auto update for game
+- [ ] auto update for mods / maps

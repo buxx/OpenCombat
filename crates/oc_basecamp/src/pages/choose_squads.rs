@@ -3,7 +3,9 @@ use eframe::egui;
 use oc_deployment::deployment::Deployment;
 use oc_game::{BattleStatus, Game};
 
-use crate::{game, launch, map_view, page::Page};
+use oc_metrics::event::Mode;
+
+use crate::{game, launch, map_view, metrics, page::Page};
 
 use super::PageContext;
 
@@ -68,6 +70,15 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     match launch::start(ctx) {
         Ok(child) => {
             *ctx.battle_process = Some(child);
+            if let Some((battle, scenario)) = ctx.selected() {
+                metrics::battle_started(
+                    ctx.feedback,
+                    Mode::Solo,
+                    ctx.selected_mod,
+                    battle,
+                    scenario,
+                );
+            }
             Some(Page::BattleInProgress)
         }
         Err(error) => {

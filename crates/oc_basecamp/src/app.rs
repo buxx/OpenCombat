@@ -2,7 +2,7 @@ use std::{path::PathBuf, process::Child};
 
 use eframe::egui;
 use oc_deployment::deployment::Deployment;
-use oc_game::Game;
+use oc_game::{Game, settings::Settings};
 use oc_root::{
     DEFAULT_MOD,
     side::{BySide, Side},
@@ -11,9 +11,11 @@ use oc_root::{
 use crate::{
     about,
     battle::{self, Battle},
-    errors,
+    consent, errors,
+    feedback::Feedback,
     launch::AiChoice,
     map::{self, Map},
+    metrics::ErrorsReporter,
     minimap,
     mods::{self, ModInfo},
     multiplayer::Multiplayer,
@@ -52,12 +54,17 @@ pub struct App {
     errors: Vec<String>,
     show_errors: bool,
     multiplayer: Multiplayer,
+    settings: Settings,
+    /// Ask the player whether anonymous usage reports can be sent (not answered yet)
+    ask_metrics: bool,
+    errors_reporter: ErrorsReporter,
+    feedback: Feedback,
 }
 
 impl App {
     /// Fails if the application folder can't be determined
     pub fn new() -> Result<Self, oc_game::Error> {
-        Ok(Self::with_app_dir(oc_game::app_dir()?))
+        Ok(Self::with_app_dir(oc_game::app_dir()?).asking_metrics())
     }
 
     /// Build the application using `app_dir` as application folder (games, cache).
@@ -66,6 +73,10 @@ impl App {
         if !mods.iter().any(|m| m.name == DEFAULT_MOD) {
             errors.push(format!("Default mod '{DEFAULT_MOD}' not found"));
         }
+        let settings = Settings::load(&app_dir).unwrap_or_else(|error| {
+            errors.push(format!("Read settings: {error}"));
+            Settings::default()
+        });
 
         Self {
             app_dir,
@@ -95,6 +106,48 @@ impl App {
             errors,
             show_errors: false,
             multiplayer: Multiplayer::default(),
+            settings,
+            ask_metrics: false,
+            errors_reporter: ErrorsReporter::default(),
+            feedback: Feedback::default(),
+        }
+    }
+
+    /// Ask the player whether anonymous usage reports can be sent, if not answered yet
+    pub fn asking_metrics(mut self) -> Self {
+        self.ask_metrics = self.settings.metrics.is_none();
+        self
+    }
+
+    /// Whether the player is asked about anonymous usage reports
+    pub fn is_asking_metrics(&self) -> bool {
+        self.ask_metrics
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Save the player choice about anonymous usage reports
+    fn set_metrics(&mut self, allowed: bool) {
+        self.settings.metrics = Some(allowed);
+        self.save_settings();
+    }
+
+    /// Send player comments to `url` (comments endpoint)
+    pub fn with_comments_url(mut self, url: &str) -> Self {
+        self.feedback = Feedback::new(url.to_string());
+        self
+    }
+
+    /// Whether the comment modal is shown
+    pub fn is_commenting(&self) -> bool {
+        self.feedback.is_open()
+    }
+
+    fn save_settings(&mut self) {
+        if let Err(error) = self.settings.save(&self.app_dir) {
+            self.errors.push(format!("Save settings: {error}"));
         }
     }
 
@@ -150,6 +203,13 @@ impl App {
                 }
             });
             ui.menu_button("Other", |ui| {
+                let mut allowed = self.settings.metrics_allowed();
+                let toggle = ui
+                    .checkbox(&mut allowed, "Send anonymous usage reports")
+                    .on_hover_text(consent::DESCRIPTION);
+                if toggle.changed() {
+                    self.set_metrics(allowed);
+                }
                 if ui.button("About").clicked() {
                     self.show_about = true;
                     ui.close();
@@ -157,6 +217,13 @@ impl App {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.weak(format!("OpenCombat v{}", crate::GAME_VERSION));
+                if ui
+                    .button("💬 Comment")
+                    .on_hover_text("Send us a comment about the game")
+                    .clicked()
+                {
+                    self.feedback.open();
+                }
             });
         });
     }
@@ -293,6 +360,7 @@ impl App {
                 records: &mut self.records,
                 replay_processes: &mut self.replay_processes,
                 multiplayer: &mut self.multiplayer,
+                feedback: &mut self.feedback,
                 mods: &self.mods,
                 selected_mod: &self.selected_mod,
             };
@@ -326,11 +394,31 @@ impl eframe::App for App {
 
         if self.show_errors && errors::show(ui.ctx(), &mut self.show_errors, &self.errors) {
             self.errors.clear();
+            self.errors_reporter = ErrorsReporter::default();
             self.show_errors = false;
+        }
+        self.errors_reporter.tell(&self.errors);
+
+        if self.ask_metrics
+            && let Some(allowed) = consent::ask(ui.ctx())
+        {
+            self.set_metrics(allowed);
+            self.ask_metrics = false;
         }
 
         if self.show_about {
             about::show(ui.ctx(), &mut self.show_about);
+        }
+
+        // Not over the first start question
+        if !self.ask_metrics {
+            self.feedback.invite(!self.settings.skip_comment_invites);
+        }
+        if self
+            .feedback
+            .show(ui.ctx(), &mut self.settings.skip_comment_invites)
+        {
+            self.save_settings();
         }
     }
 }

@@ -27,6 +27,7 @@ const RELAY_ADDRESS_HINT: &str = "Host name or IP, with ':port' (7100 when none)
 
 use crate::{
     battle::{Battle, Scenario},
+    feedback::Feedback,
     launch::AiChoice,
     map::Map,
     mods::ModInfo,
@@ -61,6 +62,7 @@ pub struct PageContext<'a> {
     pub records: &'a mut Option<Vec<Record>>,
     pub replay_processes: &'a mut Vec<Child>,
     pub multiplayer: &'a mut Multiplayer,
+    pub feedback: &'a mut Feedback,
 }
 
 impl<'a> PageContext<'a> {
