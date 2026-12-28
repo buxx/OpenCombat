@@ -18,4 +18,71 @@
         accept: ["mortar_model1"],
         weight: Grams(1000),
     )),
+    // Copied from std1 (sounds removed), for e2e tests
+    Cartridge((
+        name: "Garand8x",
+        capacity: 8,
+        accept: ["7,62x63"],
+        weight: Grams(225),
+    )),
+    Cartridge((
+        name: "M1919_250x",
+        capacity: 250,
+        accept: ["7,62x63"],
+        weight: Grams(7100),
+    )),
+    Cartridge((
+        name: "M1Carbine15x",
+        capacity: 15,
+        accept: ["7,62x33"],
+        weight: Grams(280),
+    )),
+    Cartridge((
+        name: "M2_100x",
+        capacity: 100,
+        accept: ["12,7x99"],
+        weight: Grams(16000),
+    )),
+    Round((
+        name: "M49A2 bomb",
+        capacity: 1,
+        accept: ["60mm mortar bomb"],
+        weight: Grams(1330),
+    )),
+    Round((
+        name: "M6A3 rocket",
+        capacity: 1,
+        accept: ["60mm rocket"],
+        weight: Grams(1590),
+    )),
+    Cartridge((
+        name: "Mauser5x",
+        capacity: 5,
+        accept: ["7,92x57"],
+        weight: Grams(135),
+    )),
+    Cartridge((
+        name: "Mg34_50x",
+        capacity: 50,
+        accept: ["7,92x57"],
+        weight: Grams(1350),
+    )),
+    Cartridge((
+        name: "Mg42_50x",
+        capacity: 50,
+        accept: ["7,92x57"],
+        weight: Grams(1350),
+    )),
+    Cartridge((
+        name: "MosinNagant5x",
+        capacity: 5,
+        accept: ["7,62x54"],
+        weight: Grams(125),
+    )),
+    Round((
+        name: "Wgr 34 bomb",
+        capacity: 1,
+        accept: ["81mm mortar bomb"],
+        weight: Grams(3500),
+    )),
 ]

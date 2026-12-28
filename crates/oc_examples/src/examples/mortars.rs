@@ -72,7 +72,7 @@ enum TestCase {
     /// Gunner (filled mortar) and its assistant, killed as soon as the first bomb is fired: at
     /// most one more bomb (already loaded) is fired, no bomb is taken from the dead assistant
     AssistantDiesMidFire,
-    /// M2 mortar team (std1, minimum range 45m) and an enemy 30m away: no mortar setup nor fire,
+    /// M2 mortar team (tests1 copy of std1, minimum range 45m) and an enemy 30m away: no mortar setup nor fire,
     /// the gunner uses its carbine
     UnderMinRange,
     /// Delay between the bomb leaving the mortar and its explosion is the flight time (distance
@@ -98,15 +98,6 @@ enum TestCase {
 }
 
 impl TestCase {
-    fn mod_(&self) -> &'static str {
-        match self {
-            TestCase::UnderMinRange
-            | TestCase::MoveUndeploysAndResetsSetup
-            | TestCase::Grw34ReserveAssistant => "mods/std1",
-            _ => "mods/tests1",
-        }
-    }
-
     /// Maximum duration of the case, in game time
     #[cfg(feature = "test")]
     fn timeout(&self) -> Duration {
@@ -130,13 +121,13 @@ impl TestCase {
 const T_MORTAR: &str = "Mortar1";
 const T_BOMB: &str = "MortarBomb1";
 const T_PRIMARY: &str = "Weapon3";
-/// std1 mod M2 mortar (min range 45m, setup 8s)
+/// M2 mortar (copied from std1 mod) (min range 45m, setup 8s)
 const S_MORTAR: &str = "M2 60mm mortar";
 const S_BOMB: &str = "M49A2 bomb";
 const S_PRIMARY: &str = "M1 Carbine";
 const S_PRIMARY_MAGAZINE: &str = "M1Carbine15x";
 const S_ASSISTANT_PRIMARY: &str = "M1 Garand";
-/// std1 mod Granatwerfer 34 (min range 60m, setup 12s)
+/// Granatwerfer 34 (copied from std1 mod) (min range 60m, setup 12s)
 const G_MORTAR: &str = "8 cm Granatwerfer 34";
 const G_BOMB: &str = "Wgr 34 bomb";
 const G_PRIMARY: &str = "Karabiner 98k";
@@ -184,7 +175,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let args = Args::parse_from(crate::args());
     utils::ensure_test_debug_features(args.test);
 
-    let mod_ = PathBuf::from(args.case.mod_());
+    let mod_ = PathBuf::from("mods/tests1");
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
     let Loaded {

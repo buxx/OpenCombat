@@ -50,7 +50,7 @@ fn start_world_server(relay: SocketAddr, code: &RoomCode, cache: &Path) -> World
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let child = Command::new(env!("CARGO_BIN_EXE_oc_world_server"))
         .current_dir(&workspace)
-        .args(["./mods/std1", "./maps/minidblue"])
+        .args(["./mods/tests1", "./maps/minidblue"])
         .args(["--relay", &relay.to_string(), "--room", &code.0])
         .args(["--deployment-a", "examples/deployment1a.yml"])
         .args(["--deployment-b", "examples/deployment1b.yml"])

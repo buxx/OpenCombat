@@ -8,4 +8,40 @@
         model: "mortar_model1",
         shell: "MortarShell1",
     )),
+    // Copied from std1 (sounds removed), for e2e tests
+    Cartridge((
+        name: "30-06Springfield",
+        model: "7,62x63",
+    )),
+    Cartridge((
+        name: "30Carbine",
+        model: "7,62x33",
+    )),
+    Cartridge((
+        name: "50BMG",
+        model: "12,7x99",
+    )),
+    Cartridge((
+        name: "762x54R",
+        model: "7,62x54",
+    )),
+    Cartridge((
+        name: "792x57",
+        model: "7,92x57",
+    )),
+    Warhead((
+        name: "M49A2",
+        model: "60mm mortar bomb",
+        shell: "HE 60mm M49A2",
+    )),
+    Warhead((
+        name: "M6A3",
+        model: "60mm rocket",
+        shell: "HEAT 60mm M6A3 rocket",
+    )),
+    Warhead((
+        name: "Wgr 34",
+        model: "81mm mortar bomb",
+        shell: "HE 81mm Wgr 34",
+    )),
 ]

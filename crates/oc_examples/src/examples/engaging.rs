@@ -163,22 +163,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let args = Args::parse_from(crate::args());
     utils::ensure_test_debug_features(args.test);
 
-    let mod_ = match args.case {
-        TestCase::Direct
-        | TestCase::Direct2
-        | TestCase::EngageOneByOne
-        | TestCase::FarMachineGun
-        | TestCase::Hedge
-        | TestCase::Suppressed
-        | TestCase::SuppressFire
-        | TestCase::EngageWhileRunning => PathBuf::from("mods/tests1"),
-        TestCase::MoveToHiding
-        | TestCase::MoveToHidingThenDiscover
-        | TestCase::EngageTankWithAntiTank
-        | TestCase::EngageTankOrderWithBazookaTeam
-        | TestCase::EngageLostTankWithBazookaTeam
-        | TestCase::MortarTeam => PathBuf::from("mods/std1"),
-    };
+    let mod_ = PathBuf::from("mods/tests1");
     let map = PathBuf::from("maps/meadow1");
     let loaded = Loaded::new(&mod_, &map)?;
     let tiles = loaded.tiles(&loaded.w)?;

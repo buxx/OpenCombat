@@ -1,4 +1,4 @@
-//! Vehicles examples on a real map with real tanks (`std1` mod). They exist for humans to watch
+//! Vehicles examples on a real map with real tanks (copied from `std1` mod into `tests1`). They exist for humans to watch
 //! (e.g. fire precision) and, with `--test` (requires the `test` feature), check each case
 //! expectation (see `test` module).
 #![allow(clippy::unwrap_used)]
@@ -22,7 +22,7 @@ use crate::{
     utils::{self, Loaded},
 };
 
-const MOD: &str = "mods/std1";
+const MOD: &str = "mods/tests1";
 
 // Tank vs tank: two enemy tanks facing each other, without orders: they engage each other by
 // themselves. Lets watch the fire precision.

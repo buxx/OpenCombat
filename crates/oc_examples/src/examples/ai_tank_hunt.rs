@@ -28,7 +28,7 @@ use crate::{
     utils::{self, Loaded},
 };
 
-const MOD: &str = "mods/std1";
+const MOD: &str = "mods/tests1";
 const MAP: &str = "maps/demo2";
 const RIFLE: &str = "M1 Garand";
 const BAZOOKA: &str = "M1A1 Bazooka";

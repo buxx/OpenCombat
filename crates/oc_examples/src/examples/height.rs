@@ -57,7 +57,7 @@ pub fn main() -> anyhow::Result<()> {
 
     utils::ensure_test_feature(args.test);
 
-    let mod_ = PathBuf::from("mods/std1");
+    let mod_ = PathBuf::from("mods/tests1");
     let map = PathBuf::from("maps/height");
     let Loaded {
         mod_: mod__,

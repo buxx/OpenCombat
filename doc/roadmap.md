@@ -171,9 +171,6 @@
 - [x] Implement surrender/ceasefire
 - [ ] Find a way to add a few more spawn tiles? So players can still make progress even if they haven't captured a flag?
 - [ ] It seems e2e tests use std1 mod. They should not. Modifie theses e2e tests to only use mods/tests1 (you can update std/tests1 values to reproduce missing one).
-- [ ] Refaire vue 3D pour la hateur
-- [ ] Refaire vue carte "monde"
-- [ ] rebond calcul cote gui
 - [ ] Communication / recrutement testeurs sur discord et reddit.
 - [ ] Poc pour serveur "persistant"
 - [ ] Comment faire pour "big map" ? split .tmx, .png
@@ -184,9 +181,6 @@
 - [ ] Suppress : baisse moins vite (facteur xp)
 - [ ] Doc : liste des algorithmes (visé, suppress, etc)
 - [ ] Surcharge World Config par mod.
-- [ ] Roulette bas transition vue haute / height
-- [ ] Cratère artillerie disparus
 - [ ] Mur de brique s'abime à force de bullets ? (en fonction calibre)
 - [ ] Complèter la liste des exemples justfile
 - [ ] relecture approfondie height/world
-- [ ] taille sprite artillerie trop grande ? ou sprite trop basse resolution
