@@ -1,16 +1,19 @@
 use bevy::prelude::*;
 use oc_individual::squad::SquadIndex;
-use oc_root::WcfgFrom;
-use oc_root::geo::ScreenVec2;
-use oc_utils::let_some;
+use oc_root::geo::{ScreenVec2, WorldVec2};
+use oc_root::{Wcfg, WcfgFrom};
+use oc_utils::{let_ok, let_some};
 use rustc_hash::FxHashMap;
 
+use super::drag::{self, Gesture, OwnZones, SymbolDrag};
 use super::{MilitarySymbols, STATUS_BAR_RATIO, squad_marks};
+use crate::ingame::BattlePhase;
 use crate::ingame::camera::{
     self, map::world_map_point_to_bevy_world_point, rotation::KeepUpright,
 };
 use crate::ingame::draw::Z_WORLD_MAP_SQUAD;
-use crate::states::GameConfig;
+use crate::ingame::input::map_switch::cursor_world_map_point;
+use crate::states::{GameConfig, PointerIn};
 
 const SYMBOL_SIZE: f32 = 35.;
 
@@ -30,8 +33,9 @@ pub fn update(
     network: Res<crate::network::state::State>,
     config: Res<crate::config::Config>,
     state: Res<camera::State>,
+    drag: Res<SymbolDrag>,
     window: Single<&Window>,
-    camera: Single<&Projection, With<Camera2d>>,
+    camera: Single<(&Projection, &Camera, &GlobalTransform), With<Camera2d>>,
     mut existing: Query<
         (Entity, &WorldMapSquadSymbol, &mut Transform, &mut Sprite),
         Without<WorldMapSquadStatus>,
@@ -42,10 +46,15 @@ pub fn update(
     let_some!(identity = &network.identity, return);
     let seconds = time.elapsed_secs();
     // Constant size on screen: world map zoom scales the camera
-    let scale = match *camera {
+    let (projection, camera, camera_transform) = *camera;
+    let scale = match projection {
         Projection::Orthographic(ortho) => ortho.scale,
         _ => 1.,
     };
+    // Dragged symbol follows the cursor
+    let cursor = window
+        .cursor_position()
+        .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
     let mut marks: FxHashMap<SquadIndex, _> =
         squad_marks(&world, identity.side, config.see_all_enemies)
@@ -60,6 +69,9 @@ pub fn update(
     }
 
     let place = |mark: &super::SquadMark| {
+        if let (true, Some(cursor)) = (drag.dragging(mark.squad), cursor) {
+            return cursor.extend(Z_WORLD_MAP_SQUAD);
+        }
         let point = ScreenVec2::from_(mark.position, &g.w);
         let point =
             world_map_point_to_bevy_world_point(&g.w, point.into(), window.size(), state.yaw);
@@ -91,6 +103,50 @@ pub fn update(
             Transform::from_translation(place(&mark)).with_scale(Vec3::splat(scale)),
             children![status_bar(squad, mark.status_color())],
         ));
+    }
+}
+
+/// Deployment phase: drag own squads by their symbol (see `drag`)
+#[allow(clippy::too_many_arguments)]
+pub fn drag_symbols(
+    mut commands: Commands,
+    mut drag: ResMut<SymbolDrag>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    phase: Res<State<BattlePhase>>,
+    pointer: Res<State<PointerIn>>,
+    world: Res<crate::world::World>,
+    w: Res<Wcfg>,
+    network: Res<crate::network::state::State>,
+    state: Res<camera::State>,
+    window: Single<&Window>,
+    camera: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    symbols: Query<(&WorldMapSquadSymbol, &GlobalTransform)>,
+    zones: OwnZones,
+) {
+    let_some!(identity = &network.identity, return);
+
+    match drag::gesture(&mut drag, &buttons, phase.get(), pointer.get()) {
+        Gesture::None => {}
+        Gesture::Start => {
+            let_some!(cursor = window.cursor_position(), return);
+            let_ok!((camera, transform) = camera.single(), return);
+            let centers = symbols.iter().filter_map(|(symbol, symbol_transform)| {
+                let center = camera
+                    .world_to_viewport(transform, symbol_transform.translation())
+                    .ok()?;
+                Some((symbol.0, center))
+            });
+            drag.0 = drag::under_cursor(&world, identity.side, cursor, SYMBOL_SIZE, centers);
+        }
+        Gesture::Drop(squad) => {
+            let_some!(
+                point = cursor_world_map_point(&w, &window, &camera, state.yaw),
+                return
+            );
+            let_some!(w_ = &w.0, return);
+            let point = WorldVec2::from_(ScreenVec2::new(point.x, point.y), w_);
+            drag::drop(&mut commands, squad, point, zones);
+        }
     }
 }
 

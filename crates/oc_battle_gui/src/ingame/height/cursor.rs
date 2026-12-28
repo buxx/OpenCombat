@@ -13,7 +13,7 @@ pub(super) struct CursorCircle;
 
 /// Resource holding the current world-space cursor position
 #[derive(Resource, Default)]
-pub(super) struct CursorWorldPos(pub(super) Option<ScreenVec3>);
+pub struct CursorWorldPos(pub Option<ScreenVec3>);
 
 pub(super) fn spawn_cursor_circle(
     meshes: &mut Assets<Mesh>,

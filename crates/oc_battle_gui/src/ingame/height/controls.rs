@@ -16,7 +16,7 @@ use crate::ingame::input::map_switch;
 use crate::states::PointerIn;
 use crate::world::World;
 
-/// Left click release (not ctrl + left, which is a drag): move the map to the clicked point.
+/// Left click release (not ctrl + left, which is a drag, nor a squad symbol drop): move the map to the clicked point.
 pub(super) fn click_to_move(
     mut commands: Commands,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -24,10 +24,13 @@ pub(super) fn click_to_move(
     pointer: Res<State<PointerIn>>,
     cursor: Res<CursorWorldPos>,
     cameras: Query<(Entity, &OrbitCamera), With<Camera3d>>,
+    drag: Res<crate::ingame::symbol::drag::SymbolDrag>,
 ) {
     let on_map = *pointer.get() == PointerIn::Battle;
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if !buttons.just_released(MouseButton::Left) || !on_map || ctrl {
+    // Release is a squad symbol drop (see `symbol::drag`)
+    let dropping = drag.0.is_some();
+    if !buttons.just_released(MouseButton::Left) || !on_map || ctrl || dropping {
         return;
     }
     let_some!(point = cursor.0, return);

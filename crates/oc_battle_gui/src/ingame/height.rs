@@ -7,7 +7,7 @@ use crate::states::AppState;
 
 mod camera;
 mod controls;
-mod cursor;
+pub(crate) mod cursor;
 mod interiors;
 pub mod sepia;
 mod terrain;
@@ -44,6 +44,8 @@ impl Plugin for HeightPlugin {
                     apply_z_scale,
                     update_cursor_world_pos,
                     click_to_move,
+                    // After the click on the map, which ignores drag release
+                    crate::ingame::symbol::height::drag_symbols,
                     update_cursor_circle_transform,
                     crate::ingame::symbol::height::update_squad_symbols,
                 )

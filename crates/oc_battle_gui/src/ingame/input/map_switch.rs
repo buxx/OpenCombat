@@ -137,7 +137,7 @@ pub fn on_wheel(
 
 /// World map point (pixels) under the cursor, `None` if out of the map. Camera projection is
 /// used (not window geometry) because the camera can be scaled by the world map zoom out.
-fn cursor_world_map_point(
+pub fn cursor_world_map_point(
     w: &Wcfg,
     window: &Window,
     camera2d: &Query<(&Camera, &GlobalTransform), With<Camera2d>>,

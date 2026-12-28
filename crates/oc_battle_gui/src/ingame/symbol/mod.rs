@@ -13,6 +13,7 @@ use strum_macros::{Display, EnumString};
 use crate::states::GuiFiles;
 use crate::world::World;
 
+pub mod drag;
 pub mod height;
 pub mod world;
 
@@ -29,17 +30,23 @@ pub struct SymbolPlugin;
 
 impl Plugin for SymbolPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<MilitarySymbols>().add_systems(
-            Update,
-            (
-                // FIXME: load at the beginning once
-                load.run_if(|symbols: Res<MilitarySymbols>| !symbols.loaded),
-                world::update
-                    .run_if(in_state(crate::states::AppState::InGame))
-                    .run_if(in_state(crate::ingame::InGameState::World)),
-            )
-                .chain(),
-        );
+        app.init_resource::<MilitarySymbols>()
+            .init_resource::<drag::SymbolDrag>()
+            .add_systems(
+                Update,
+                (
+                    load.run_if(|symbols: Res<MilitarySymbols>| !symbols.loaded),
+                    // After the click on the map, which ignores drag release
+                    world::drag_symbols
+                        .after(crate::ingame::camera::move_::move_in_world_map)
+                        .run_if(in_state(crate::states::AppState::InGame))
+                        .run_if(in_state(crate::ingame::InGameState::World)),
+                    world::update
+                        .run_if(in_state(crate::states::AppState::InGame))
+                        .run_if(in_state(crate::ingame::InGameState::World)),
+                )
+                    .chain(),
+            );
     }
 }
 

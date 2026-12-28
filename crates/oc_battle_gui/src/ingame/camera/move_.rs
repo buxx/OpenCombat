@@ -172,10 +172,12 @@ pub fn move_in_world_map(
     window: Single<&Window>,
     buttons: Res<ButtonInput<MouseButton>>,
     mut state: ResMut<camera::State>,
+    drag: Res<crate::ingame::symbol::drag::SymbolDrag>,
 ) {
     let_some!(w = &w.0, return);
 
-    if buttons.just_released(MouseButton::Left) {
+    // Release is a squad symbol drop (see `symbol::drag`)
+    if buttons.just_released(MouseButton::Left) && drag.0.is_none() {
         let_some!(cursor = window.cursor_position(), return);
 
         let point = window_point_to_world_map_point(w, cursor, window.size(), state.yaw);
