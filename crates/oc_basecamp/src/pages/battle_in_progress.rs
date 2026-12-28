@@ -5,7 +5,8 @@ use eframe::egui;
 use oc_game::Game;
 use oc_root::battle::ABORTED_EXIT_CODE;
 
-use crate::{game, map_view, page::Page};
+use crate::{game, map_view, metrics, page::Page};
+use oc_metrics::event::Mode;
 
 use super::PageContext;
 
@@ -32,6 +33,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         }
         Ok(Some(status)) => {
             *ctx.battle_process = None;
+            metrics::battle_ended(ctx.feedback, Mode::Solo, &Ok(status));
             if status.code() == Some(ABORTED_EXIT_CODE.into()) {
                 // Battle exited before its end: progress is not saved
                 Some(Page::ChooseSquads)
@@ -47,6 +49,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut PageContext) -> Option<Page> {
         }
         Err(error) => {
             *ctx.battle_process = None;
+            metrics::battle_ended(ctx.feedback, Mode::Solo, &Err(error.to_string()));
             ctx.errors.push(format!("Wait battle: {error}"));
             *ctx.show_errors = true;
             Some(Page::ChooseSquads)

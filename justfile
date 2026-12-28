@@ -713,3 +713,6 @@ relay_version := `grep -m1 '^version' Cargo.toml | cut -d'"' -f2`
 
 build-docker-relay:
     docker build -f docker/Dockerfile.relay -t oc_relay:{{ relay_version }} -t oc_relay:latest .
+
+build-docker-metrics:
+    docker build -f docker/Dockerfile.metrics -t oc_metrics:{{ relay_version }} -t oc_metrics:latest .

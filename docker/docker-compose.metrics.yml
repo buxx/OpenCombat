@@ -1,0 +1,11 @@
+services:
+  metrics:
+    image: buxx/oc_metrics:latest
+    restart: unless-stopped
+    ports: ["6999:6999"]
+    volumes: ["/data/oc_metrics:/data"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: { max-size: "10m", max-file: "5" }

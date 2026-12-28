@@ -5,7 +5,9 @@ use eframe::egui;
 
 use oc_root::battle::ABORTED_EXIT_CODE;
 
-use crate::{multiplayer::Session, page::Page};
+use oc_metrics::event::Mode;
+
+use crate::{metrics, multiplayer::Session, page::Page};
 
 use super::{
     PageContext, battle_in_progress,
@@ -37,7 +39,7 @@ fn host(ui: &egui::Ui, ctx: &mut PageContext) -> Option<Page> {
     let exit = exited(&mut host.battle.as_mut()?.gui)?;
     host.battle = None;
 
-    if went_to_end(ctx, exit) {
+    if went_to_end(ctx, Mode::MultiplayerHost, exit) {
         battle_in_progress::update_deployments(ui, ctx);
     }
     send_lobby_state(ctx);
@@ -50,7 +52,7 @@ fn guest(ctx: &mut PageContext) -> Option<Page> {
     let exit = exited(guest.gui.as_mut()?)?;
     guest.gui = None;
 
-    went_to_end(ctx, exit);
+    went_to_end(ctx, Mode::MultiplayerGuest, exit);
     Some(Page::MultiplayerSquads)
 }
 
@@ -64,7 +66,8 @@ fn exited(process: &mut Child) -> Option<Result<ExitStatus, String>> {
 }
 
 /// Whether the battle gui exited at battle end (an abort is not reported, an error is)
-fn went_to_end(ctx: &mut PageContext, exit: Result<ExitStatus, String>) -> bool {
+fn went_to_end(ctx: &mut PageContext, mode: Mode, exit: Result<ExitStatus, String>) -> bool {
+    metrics::battle_ended(ctx.feedback, mode, &exit);
     match exit {
         Ok(status) if status.success() => return true,
         Ok(status) if status.code() == Some(ABORTED_EXIT_CODE.into()) => {}

@@ -1,12 +1,15 @@
 mod about;
 pub mod app;
 mod battle;
+mod consent;
 mod deaths;
 mod errors;
+mod feedback;
 mod game;
 mod launch;
 mod map;
 mod map_view;
+mod metrics;
 mod minimap;
 mod mods;
 mod multiplayer;

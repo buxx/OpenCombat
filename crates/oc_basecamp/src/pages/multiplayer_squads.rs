@@ -5,12 +5,13 @@ use eframe::egui;
 
 use oc_deployment::deployment::Deployment;
 use oc_game::{BattleStatus, Game};
+use oc_metrics::event::Mode;
 use oc_relay::protocol::RoomCode;
 use oc_root::side::BySide;
 
 use crate::{
     battle::{Battle, Scenario},
-    game, launch, map_view, minimap,
+    game, launch, map_view, metrics, minimap,
     mods::ModInfo,
     multiplayer::{
         Host, HostBattle, Session,
@@ -285,6 +286,15 @@ fn start_host_battle(ctx: &mut PageContext) -> Result<(), String> {
     let host = ctx.multiplayer.host().ok_or("Not hosting")?;
     host.lobby.send_battle(room);
     host.battle = Some(HostBattle { server, gui });
+    if let Some((battle, scenario)) = ctx.selected() {
+        metrics::battle_started(
+            ctx.feedback,
+            Mode::MultiplayerHost,
+            ctx.selected_mod,
+            battle,
+            scenario,
+        );
+    }
     Ok(())
 }
 
@@ -294,6 +304,17 @@ fn join_guest_battle(ctx: &mut PageContext, room: RoomCode) -> Result<(), String
     let side = guest.lobby.state.as_ref().ok_or("No game received")?.side;
     let gui = launch::join_relay_battle(app_dir, battle_args, side, guest.relay, &room)?;
     guest.gui = Some(gui);
+    if let Some(state) = &guest.lobby.state
+        && let Some((battle, scenario)) = find_scenario(ctx.battles, state)
+    {
+        metrics::battle_started(
+            ctx.feedback,
+            Mode::MultiplayerGuest,
+            &state.mod_name,
+            battle,
+            scenario,
+        );
+    }
     Ok(())
 }
 

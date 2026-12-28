@@ -23,6 +23,8 @@ oc_game = { path = "../oc_game" }
 oc_deployment = { path = "../oc_deployment" }
 oc_replay = { path = "../oc_replay" }
 oc_relay = { path = "../oc_relay" }
+oc_metrics = { path = "../oc_metrics", default-features = false }
+reqwest = { workspace = true, features = ["blocking", "json"] }
 tracing.workspace = true
 eframe = "0.36"
 serde.workspace = true
@@ -36,3 +38,6 @@ egui_extras = { version = "0.36", features = ["image", "file"] }
 [dev-dependencies]
 egui_kittest = { version = "0.36", features = ["eframe"] }
 tempfile.workspace = true
+oc_metrics = { path = "../oc_metrics", features = ["server"] }
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }

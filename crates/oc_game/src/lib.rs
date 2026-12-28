@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
+pub mod settings;
 pub mod versioning;
 
 const GAMES_PARENT_FOLDER: &str = "Games";
@@ -134,6 +135,11 @@ impl BattleGame {
 pub fn app_dir() -> Result<PathBuf, Error> {
     let dirs = UserDirs::new().ok_or(Error::NoHome)?;
     Ok(dirs.home_dir().join(GAMES_PARENT_FOLDER).join(APP_FOLDER))
+}
+
+/// User home folder
+pub fn home_dir() -> Option<PathBuf> {
+    UserDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
 }
 
 /// Folder where games are saved. Eg. `/home/username/Games/Open Combat/Games`

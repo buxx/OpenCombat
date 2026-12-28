@@ -1,0 +1,21 @@
+[package]
+name = "oc_launcher"
+version.workspace = true
+publish.workspace = true
+edition = "2024"
+
+[lints]
+workspace = true
+
+[dependencies]
+oc_game = { path = "../oc_game" }
+oc_metrics = { path = "../oc_metrics", default-features = false }
+chrono.workspace = true
+uuid.workspace = true
+reqwest = { workspace = true, features = ["blocking", "json"] }
+
+[dev-dependencies]
+oc_metrics = { path = "../oc_metrics", features = ["server"] }
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tempfile.workspace = true

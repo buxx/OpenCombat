@@ -82,6 +82,7 @@ derive_is_enum_variant = "0.1"
 serde_yaml = "0.9"
 getset = "0.1"
 directories = "6"
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 # derive
 proc-macro2 = "1"
