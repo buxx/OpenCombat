@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use oc_geo::region::WorldRegionIndex;
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::IndividualIndex;
 use oc_physics::{
@@ -13,6 +14,7 @@ use oc_root::{
     geo::{ScreenVec2, WorldVec3},
 };
 use oc_utils::{d2::Xy, let_some};
+use oc_vehicle::VehicleIndex;
 
 use crate::{
     ingame::{individual::SetForcesEvent, projectile::ForgotProjectile},
@@ -28,6 +30,9 @@ pub struct PhysicEvent(oc_physics::Event<ObjectId>);
 
 #[derive(Debug, Component)]
 pub struct IgnoreOrigin(pub WorldVec3);
+
+#[derive(Debug, Component)]
+pub struct CollisionIgnoreSide(pub IgnoreSide);
 
 #[derive(Debug, Deref, Component)]
 pub struct Direction(pub oc_utils::d2::Direction);
@@ -46,6 +51,7 @@ pub fn physics_step<I, C>(
         &Direction,
         &mut Transform,
         Option<&IgnoreOrigin>,
+        Option<&CollisionIgnoreSide>,
     )>,
     index: Res<World>,
 ) where
@@ -65,6 +71,7 @@ pub fn physics_step<I, C>(
         direction,
         mut transform,
         ignore_origin,
+        ignore_side,
     ) in query
     {
         let i = object.as_ref();
@@ -88,7 +95,7 @@ pub fn physics_step<I, C>(
             material.0,
             volume.0.clone(),
             None,
-            IgnoreSide::All, // Gui prevent all "side" collision (let server manage it)
+            ignore_side.map_or(IgnoreSide::All, |s| s.0),
             ignore_origin.map(|o| o.0),
         );
         let span = tracing::trace_span!("physics", origin = "gui").entered();
@@ -119,26 +126,36 @@ pub fn physics_step<I, C>(
 pub fn on_physics_event(event: On<PhysicEvent>, mut commands: Commands) {
     match &event.0 {
         oc_physics::Event::NoTile(id) => match id {
-            ObjectId::Individual(_) | ObjectId::Tile(_) => {}
+            ObjectId::Individual(_)
+            | ObjectId::Tile(_)
+            | ObjectId::Vehicle(_)
+            | ObjectId::Wreck(_, _) => {}
             ObjectId::Projectile(i) => {
                 commands.trigger(ForgotProjectile(*i));
             }
         },
         oc_physics::Event::Collision(a, b, _) => {
             match (a, b) {
+                // Like server, projectile stops on (alive, see `World::at`) individuals (kill
+                // or save is computed by server), tiles, vehicles and wrecks
+                (
+                    ObjectId::Projectile(i),
+                    ObjectId::Individual(_)
+                    | ObjectId::Tile(_)
+                    | ObjectId::Vehicle(_)
+                    | ObjectId::Wreck(_, _),
+                ) => {
+                    commands.trigger(ForgotProjectile(*i));
+                }
                 (ObjectId::Individual(_), ObjectId::Individual(_))
                 | (ObjectId::Individual(_), ObjectId::Projectile(_))
                 | (ObjectId::Projectile(_), ObjectId::Projectile(_))
                 | (ObjectId::Individual(_), ObjectId::Tile(_))
                 | (ObjectId::Tile(_), ObjectId::Individual(_))
                 | (ObjectId::Tile(_), ObjectId::Projectile(_))
-                | (ObjectId::Tile(_), ObjectId::Tile(_)) => {}
-                (ObjectId::Projectile(_), ObjectId::Individual(_)) => {
-                    // TODO: compute kill too ? or wait server
-                }
-                (ObjectId::Projectile(i), ObjectId::Tile(_)) => {
-                    commands.trigger(ForgotProjectile(*i));
-                }
+                | (ObjectId::Tile(_), ObjectId::Tile(_))
+                | (ObjectId::Vehicle(_) | ObjectId::Wreck(_, _), _)
+                | (_, ObjectId::Vehicle(_) | ObjectId::Wreck(_, _)) => {}
             }
         }
         oc_physics::Event::Proximity(_, _, _, _) => {}
@@ -157,6 +174,11 @@ pub enum ObjectId {
     Projectile(ProjectileId),
     #[allow(unused)]
     Tile(WorldTileIndex),
+    #[allow(unused)]
+    Vehicle(VehicleIndex),
+    /// Wreck region and its position in region wrecks
+    #[allow(unused)]
+    Wreck(WorldRegionIndex, usize),
 }
 
 impl From<IndividualIndex> for ObjectId {

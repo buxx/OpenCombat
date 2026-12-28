@@ -16,7 +16,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
 };
 use oc_utils::percent::Percent;
-use oc_utils::{let_some, true_};
+use oc_utils::{d2::Xy, let_some, true_};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     crater::Crater,
@@ -25,6 +25,7 @@ use oc_world::{
     support::SupportType,
     tile::{AlteredTile, Tile},
     trace::{IndividualTraces, TargetIndividual},
+    utils::oriented_rectangle_covered_tiles,
     wreck::Wreck,
 };
 use rustc_hash::FxHashMap;
@@ -43,6 +44,7 @@ pub mod path;
 pub mod tile;
 pub mod vehicle;
 pub mod visibilities;
+pub mod wreck;
 
 #[derive(Debug, Event)]
 pub struct InsertTiles(pub WorldRegionIndex, pub Vec<(WorldTileIndex, Tile)>);
@@ -105,6 +107,8 @@ impl Plugin for WorldPlugin {
             .add_observer(vehicle::on_update_vehicle)
             .add_observer(vehicle::on_forgot_vehicle)
             .add_observer(vehicle::on_forgotten_region)
+            .add_observer(wreck::on_insert_wrecks)
+            .add_observer(wreck::on_forgotten_region)
             .add_observer(visibilities::on_update_visibilities)
             .add_observer(visibilities::on_visibilities_updated);
     }
@@ -128,6 +132,10 @@ pub struct World {
     pub individuals_refs: FxHashMap<IndividualIndex, (WorldRegionIndex, WorldTileIndex)>, // TODO: remove pub and ensure x_ref
     pub vehicles: Index<VehicleIndex, Vehicle>,
     pub vehicles_refs: FxHashMap<VehicleIndex, WorldRegionIndex>,
+    pub vehicles_tiles: FxHashMap<WorldTileIndex, Vec<VehicleIndex>>,
+    pub vehicles_covered: FxHashMap<VehicleIndex, Vec<WorldTileIndex>>,
+    pub wrecks: FxHashMap<WorldRegionIndex, Vec<Wreck>>,
+    pub wrecks_tiles: FxHashMap<WorldTileIndex, Vec<(WorldRegionIndex, usize)>>,
     pub tiles: Index<WorldTileIndex, Tile>,
     pub altered_tiles: Index<WorldTileIndex, AlteredTile>,
     pub interiors: Vec<Interior>,
@@ -284,18 +292,37 @@ impl World {
         self.individuals_refs.remove(&i);
     }
 
-    pub fn insert_vehicle(&mut self, w: &WorldConfig, i: VehicleIndex, vehicle: Vehicle) {
+    pub fn insert_vehicle(
+        &mut self,
+        w: &WorldConfig,
+        mod_: &Mod,
+        i: VehicleIndex,
+        vehicle: Vehicle,
+    ) {
         let tile_xy: TileXy = vehicle.position.into_(w);
         let tile: WorldTileIndex = tile_xy.into_(w);
         let region: WorldRegionIndex = tile.into_(w);
 
         // Vehicle may have changed of region
         self.remove_vehicle(i);
+        let (width, length) = mod_.vehicle(vehicle.type_).size;
+        let covered = oriented_rectangle_covered_tiles(
+            [vehicle.position.x, vehicle.position.y],
+            width.pixels(w),
+            length.pixels(w),
+            vehicle.chassis_direction,
+            w,
+        );
+        for tile in &covered {
+            self.vehicles_tiles.entry(*tile).or_default().push(i);
+        }
+        self.vehicles_covered.insert(i, covered);
         self.vehicles.entry(region).or_default().insert(i, vehicle);
         self.vehicles_refs.insert(i, region);
     }
 
     pub fn remove_vehicle(&mut self, i: VehicleIndex) {
+        self.unindex_vehicle_tiles(i);
         let_some!(region = self.vehicles_refs.remove(&i), return);
         if let Some(vehicles) = self.vehicles.get_mut(&region) {
             vehicles.remove(&i);
@@ -306,8 +333,49 @@ impl World {
         if let Some(vehicles) = self.vehicles.remove(&region) {
             for i in vehicles.keys() {
                 self.vehicles_refs.remove(i);
+                self.unindex_vehicle_tiles(*i);
             }
         }
+    }
+
+    fn unindex_vehicle_tiles(&mut self, i: VehicleIndex) {
+        let_some!(covered = self.vehicles_covered.remove(&i), return);
+        for tile in covered {
+            if let Some(vehicles) = self.vehicles_tiles.get_mut(&tile) {
+                vehicles.retain(|i_| *i_ != i);
+                if vehicles.is_empty() {
+                    self.vehicles_tiles.remove(&tile);
+                }
+            }
+        }
+    }
+
+    pub fn insert_wrecks(
+        &mut self,
+        w: &WorldConfig,
+        mod_: &Mod,
+        region: WorldRegionIndex,
+        wrecks: Vec<Wreck>,
+    ) {
+        self.remove_wrecks(region);
+        for (i, wreck) in wrecks.iter().enumerate() {
+            for tile in wreck.covered_tiles(w, mod_) {
+                self.wrecks_tiles.entry(tile).or_default().push((region, i));
+            }
+        }
+        self.wrecks.insert(region, wrecks);
+    }
+
+    pub fn remove_wrecks(&mut self, region: WorldRegionIndex) {
+        true_!(self.wrecks.remove(&region).is_some(), return);
+        self.wrecks_tiles.retain(|_, wrecks| {
+            wrecks.retain(|(region_, _)| *region_ != region);
+            !wrecks.is_empty()
+        });
+    }
+
+    fn wreck(&self, region: WorldRegionIndex, i: usize) -> Option<&Wreck> {
+        self.wrecks.get(&region).and_then(|wrecks| wrecks.get(i))
     }
 
     pub fn vehicle(&self, i: VehicleIndex) -> Option<&Vehicle> {
@@ -493,30 +561,41 @@ impl World {
             .map(|(i, _)| i)
     }
 
+    /// Objects which can collide at `tile` (like server does): individuals (shape can overlap
+    /// neighbor tiles) not dead nor embarked, vehicles and wrecks covering it, and the tile.
     pub fn at(&self, w: &WorldConfig, tile: TileXy) -> Vec<(ObjectId, &dyn Physic)> {
-        let region: WorldRegionIndex = tile.into_(w);
-        let tile: WorldTileIndex = tile.into_(w);
+        let i: WorldTileIndex = tile.into_(w);
+        let mut objects: Vec<(ObjectId, &dyn Physic)> = vec![];
 
-        let mut objects = vec![];
+        for tile_ in neighbors(tile, w) {
+            let region: WorldRegionIndex = tile_.into_(w);
+            let tile_: WorldTileIndex = tile_.into_(w);
+            let_some!(tiles = self.individuals.get(&region), continue);
+            let_some!(individuals = tiles.get(&tile_), continue);
+            for (i, individual) in individuals {
+                // Dead are traversed (server ignore them) and embarked are protected by vehicle
+                if individual.status.is_dead() || individual.is_embarked() {
+                    continue;
+                }
+                objects.push((ObjectId::Individual(*i), individual));
+            }
+        }
 
-        objects = self
-            .individuals
-            .get(&region)
-            .and_then(|region| region.get(&tile))
-            .map(|individuals| {
-                individuals
-                    .iter()
-                    .map(|(i, individual)| {
-                        let individual: &dyn Physic = individual;
-                        (ObjectId::Individual(*i), individual)
-                    })
-                    .collect::<Vec<(ObjectId, &dyn Physic)>>()
-            })
-            .unwrap_or_default();
+        for vehicle_i in self.vehicles_tiles.get(&i).into_iter().flatten() {
+            if let Some(vehicle) = self.vehicle(*vehicle_i) {
+                objects.push((ObjectId::Vehicle(*vehicle_i), vehicle));
+            }
+        }
 
-        if let Some(tile_) = self.tiles.get(&region).and_then(|tiles| tiles.get(&tile)) {
-            let tile_: &dyn Physic = tile_;
-            objects.push((ObjectId::Tile(tile), tile_));
+        for (region, wreck_i) in self.wrecks_tiles.get(&i).into_iter().flatten() {
+            if let Some(wreck) = self.wreck(*region, *wreck_i) {
+                objects.push((ObjectId::Wreck(*region, *wreck_i), wreck));
+            }
+        }
+
+        let region: WorldRegionIndex = i.into_(w);
+        if let Some(tile_) = self.tiles.get(&region).and_then(|tiles| tiles.get(&i)) {
+            objects.push((ObjectId::Tile(i), tile_));
         }
 
         objects
@@ -662,4 +741,117 @@ fn on_world_resume(
     };
     *phase = NextState::Pending(phase_);
     crate::fx::play_phase_start(&mut commands, &g_res, phase_);
+}
+
+/// In-world tiles of the 3x3 square centered on `tile`
+fn neighbors(tile: TileXy, w: &WorldConfig) -> impl Iterator<Item = TileXy> + '_ {
+    let Xy(x, y) = tile.0;
+    (-1i64..=1)
+        .flat_map(|dy| (-1i64..=1).map(move |dx| (dx, dy)))
+        .filter_map(move |(dx, dy)| {
+            let x = x.checked_add_signed(dx)?;
+            let y = y.checked_add_signed(dy)?;
+            Some(TileXy(Xy(x, y)))
+        })
+        .filter(move |tile| tile.in_world(w))
+}
+
+#[cfg(test)]
+mod tests {
+    use oc_root::side::Side;
+    use oc_utils::d2::Direction;
+
+    use super::*;
+
+    fn mod_() -> Mod {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
+        Mod::load(&root, None).unwrap()
+    }
+
+    fn vehicle(mod_: &Mod, w: &WorldConfig, x: f32, y: f32) -> Vehicle {
+        let ppt = w.geo_pixels_per_tile() as f32;
+        Vehicle::new(
+            mod_,
+            Side::A,
+            oc_mod::vehicle::VehicleIndex(0),
+            oc_mod::illustration::IllustrationIndex(0),
+            WorldVec3::new(x * ppt, y * ppt, 0.),
+            vec![],
+            Direction::NORTH,
+            None,
+        )
+    }
+
+    fn ids(world: &World, w: &WorldConfig, x: u64, y: u64) -> Vec<ObjectId> {
+        world
+            .at(w, TileXy(Xy(x, y)))
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    #[test]
+    fn test_neighbors_clipped_to_world() {
+        let w = WorldConfig::new(10, 10);
+        assert_eq!(neighbors(TileXy(Xy(0, 0)), &w).count(), 4);
+        assert_eq!(neighbors(TileXy(Xy(5, 5)), &w).count(), 9);
+        assert_eq!(neighbors(TileXy(Xy(9, 9)), &w).count(), 4);
+    }
+
+    #[test]
+    fn test_at_vehicle_follows_moves_and_removal() {
+        // Given
+        let (mod_, w) = (mod_(), WorldConfig::new(50, 50));
+        let mut world = World::default();
+        let i = VehicleIndex(0);
+
+        // When
+        world.insert_vehicle(&w, &mod_, i, vehicle(&mod_, &w, 10.5, 10.5));
+
+        // Then
+        assert!(ids(&world, &w, 10, 10).contains(&ObjectId::Vehicle(i)));
+        assert!(!ids(&world, &w, 30, 30).contains(&ObjectId::Vehicle(i)));
+
+        // When: vehicle moves
+        world.insert_vehicle(&w, &mod_, i, vehicle(&mod_, &w, 30.5, 30.5));
+
+        // Then
+        assert!(!ids(&world, &w, 10, 10).contains(&ObjectId::Vehicle(i)));
+        assert!(ids(&world, &w, 30, 30).contains(&ObjectId::Vehicle(i)));
+
+        // When
+        world.remove_vehicle(i);
+
+        // Then
+        assert!(world.vehicles_tiles.is_empty());
+        assert!(ids(&world, &w, 30, 30).is_empty());
+    }
+
+    #[test]
+    fn test_at_wrecks_replaced_and_removed_by_region() {
+        // Given
+        let (mod_, w) = (mod_(), WorldConfig::new(50, 50));
+        let mut world = World::default();
+        let wreck = |x, y| Wreck::from_vehicle(&vehicle(&mod_, &w, x, y));
+        let region: WorldRegionIndex = TileXy(Xy(10, 10)).into_(&w);
+
+        // When
+        world.insert_wrecks(&w, &mod_, region, vec![wreck(10.5, 10.5)]);
+
+        // Then
+        assert_eq!(ids(&world, &w, 10, 10), vec![ObjectId::Wreck(region, 0)]);
+
+        // When: region wrecks received again
+        world.insert_wrecks(&w, &mod_, region, vec![wreck(12.5, 10.5)]);
+
+        // Then: previous wreck forgotten
+        assert!(ids(&world, &w, 10, 10).is_empty());
+        assert_eq!(ids(&world, &w, 12, 10), vec![ObjectId::Wreck(region, 0)]);
+
+        // When
+        world.remove_wrecks(region);
+
+        // Then
+        assert!(world.wrecks_tiles.is_empty());
+    }
 }
