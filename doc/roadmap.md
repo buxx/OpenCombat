@@ -185,15 +185,12 @@
 - [ ] Doc : liste des algorithmes (visé, suppress, etc)
 - [ ] Surcharge World Config par mod.
 - [ ] Roulette bas transition vue haute / height
-- [ ] Vue world == vue height
-- [ ] Transition : dezoom + angle de vue
-  ↳ fondue des objets visibles
 - [ ] Cratère artillerie disparus
 - [ ] Mur de brique s'abime à force de bullets ? (en fonction calibre)
 - [ ] Complèter la liste des exemples justfile
 - [ ] relecture approfondie height/world
-- [ ] height/world : clihonttement squad attaqué (suppress)
-- [ ] height/world : deployment : drag and drop
+- [x] height/world : clihonttement squad attaqué (suppress)
+- [x] height/world : deployment : drag and drop
 - [ ] gui: collision ce serait mieux que le trait s'arrete où il faut
 - [ ] gui: rebonds/étincelles : lag
 - [ ] taille sprite artillerie trop grande ? ou sprite trop basse resolution
