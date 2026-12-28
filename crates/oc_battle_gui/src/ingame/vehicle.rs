@@ -13,6 +13,7 @@ use oc_utils::{bevy::EntityMapping, let_ok, let_some, polygon::Polygon, true_};
 use oc_world::spawn::SpawnZone;
 
 use crate::{
+    fx::VehicleBurningEvent,
     ingame::{
         BattlePhase, InGameState, SetBattlePhase,
         draw::Z_VEHICLE,
@@ -207,6 +208,10 @@ fn on_insert_vehicle(
             );
     }
 
+    if vehicle.destroyed {
+        commands.trigger(VehicleBurningEvent(entity, chassis_rotation));
+    }
+
     // Destroyed vehicle turret is not displayed
     if let (Some(turret), false) = (vehicle.turret_direction, vehicle.destroyed) {
         // Turret is a child: its rotation is relative to chassis one
@@ -242,8 +247,8 @@ fn on_insert_vehicle(
     state.insert(i, entity);
 }
 
-/// Vehicle placed (ex. deployment): move it. Destroyed vehicle: remove its turret and darken its
-/// chassis.
+/// Vehicle placed (ex. deployment): move it. Destroyed vehicle: remove its turret, darken its
+/// chassis and set it on fire.
 fn on_update_vehicle(
     update: On<UpdateVehicleEvent>,
     mut commands: Commands,
@@ -277,6 +282,7 @@ fn on_update_vehicle(
     };
 
     sprite.color = DESTROYED_COLOR;
+    commands.trigger(VehicleBurningEvent(*entity, transform.rotation));
     for child in children.into_iter().flat_map(|c| c.iter()) {
         if turrets.contains(child) {
             commands.entity(child).despawn();
