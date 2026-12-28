@@ -24,6 +24,7 @@ pub fn update_squad_symbols(
     symbols: Res<MilitarySymbols>,
     world: Res<World>,
     g: Res<GameConfig>,
+    time: Res<Time>,
     network: Res<crate::network::state::State>,
     config: Res<crate::config::Config>,
     z_scale: Res<ZScale>,
@@ -39,6 +40,7 @@ pub fn update_squad_symbols(
 ) {
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
+    let seconds = time.elapsed_secs();
     let (camera, camera_transform) = *camera;
 
     let mut marks: FxHashMap<SquadIndex, _> =
@@ -69,7 +71,7 @@ pub fn update_squad_symbols(
             continue;
         });
         image.rect = Some(rect);
-        image.color = Color::WHITE.with_alpha(mark.alpha);
+        image.color = Color::WHITE.with_alpha(mark.symbol_alpha(seconds));
         match place(&mark) {
             Some(point) => {
                 node.left = px(point.x);
@@ -101,7 +103,7 @@ pub fn update_squad_symbols(
             ImageNode {
                 image: symbols.image.clone(),
                 rect: Some(rect),
-                color: Color::WHITE.with_alpha(mark.alpha),
+                color: Color::WHITE.with_alpha(mark.symbol_alpha(seconds)),
                 ..default()
             },
             // Below the hud (and the fade overlay)

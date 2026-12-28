@@ -20,6 +20,10 @@ const SYMBOLS_SPRITE: &str = "military_symbols.png";
 const SYMBOLS_INDEX: &str = "military_symbols.ron";
 /// Status bar height, relative to the symbol size
 pub const STATUS_BAR_RATIO: f32 = 0.15;
+/// Blinks per second of an under fire squad symbol
+const UNDER_FIRE_BLINK_HZ: f32 = 4.;
+/// Opacity factor of an under fire squad symbol during its blink "off" half
+const UNDER_FIRE_BLINK_ALPHA: f32 = 0.15;
 
 pub struct SymbolPlugin;
 
@@ -207,9 +211,19 @@ pub struct SquadMark {
     /// Opacity: opposite squads not seen anymore fade with time (see `IndividualTraces`)
     pub alpha: f32,
     pub status: SquadStatus,
+    /// A member is suppressed (projectiles flew near it): symbol blinks
+    pub under_fire: bool,
 }
 
 impl SquadMark {
+    pub fn symbol_alpha(&self, seconds: f32) -> f32 {
+        let off = (seconds * UNDER_FIRE_BLINK_HZ).fract() >= 0.5;
+        match self.under_fire && off {
+            true => self.alpha * UNDER_FIRE_BLINK_ALPHA,
+            false => self.alpha,
+        }
+    }
+
     /// Color of the status bar under the symbol
     pub fn status_color(&self) -> Color {
         if !self.own {
@@ -231,6 +245,13 @@ fn branch(world: &World, members: &[oc_individual::IndividualIndex]) -> Branch {
     Branch::of(members.iter().filter_map(|i| world.individual(*i)))
 }
 
+/// True if an operational member is suppressed
+fn under_fire(world: &World, members: &[oc_individual::IndividualIndex]) -> bool {
+    members
+        .iter()
+        .any(|i| world.operational(*i) && world.individual(*i).is_some_and(|i| i.suppress.0 > 0.))
+}
+
 fn own_squad_marks(world: &World, side: Side) -> Vec<SquadMark> {
     let mut marks = vec![];
 
@@ -247,6 +268,7 @@ fn own_squad_marks(world: &World, side: Side) -> Vec<SquadMark> {
             branch: branch(world, &squad.members),
             alpha: 1.,
             status: squad.status,
+            under_fire: under_fire(world, &squad.members),
         });
     }
 
@@ -271,6 +293,7 @@ fn opposite_squad_marks(world: &World, side: Side, see_all: bool) -> Vec<SquadMa
                 branch: branch(world, &squad.members),
                 alpha: 1.,
                 status: squad.status,
+                under_fire: false,
             });
             continue;
         }
@@ -289,6 +312,7 @@ fn opposite_squad_marks(world: &World, side: Side, see_all: bool) -> Vec<SquadMa
                 branch: branch(world, &squad.members),
                 alpha: trace.freshness(now),
                 status: squad.status,
+                under_fire: false,
             });
         }
     }
@@ -330,7 +354,30 @@ mod tests {
             branch: Branch::Infantry,
             alpha: 1.,
             status,
+            under_fire: false,
         }
+    }
+
+    #[test]
+    fn under_fire_symbol_blinks() {
+        // Given
+        let mark = SquadMark {
+            under_fire: true,
+            ..mark(true, SquadStatus::Operational)
+        };
+        let half = 0.5 / UNDER_FIRE_BLINK_HZ;
+
+        // Then
+        assert_eq!(mark.symbol_alpha(0.), 1.);
+        assert_eq!(mark.symbol_alpha(half * 1.5), UNDER_FIRE_BLINK_ALPHA);
+        assert_eq!(mark.symbol_alpha(half * 2.5), 1.);
+    }
+
+    #[test]
+    fn not_under_fire_symbol_does_not_blink() {
+        let mark = mark(true, SquadStatus::Operational);
+        let half = 0.5 / UNDER_FIRE_BLINK_HZ;
+        assert_eq!(mark.symbol_alpha(half * 1.5), 1.);
     }
 
     #[test]

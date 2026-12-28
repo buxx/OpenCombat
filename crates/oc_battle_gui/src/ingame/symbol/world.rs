@@ -26,6 +26,7 @@ pub fn update(
     symbols: Res<MilitarySymbols>,
     world: Res<crate::world::World>,
     g: Res<GameConfig>,
+    time: Res<Time>,
     network: Res<crate::network::state::State>,
     config: Res<crate::config::Config>,
     state: Res<camera::State>,
@@ -39,6 +40,7 @@ pub fn update(
 ) {
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
+    let seconds = time.elapsed_secs();
     // Constant size on screen: world map zoom scales the camera
     let scale = match *camera {
         Projection::Orthographic(ortho) => ortho.scale,
@@ -72,7 +74,7 @@ pub fn update(
         transform.translation = place(&mark);
         transform.scale = Vec3::splat(scale);
         sprite.rect = Some(rect);
-        sprite.color = Color::WHITE.with_alpha(mark.alpha);
+        sprite.color = Color::WHITE.with_alpha(mark.symbol_alpha(seconds));
     }
 
     for (squad, (rect, mark)) in marks {
@@ -83,7 +85,7 @@ pub fn update(
                 image: symbols.image.clone(),
                 rect: Some(rect),
                 custom_size: Some(Vec2::splat(SYMBOL_SIZE)),
-                color: Color::WHITE.with_alpha(mark.alpha),
+                color: Color::WHITE.with_alpha(mark.symbol_alpha(seconds)),
                 ..default()
             },
             Transform::from_translation(place(&mark)).with_scale(Vec3::splat(scale)),
