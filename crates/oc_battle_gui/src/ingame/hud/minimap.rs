@@ -108,10 +108,12 @@ pub fn world_point(
     g: &oc_network::GameConfig,
 ) -> Option<WorldVec2> {
     let normalized = normalized(cursor, node, transform)?;
-    let neg = Vec2::splat(-0.5);
-    let pos = Vec2::splat(-0.5);
-    let inside = normalized.cmpge(neg).all() && normalized.cmple(pos).all();
-    inside.then(|| to_world(normalized, g))
+    inside(normalized).then(|| to_world(normalized, g))
+}
+
+/// True if `normalized` point (node center is 0, borders are -0.5 and 0.5) is in the node
+fn inside(normalized: Vec2) -> bool {
+    normalized.cmpge(Vec2::splat(-0.5)).all() && normalized.cmple(Vec2::splat(0.5)).all()
 }
 
 fn normalized(cursor: Vec2, node: &ComputedNode, transform: &UiGlobalTransform) -> Option<Vec2> {
@@ -235,4 +237,28 @@ pub fn update_viewport(
     viewport.top = px(top);
     viewport.width = px(width);
     viewport.height = px(height);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn points_in_node_are_inside() {
+        for point in [
+            Vec2::ZERO,
+            Vec2::splat(-0.5),
+            Vec2::splat(0.5),
+            Vec2::new(0.3, -0.2),
+        ] {
+            assert!(inside(point), "{point:?}");
+        }
+    }
+
+    #[test]
+    fn points_out_of_node_are_not_inside() {
+        for point in [Vec2::new(0.6, 0.), Vec2::new(0., -0.6), Vec2::splat(1.)] {
+            assert!(!inside(point), "{point:?}");
+        }
+    }
 }
