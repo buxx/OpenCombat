@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.18.0"
+version = "0.18.1"
 publish = false
 
 [profile.dev]
