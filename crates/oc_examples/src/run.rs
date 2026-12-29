@@ -57,6 +57,10 @@ pub struct Example {
     #[builder(default)]
     see_all_enemies: bool,
     auto_fight: Option<Duration>,
+    /// Save chances forced on natures (by name), see `ServerConfig::debug_natures_save`
+    #[cfg(feature = "debug")]
+    #[builder(default)]
+    natures_save: Vec<(String, f32)>,
 }
 
 impl Example {
@@ -94,8 +98,10 @@ impl Example {
             .static_(static_)
             .snapshot(self.snapshot.clone())
             .region_width(self.region_width.unwrap_or(map_width as u64))
-            .region_height(self.region_height.unwrap_or(map_height as u64))
-            .build();
+            .region_height(self.region_height.unwrap_or(map_height as u64));
+        #[cfg(feature = "debug")]
+        let config = config.debug_natures_save(self.natures_save.clone());
+        let config = config.build();
         // Gui and server share the process: world config can be modified live
         #[cfg(feature = "debug")]
         oc_root::WorldConfig::allow_live();

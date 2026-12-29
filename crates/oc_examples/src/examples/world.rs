@@ -74,6 +74,27 @@ const LOV_HOLD: Duration = Duration::from_secs(2);
 #[cfg(feature = "test")]
 const LOV_MIN_HOLD: Duration = Duration::from_secs(1);
 
+/// ExplosionTileSave: explosion position (pixels, from map center: not at map center, which is the
+/// support explosion expected by `on_fx`)
+const TILE_SAVE_EXPLOSION_OFFSET: WorldVec2 = WorldVec2::new(0., 100.);
+/// ExplosionTileSave: shell with kill (5m) and shrapnel (25m) rayons
+const TILE_SAVE_SHELL: &str = "5/38 shell";
+/// ExplosionTileSave: individuals (pixels, from explosion) on a tile which always saves: one in
+/// the kill rayon, one only in the shrapnel rayon
+const TILE_SAVE_SAVED_IN_KILL: WorldVec2 = WorldVec2::new(10., 0.);
+const TILE_SAVE_SAVED_IN_SHRAPNEL: WorldVec2 = WorldVec2::new(75., 0.);
+/// ExplosionTileSave: control individual (pixels, from explosion), in kill rayon on a not saving
+/// tile: must die (the explosion is lethal)
+const TILE_SAVE_CONTROL: WorldVec2 = WorldVec2::new(-10., 0.);
+/// ExplosionTileSave: nature of the saving tiles (not used by the map, so only on these tiles). Its
+/// save chance is forced to 100% for this test (see `run::Example::natures_save`).
+const TILE_SAVE_NATURE: &str = "Dirt";
+/// ExplosionTileSave: forced save chance of `TILE_SAVE_NATURE`
+const TILE_SAVE_CHANCE: f32 = 1.0;
+/// ExplosionTileSave: duration (game time) saved individuals must stay alive after control death
+#[cfg(feature = "test")]
+const TILE_SAVE_HOLD: Duration = Duration::from_secs(2);
+
 /// Bullet fired by BulletCollideWreck case, towards `to`
 #[derive(Resource, Clone)]
 struct Bullet {
@@ -84,6 +105,10 @@ struct Bullet {
 /// Shell of the explosion fired by ExplosionAlterWall case
 #[derive(Resource, Clone, Copy)]
 struct WallShell(ShellIndex);
+
+/// Shell and position of the explosion fired by ExplosionTileSave case
+#[derive(Resource, Clone, Copy)]
+struct TileSaveExplosion(ShellIndex, WorldVec2);
 
 /// Precision of smoke durations check (server fading tick, network and frames)
 #[cfg(feature = "test")]
@@ -118,6 +143,9 @@ enum Case {
     WorldPersist,
     BulletCollideWreck,
     WreckLov,
+    /// Individuals on a tile which always saves survive an explosion (kill rayon and shrapnels)
+    /// which kills a control individual on another tile
+    ExplosionTileSave,
 }
 
 #[cfg(feature = "test")]
@@ -147,13 +175,33 @@ pub fn main() -> anyhow::Result<()> {
         let real_min = Duration::from_secs(1).mul_f32(w.speed());
         w = w.with_fight_duration(Duration::from_secs(2).max(real_min));
     }
+    if matches!(args.case, Case::ExplosionTileSave) {
+        // Control (whole side B) death must not end the battle
+        w = w.with_morale_end_threshold(0.);
+    }
     let speed = w.speed();
     let center = WorldVec2::new(
         w.world_width_pixels() as f32 / 2.,
         w.world_height_pixels() as f32 / 2.,
     );
 
-    let tiles = map.tiles(&w, &mod_)?;
+    let mut tiles = map.tiles(&w, &mod_)?;
+    let tile_save = WorldVec2::new(
+        center.x + TILE_SAVE_EXPLOSION_OFFSET.x,
+        center.y + TILE_SAVE_EXPLOSION_OFFSET.y,
+    );
+    let from_tile_save =
+        |offset: WorldVec2| WorldVec2::new(tile_save.x + offset.x, tile_save.y + offset.y);
+    if matches!(args.case, Case::ExplosionTileSave) {
+        let nature = mod_.nature_index(TILE_SAVE_NATURE).unwrap();
+        for offset in [TILE_SAVE_SAVED_IN_KILL, TILE_SAVE_SAVED_IN_SHRAPNEL] {
+            let i: oc_geo::tile::WorldTileIndex =
+                oc_root::WcfgInto::into_(from_tile_save(offset), &w);
+            let tile = tiles.iter_mut().find(|tile| tile.i == i).unwrap();
+            tile.nature = nature;
+            tile.allow = mod_.nature(nature).traversability.clone();
+        }
+    }
     let wreck = utils::on_ground(&w, &tiles, offset_x(center, PERSIST_WRECK_OFFSET));
     let wreck_xy = wreck.to_vec2();
 
@@ -253,6 +301,35 @@ pub fn main() -> anyhow::Result<()> {
                 .collect();
             (BattlePhase::Fight, Supports::default(), individuals, squads)
         }
+        Case::ExplosionTileSave => {
+            let individuals = vec![
+                (Side::A, TILE_SAVE_SAVED_IN_KILL),
+                (Side::A, TILE_SAVE_SAVED_IN_SHRAPNEL),
+                (Side::B, TILE_SAVE_CONTROL),
+            ]
+            .into_iter()
+            .map(|(side, offset)| {
+                soldier(
+                    &w,
+                    side,
+                    utils::on_ground(&w, &tiles, from_tile_save(offset)),
+                )
+            })
+            .collect::<Vec<_>>();
+            let squads = individuals
+                .iter()
+                .enumerate()
+                .map(|(i, individual)| {
+                    TestSquad::builder()
+                        .side(individual.side)
+                        .position(individual.position.to_vec2())
+                        .members(vec![oc_individual::IndividualIndex(i as u64)])
+                        .build()
+                        .make()
+                })
+                .collect();
+            (BattlePhase::Fight, Supports::default(), individuals, squads)
+        }
         Case::ExplosionAlterWall | Case::WorldPersist | Case::BulletCollideWreck => {
             (BattlePhase::Deployment, Supports::default(), vec![], vec![])
         }
@@ -283,6 +360,10 @@ pub fn main() -> anyhow::Result<()> {
         .then(|| mod_.shell_from_name("Destruction Only (10 meters)"))
         .transpose()?
         .map(|shell| WallShell(shell.index()));
+    let tile_save_explosion = matches!(args.case, Case::ExplosionTileSave)
+        .then(|| mod_.shell_from_name(TILE_SAVE_SHELL))
+        .transpose()?
+        .map(|shell| TileSaveExplosion(shell.index(), tile_save));
 
     let mut builder = SnapshotBuilder::fight(tiles, individuals, squads)
         .with_phase(phase)
@@ -301,9 +382,23 @@ pub fn main() -> anyhow::Result<()> {
         .mod_(mod_path)
         .install(Box::new({
             let case = args.case;
-            move |app| setup(app, case, center, speed, bullet.clone(), wall_shell)
+            move |app| {
+                setup(app, case, center, speed, bullet.clone(), wall_shell);
+                if let Some(explosion) = tile_save_explosion {
+                    app.insert_resource(explosion);
+                }
+            }
         }))
         .snapshot(snapshot);
+    #[cfg(feature = "debug")]
+    let example = example.natures_save(match args.case {
+        Case::ExplosionTileSave => vec![(TILE_SAVE_NATURE.to_string(), TILE_SAVE_CHANCE)],
+        _ => vec![],
+    });
+    #[cfg(not(feature = "debug"))]
+    if matches!(args.case, Case::ExplosionTileSave) {
+        anyhow::bail!("{:?} case requires the `debug` feature", args.case);
+    }
     #[cfg(feature = "test")]
     let tracker = example.build().run()?;
     #[cfg(not(feature = "test"))]
@@ -408,6 +503,12 @@ fn setup(
             app.add_observer(center_camera);
             #[cfg(feature = "test")]
             app.add_systems(Update, world_persist_test);
+        }
+        Case::ExplosionTileSave => {
+            #[cfg(feature = "debug")]
+            app.add_observer(explosion_tile_save);
+            #[cfg(feature = "test")]
+            app.add_systems(Update, tile_save_test);
         }
         Case::WreckLov => {
             app.add_observer(center_camera_on_wreck);
@@ -580,6 +681,55 @@ fn explosion_alter_wall(_: On<GameConfigReceived>, shell: Res<WallShell>, mut co
     commands.trigger(CenterCameraOn(WALL_POSITION));
     let explosion = ToServer::DebugExplosion(shell.0, WALL_POSITION);
     commands.trigger(ToServerEvent(explosion));
+}
+
+/// Fire the explosion near individuals on saving tiles (and the control one)
+#[cfg(feature = "debug")]
+fn explosion_tile_save(
+    _: On<GameConfigReceived>,
+    explosion: Res<TileSaveExplosion>,
+    mut commands: Commands,
+) {
+    commands.trigger(CenterCameraOn(explosion.1));
+    let explosion = ToServer::DebugExplosion(explosion.0, explosion.1);
+    commands.trigger(ToServerEvent(explosion));
+}
+
+/// Once control individual is dead (explosion happened and is lethal), individuals on saving
+/// tiles must stay alive
+#[cfg(feature = "test")]
+fn tile_save_test(
+    g: Res<oc_battle_gui::states::GameConfig>,
+    world: Res<oc_battle_gui::world::World>,
+    mut control_dead_at: Local<Option<std::time::Instant>>,
+    mut commands: Commands,
+) {
+    let_some!(g = &g.0, return);
+    let dead = |i: u64| {
+        world
+            .individual(oc_individual::IndividualIndex(i))
+            .map(|individual| individual.status.is_dead())
+    };
+    let (saved_in_kill, saved_in_shrapnel) = (dead(0), dead(1));
+    if saved_in_kill == Some(true) || saved_in_shrapnel == Some(true) {
+        eprintln!(
+            "❌ Individual on saving tile is dead (in kill rayon: {saved_in_kill:?}, in shrapnel \
+             rayon: {saved_in_shrapnel:?})"
+        );
+        commands.write_message(AppExit::from_code(0));
+        return;
+    }
+    true_!(dead(2) == Some(true), return);
+
+    let since = *control_dead_at.get_or_insert_with(std::time::Instant::now);
+    if since.elapsed()
+        >= TILE_SAVE_HOLD
+            .div_f32(g.w.speed())
+            .max(Duration::from_secs(1))
+    {
+        SUCCESS.store(true, Ordering::Relaxed);
+        commands.write_message(AppExit::from_code(0));
+    }
 }
 
 /// Wall tile must be altered into BrickWallDebris and its MixedDebris sprite displayed

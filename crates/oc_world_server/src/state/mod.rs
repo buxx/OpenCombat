@@ -102,13 +102,32 @@ pub enum ObjectId {
     Wreck(WreckIndex),
 }
 
+/// Force save chances of given natures (by name), see `ServerConfig::debug_natures_save`
+#[cfg(feature = "debug")]
+fn force_natures_save(mod_: &mut Mod, saves: &[(String, f32)]) -> Result<(), anyhow::Error> {
+    for (name, save) in saves {
+        let nature = mod_
+            .natures
+            .iter_mut()
+            .find(|nature| nature.1.name == *name)
+            .ok_or_else(|| anyhow::anyhow!("Nature '{name}' not found"))?;
+        nature.1.save = *save;
+        nature.1.hiding_save = *save;
+        nature.1.prone_save = *save;
+    }
+    Ok(())
+}
+
 pub fn init<E: Client>(config: ServerConfig, map: &MapReader) -> Result<State<E>, anyhow::Error> {
     let cache = config.roots.clone();
     let world = config.world.clone();
     let mod_ = config.mod_.clone();
 
     let ids = Ids::default();
-    let mod_ = Mod::load(&mod_, Some(&cache))?;
+    #[cfg_attr(not(feature = "debug"), allow(unused_mut))]
+    let mut mod_ = Mod::load(&mod_, Some(&cache))?;
+    #[cfg(feature = "debug")]
+    force_natures_save(&mut mod_, &config.debug_natures_save)?;
     let snapshot = Snapshot::load(&config.snapshot)?;
     let w = snapshot
         .w

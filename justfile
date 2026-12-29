@@ -263,6 +263,7 @@ test-e2e speed="" jobs="4":
         test-world-persist
         test-world-bullet-collide-wreck
         test-world-wreck-lov
+        test-world-explosion-tile-save
         test-basecamp-battle-test1
         test-basecamp-battle-finished
         test-basecamp-multiplayer
@@ -679,6 +680,9 @@ test-world-bullet-collide-wreck:
 
 test-world-wreck-lov:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- world wreck-lov --test
+
+test-world-explosion-tile-save:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- world explosion-tile-save --test
 
 # Basecamp starts the battle gui found next to its executable (target/release)
 build-for-basecamp:
