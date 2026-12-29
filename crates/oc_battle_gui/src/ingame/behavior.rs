@@ -9,7 +9,6 @@ use oc_root::WcfgFrom;
 use oc_root::geo::{ScreenVec2, ScreenVec3};
 use oc_root::{geo::WorldVec2, side::Side, y::V};
 use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
-use oc_world::trace::TargetIndividual;
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -376,7 +375,7 @@ fn update_dragged_engage_sprites(
 }
 
 /// Engage order has no own position: its marker is placed on, and follows, its target while it
-/// is visible (else it stays where target was last seen)
+/// is visible (else it is where target was last seen)
 fn follow_engage_targets(
     g: Res<GameConfig>,
     world: Res<crate::world::World>,
@@ -388,7 +387,7 @@ fn follow_engage_targets(
     let_some!(identity = &network.identity, return);
     let opposite = identity.side.opposite();
     // Dragged marker must not be moved under the cursor
-    true_!(cursor.0.is_some(), return);
+    true_!(cursor.0.is_none(), return);
 
     for (PositionSquadOrder(squad, index), mut transform) in &mut markers {
         let_some!(squad = world.squad(*squad), continue);
@@ -396,10 +395,7 @@ fn follow_engage_targets(
         let Order::Engage(target) = order else {
             continue;
         };
-        let target = world.target(*target, opposite);
-        let_some!(TargetIndividual::Visible(target) = target, continue);
-        let_some!(target = world.individual(target), continue);
-        let position: WorldVec2 = target.position.into();
+        let_some!(position = world.target_position(*target, opposite), continue);
         let translation: Vec3 = ScreenVec2::from_(position, &g.w)
             .extend(transform.translation.z)
             .into();
