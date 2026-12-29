@@ -121,6 +121,11 @@ impl Feedback {
                 "Open Combat is an alpha game: your comments help a lot to improve it. Bugs, \
                  ideas, what you liked or not... Anything is welcome!",
             );
+            ui.horizontal_wrapped(|ui| {
+                ui.label("See what is already planned in the");
+                ui.hyperlink_to("roadmap", crate::ROADMAP_URL);
+                ui.label(": tell us what your priorities are!");
+            });
             ui.add_space(8.0);
 
             match &draft.state {

@@ -18,6 +18,12 @@ pub fn ask(ctx: &egui::Context) -> Option<bool> {
         .show(ctx, |ui| {
             ui.set_max_width(450.0);
             ui.label(DESCRIPTION);
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Open Combat is open source: you can verify how reports work in");
+                ui.hyperlink_to("its source code", crate::REPOSITORY_URL);
+                ui.label(".");
+            });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button("Send anonymous reports").clicked() {

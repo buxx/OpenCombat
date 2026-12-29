@@ -210,6 +210,14 @@ impl App {
                 if toggle.changed() {
                     self.set_metrics(allowed);
                 }
+                let mut ask_comment = !self.settings.skip_comment_invites;
+                let toggle = ui
+                    .checkbox(&mut ask_comment, "Ask for a comment after each battle")
+                    .on_hover_text("Open the comment window when a battle ends");
+                if toggle.changed() {
+                    self.settings.skip_comment_invites = !ask_comment;
+                    self.save_settings();
+                }
                 if ui.button("About").clicked() {
                     self.show_about = true;
                     ui.close();
@@ -217,6 +225,8 @@ impl App {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.weak(format!("OpenCombat v{}", crate::GAME_VERSION));
+                ui.hyperlink_to("GitHub", crate::REPOSITORY_URL)
+                    .on_hover_text("Open Combat source code");
                 if ui
                     .button("💬 Comment")
                     .on_hover_text("Send us a comment about the game")

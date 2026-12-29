@@ -22,6 +22,10 @@ pub const UI_ZOOM: f32 = 1.25;
 
 /// OpenCombat version: players of a multiplayer game must have the same
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Source code repository
+pub const REPOSITORY_URL: &str = "https://github.com/buxx/OpenCombat";
+/// Roadmap (what is already planned)
+pub const ROADMAP_URL: &str = "https://github.com/buxx/OpenCombat/blob/master/doc/roadmap.md";
 
 /// Data folders (mods, maps, battles) are read relative to the current folder. When they are
 /// next to the executable (release archive), use the executable folder as current folder so the
