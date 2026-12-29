@@ -107,6 +107,14 @@ const TL_CONTROL_INDEX: u64 = 2;
 /// Obstacle tiles nature
 #[cfg(feature = "test")]
 const BRICKWALL: &str = "BrickWall";
+// Near hidden enemy: a side B enemy hides in a trench (high hiding bonus) 7m east of the watcher,
+// under the distance (10m) where an infantry watcher ignores hiding bonus. Control enemy (side B,
+// not hiding) is 7m west of the watcher. Watcher is the tank crew (hidden enemy must stay not
+// visible), or a soldier (hidden enemy is visible).
+const HN_WATCHER: [f32; 2] = [150., 250.];
+const HN_HIDDEN: [f32; 2] = [185., 250.];
+const HN_CONTROL: [f32; 2] = [115., 250.];
+const HN_HIDDEN_NATURE: &str = "Trench";
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
@@ -134,7 +142,29 @@ enum TestCase {
     TankCrewKilledByExplosion,
     TankCrewStunnedByTank,
     TankCrewKilledByTank,
+    /// Enemy hidden near a tank stays not visible by its crew
+    TankNearHiddenEnemy,
+    /// Enemy hidden near a soldier is visible (see [`TestCase::TankNearHiddenEnemy`])
+    SoldierNearHiddenEnemy,
     DrawTanks,
+}
+
+impl TestCase {
+    fn near_hidden_enemy(&self) -> bool {
+        matches!(
+            self,
+            TestCase::TankNearHiddenEnemy | TestCase::SoldierNearHiddenEnemy
+        )
+    }
+
+    /// Hidden and control enemies indexes (after the tank crew, or the watcher soldier)
+    #[cfg(feature = "test")]
+    fn near_hidden_indexes(&self) -> (u64, u64) {
+        match self {
+            TestCase::TankNearHiddenEnemy => (4, 5),
+            _ => (1, 2),
+        }
+    }
 }
 
 struct TankSetup {
@@ -207,7 +237,15 @@ pub fn main() -> Result<(), anyhow::Error> {
     let loaded = Loaded::new(&mod_, &map)?;
     let w = &world_config(loaded.w.clone(), &args);
     let mod__ = &loaded.mod_;
-    let tiles = loaded.tiles(w)?;
+    let mut tiles = loaded.tiles(w)?;
+    if args.case.near_hidden_enemy() {
+        let nature = mod__.nature_index(HN_HIDDEN_NATURE).unwrap();
+        let i: oc_geo::tile::WorldTileIndex =
+            oc_root::WcfgInto::into_(WorldVec2::from(HN_HIDDEN), w);
+        let tile = tiles.iter_mut().find(|tile| tile.i == i).unwrap();
+        tile.nature = nature;
+        tile.allow = mod__.nature(nature).traversability.clone();
+    }
 
     let tanks = tanks(&args);
     let mut individuals = crews(w, &tiles, &tanks);
@@ -307,6 +345,8 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         | TestCase::TankLov
         | TestCase::TankCrewStunnedByExplosion
         | TestCase::TankCrewKilledByExplosion
+        | TestCase::TankNearHiddenEnemy
+        | TestCase::SoldierNearHiddenEnemy
         | TestCase::DrawTanks => w,
         #[cfg(not(feature = "debug"))]
         TestCase::TankCrewKilledByTank => w,
@@ -404,6 +444,23 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
                 .with_crew(vec![])
                 .without_orders(),
         ],
+        // Tank watching hidden and control enemies
+        TestCase::TankNearHiddenEnemy => vec![
+            TankSetup::new(
+                Side::A,
+                HN_WATCHER,
+                Direction::NORTH,
+                Some(Direction::NORTH),
+            )
+            .with_crew(vec![
+                CrewRole::Commander,
+                CrewRole::Driver,
+                CrewRole::Gunner,
+                CrewRole::Loader,
+            ])
+            .without_orders(),
+        ],
+        TestCase::SoldierNearHiddenEnemy => vec![],
         // Lone tank, a shell explodes on its chassis
         TestCase::TankCrewStunnedByExplosion => vec![shelled_tank(TANK)],
         TestCase::TankCrewKilledByExplosion => vec![shelled_tank(LIGHT_TANK)],
@@ -509,6 +566,15 @@ fn enemies(w: &WorldConfig, tiles: &[Tile], args: &Args) -> Vec<oc_individual::I
             utils::soldier(w, Side::B, utils::on_ground(w, tiles, TL_HIDDEN.into())),
             utils::soldier(w, Side::B, utils::on_ground(w, tiles, TL_CONTROL.into())),
         ],
+        TestCase::TankNearHiddenEnemy => vec![
+            utils::soldier(w, Side::B, utils::on_ground(w, tiles, HN_HIDDEN.into())),
+            utils::soldier(w, Side::B, utils::on_ground(w, tiles, HN_CONTROL.into())),
+        ],
+        TestCase::SoldierNearHiddenEnemy => vec![
+            utils::soldier(w, Side::A, utils::on_ground(w, tiles, HN_WATCHER.into())),
+            utils::soldier(w, Side::B, utils::on_ground(w, tiles, HN_HIDDEN.into())),
+            utils::soldier(w, Side::B, utils::on_ground(w, tiles, HN_CONTROL.into())),
+        ],
         TestCase::TankMoveForward
         | TestCase::TankMoveRotation
         | TestCase::TankTarget
@@ -548,6 +614,17 @@ fn squads(
         TestCase::TankProjectileHitObject => crew_squads(vec![Order::Suppress(TPHO_TARGET.into())]),
         TestCase::TankCrewStunnedByTank | TestCase::TankCrewKilledByTank => {
             crew_squads(vec![Order::Suppress(VH_TANK.into())])
+        }
+        // Hidden enemy hides (its squad is the one of its position)
+        TestCase::TankNearHiddenEnemy | TestCase::SoldierNearHiddenEnemy => {
+            let mut squads = crew_squads(vec![]);
+            let hidden = WorldVec2::from(HN_HIDDEN);
+            for squad in &mut squads {
+                if squad.side == Side::B && squad.position.distance(hidden) < 1. {
+                    squad.orders = vec![Order::Hide(Direction::WEST)];
+                }
+            }
+            squads
         }
         TestCase::TankProjectiles
         | TestCase::TankChassisVisible
@@ -645,6 +722,8 @@ fn projectiles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, args: &Args) -> Vec<
         | TestCase::TankCrewKilledByExplosion
         | TestCase::TankCrewStunnedByTank
         | TestCase::TankCrewKilledByTank
+        | TestCase::TankNearHiddenEnemy
+        | TestCase::SoldierNearHiddenEnemy
         | TestCase::DrawTanks => vec![],
     }
 }
@@ -666,6 +745,8 @@ fn explosions(args: &Args) -> Vec<WorldVec2> {
         | TestCase::TankLov
         | TestCase::TankCrewStunnedByTank
         | TestCase::TankCrewKilledByTank
+        | TestCase::TankNearHiddenEnemy
+        | TestCase::SoldierNearHiddenEnemy
         | TestCase::DrawTanks => vec![],
     }
 }
@@ -759,6 +840,10 @@ mod test {
             TestCase::TankProjectiles => Duration::from_secs(6),
             // Let visibilities be computed
             TestCase::TankChassisVisible | TestCase::TankLov => Duration::from_secs(10),
+            // Let visibilities be computed, and the hidden enemy hide
+            TestCase::TankNearHiddenEnemy | TestCase::SoldierNearHiddenEnemy => {
+                Duration::from_secs(10)
+            }
             TestCase::TankCrewKilledByExplosion => Duration::from_secs(10),
             // Aim, then shell flight
             TestCase::TankCrewKilledByTank => Duration::from_secs(30),
@@ -816,6 +901,18 @@ mod test {
                     return;
                 }
                 visible(TL_CONTROL_INDEX) == Some(true) && visible(TL_HIDDEN_INDEX) == Some(false)
+            }
+            // Control enemy is visible (watcher sees), hidden one not by tank crew but by soldier.
+            // Hidden enemy may be seen before it hides: only the kept state counts.
+            TestCase::TankNearHiddenEnemy | TestCase::SoldierNearHiddenEnemy => {
+                let visible = |index: u64| {
+                    individuals.iter().find_map(|(i, v)| {
+                        (i.0 == IndividualIndex(index)).then_some(*v == Visibility::Visible)
+                    })
+                };
+                let (hidden, control) = args.0.case.near_hidden_indexes();
+                let expected = matches!(args.0.case, TestCase::SoldierNearHiddenEnemy);
+                visible(control) == Some(true) && visible(hidden) == Some(expected)
             }
             // Crew killed and tank destroyed (penetrated)
             TestCase::TankCrewKilledByExplosion | TestCase::TankCrewKilledByTank => {
@@ -1051,6 +1148,8 @@ mod test {
             | TestCase::TankLov
             | TestCase::TankCrewKilledByExplosion
             | TestCase::TankCrewKilledByTank
+            | TestCase::TankNearHiddenEnemy
+            | TestCase::SoldierNearHiddenEnemy
             | TestCase::DrawTanks => {}
         }
     }
