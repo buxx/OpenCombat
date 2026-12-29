@@ -2,7 +2,7 @@
 # Start: docker compose -f docker/docker-compose.relay.yml up -d
 
 services:
-  relay:
+  oc_relay:
     image: buxx/oc_relay:latest
     restart: unless-stopped
     command: ["--config", "/relay.toml"]
