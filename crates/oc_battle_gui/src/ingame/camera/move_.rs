@@ -8,8 +8,9 @@ use oc_root::{
 use oc_utils::{let_ok, let_some};
 
 use crate::{
-    ingame::camera::{
-        self, GoToPoint, map::window_point_to_world_map_point, region::UpdateRegions,
+    ingame::{
+        InGameState,
+        camera::{self, GoToPoint, map::window_point_to_world_map_point, region::UpdateRegions},
     },
     states::GameConfig,
 };
@@ -204,13 +205,28 @@ pub fn on_go_to_point(
     point: On<GoToPoint>,
     g: Res<GameConfig>,
     mut commands: Commands,
-    mut camera: Single<&mut Transform, With<Camera2d>>,
+    ingame: Res<bevy::prelude::State<InGameState>>,
+    mut camera: Option<Single<&mut Transform, With<Camera2d>>>,
+    mut state: ResMut<camera::State>,
 ) {
     let_some!(g = &g.0, return);
     tracing::debug!("Moved on {point:?}");
     let point = ScreenVec2::from_(point.0, &g.w);
-    camera.translation.x = point.x;
-    camera.translation.y = point.y;
+
+    match ingame.get() {
+        InGameState::Battle => {
+            let_some!(camera = camera.as_mut(), return);
+            camera.translation.x = point.x;
+            camera.translation.y = point.y;
+        }
+        InGameState::World => {
+            state.previously = Some(ScreenVec3::new(point.x, point.y, 0.0));
+        }
+        InGameState::Height => {
+            commands.trigger(crate::ingame::height::MoveTo(point.into()));
+        }
+    }
+
     commands.trigger(UpdateRegions(point.into()));
     commands.trigger(UpdateVisibleBattleSquare(point.into()));
 }

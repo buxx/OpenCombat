@@ -14,7 +14,7 @@ mod terrain;
 
 use camera::animate_camera3d;
 pub use camera::{OrbitCamera, setup_camera3d};
-use controls::{click_to_move, control_camera3d};
+use controls::{click_to_move, control_camera3d, on_move_to};
 use cursor::{update_cursor_circle_transform, update_cursor_world_pos};
 use terrain::{TerrainCache, apply_z_scale, on_spawn};
 pub use terrain::{ZScale, sample_terrain_z, setup_light3d};
@@ -23,6 +23,9 @@ pub struct HeightPlugin;
 
 #[derive(Event)]
 pub struct Spawn(pub Vec2);
+
+#[derive(Debug, Event)]
+pub struct MoveTo(pub Vec2);
 
 #[derive(Component)]
 pub struct Height;
@@ -35,6 +38,7 @@ impl Plugin for HeightPlugin {
             .init_resource::<TerrainCache>()
             .add_observer(on_spawn)
             .add_observer(on_quit)
+            .add_observer(on_move_to)
             .add_systems(
                 Update,
                 (

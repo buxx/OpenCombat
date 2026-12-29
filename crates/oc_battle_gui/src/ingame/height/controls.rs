@@ -36,9 +36,25 @@ pub(super) fn click_to_move(
     let_some!(point = cursor.0, return);
     let point: Vec3 = point.into();
 
-    for (entity, orbit) in &cameras {
+    glide_to(&mut commands, point.truncate(), &cameras);
+}
+
+pub(super) fn on_move_to(
+    point: On<super::MoveTo>,
+    mut commands: Commands,
+    cameras: Query<(Entity, &OrbitCamera), With<Camera3d>>,
+) {
+    glide_to(&mut commands, point.0, &cameras);
+}
+
+fn glide_to(
+    commands: &mut Commands,
+    point: Vec2,
+    cameras: &Query<(Entity, &OrbitCamera), With<Camera3d>>,
+) {
+    for (entity, orbit) in cameras {
         tracing::debug!("Move height map to {point:?}");
-        let delta = point.truncate() - orbit.target.truncate();
+        let delta = point - orbit.target.truncate();
         commands
             .entity(entity)
             .insert(OrbitMove(Eased::new(delta, CLICK_MOVE_DURATION)));
