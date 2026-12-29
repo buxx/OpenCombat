@@ -46,12 +46,26 @@ fn local_multiplayer_battle_test1_is_played_then_continued() {
             && guest.state().page() == Page::MultiplayerSquads
             && guest.query_by_label("Fights played: 1").is_some()
     });
-    for basecamp in [&*host, &*guest] {
+    for basecamp in [&mut *host, &mut *guest] {
+        // Render the page shown since the battle end (the last frame can still be the battle one)
+        basecamp.run_ok();
         assert_eq!(basecamp.state().error_messages(), &[] as &[String]);
+        decline_comment(basecamp);
     }
     // Battle can be continued: the guest chooses its squads again
     host.get_by_label("Continue battle");
     guest.get_by_label("Ready");
+}
+
+/// Ended battle invites the player to comment it: decline
+fn decline_comment(basecamp: &mut Basecamp) {
+    assert!(
+        basecamp.state().is_commenting(),
+        "no comment invite after battle"
+    );
+    basecamp.get_by_label("Not now").click();
+    basecamp.run_ok();
+    assert!(!basecamp.state().is_commenting());
 }
 
 /// Host a local battle of scenario "Test1: Scenario 1": returns lobby code and relay port
