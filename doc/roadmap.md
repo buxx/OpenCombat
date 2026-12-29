@@ -190,3 +190,20 @@
 - [ ] auto update for mods / maps
 - [ ] world map should not be under hud
 - [ ] minimap : icone/qqch pour indiquer explosion ; tirs ?
+- [ ] multiplazyer (local): joiner n'avait pas l'image de miniature map
+- [ ] zone partagé pierre a pu poser char ?
+- [ ] marqueur sur char le ne suivait pas
+- [ ] idem sur soldats
+- [ ] tank pierre equipage mort mais pas char (artillerie ?)
+- [ ] mortier trops précis même si pas vue directe
+- [ ] encore trop récis de loin
+- [ ] chars trop efficaces contre soldats ?
+- [ ] soldats hiding pas vu de force par char
+- [ ] clicks minimap quand height/world
+- [ ] grenades trop puissantes
+- [ ] explosion/death/shrapnels : appliquer bonus save
+- [ ] marquers clignotes car même z
+- [ ] Exhausted courent trop vite encore
+- [ ] M1 trop précis ?
+- [ ] spawn zone noir height/world
+- [ ] drapeau pris alors que ennemies vivant dedans ?
