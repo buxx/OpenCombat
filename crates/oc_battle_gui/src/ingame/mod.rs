@@ -391,8 +391,8 @@ pub fn on_switch_to_world_map(
     let display = WorldMapDisplay::from_env(w, window.size(), state.yaw);
     tracing::debug!("Set camera focus on World");
     state.focus = camera::Focus::World;
-    camera.translation.x = display.center.x;
-    camera.translation.y = display.center.y;
+    camera.translation.x = display.camera.x;
+    camera.translation.y = display.camera.y;
     // Same orientation as the battle map
     camera.rotation = camera::rotation::yaw_rotation(state.yaw);
 

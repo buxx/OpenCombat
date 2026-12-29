@@ -120,9 +120,7 @@ pub fn on_spawn_world_map_background(
 
     commands.spawn((
         WorldMapBackground,
-        // Whole window: black bands where the map (which keeps its ratio) doesn't cover it. Window
-        // diagonal sized square, to cover it whatever the camera rotation.
-        Transform::from_xyz(display.center.x, display.center.y, Z_WORLD_MAP_BACKGROUND),
+        Transform::from_xyz(display.camera.x, display.camera.y, Z_WORLD_MAP_BACKGROUND),
         Mesh2d(meshes.add(Rectangle::from_length(window.size().length()))),
         MeshMaterial2d(materials.add(Color::BLACK)),
     ));

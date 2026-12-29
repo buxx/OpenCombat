@@ -17,7 +17,7 @@ pub mod squad;
 pub mod squads;
 pub mod supports;
 
-const HUD_HEIGHT: f32 = 200.;
+pub const HUD_HEIGHT: f32 = 200.;
 const GAP: f32 = 4.;
 const SCROLL_LINE_PX: f32 = 20.;
 const HUD_BG: Color = Color::srgba(0., 0., 0., 0.95);

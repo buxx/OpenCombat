@@ -83,7 +83,7 @@ fn apply(
     // Window pixel = `units_per_pixel` ground pixels = this many world map pixels
     let start_scale = (zoom.units_per_pixel * display.ratio.x).clamp(1e-4, 1.);
 
-    let (center, scale) = view_at((start_center, start_scale), display.center, progress);
+    let (center, scale) = view_at((start_center, start_scale), display.camera, progress);
     transform.translation.x = center.x;
     transform.translation.y = center.y;
     ortho.scale = scale;
