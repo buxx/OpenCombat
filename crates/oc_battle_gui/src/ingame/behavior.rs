@@ -6,7 +6,7 @@ use oc_individual::{
 use oc_network::{SquadMessage, ToServer};
 use oc_physics::update::bevy::SetPositionEvent;
 use oc_root::WcfgFrom;
-use oc_root::geo::{ScreenVec2, ScreenVec3};
+use oc_root::geo::ScreenVec2;
 use oc_root::{geo::WorldVec2, side::Side, y::V};
 use oc_utils::{collections::InvertedIndex, d2::Direction, let_ok, let_some, true_};
 use rustc_hash::FxHashMap;
@@ -15,7 +15,7 @@ use crate::{
     entity::individual::IndividualIndex,
     ingame::{
         BattlePhase, InGameState,
-        draw::{self, UI_FILE, Z_SQUAD_ORDER},
+        draw::{self, UI_FILE},
         input::left_click::{LeftClickMode, LeftClickModeType, SetLeftClick, order::PendingOrder},
         lov::DespawnLov,
         mortar,
@@ -395,7 +395,10 @@ fn follow_engage_targets(
         let Order::Engage(target) = order else {
             continue;
         };
-        let_some!(position = world.target_position(*target, opposite), continue);
+        let_some!(
+            position = world.target_position(*target, opposite),
+            continue
+        );
         let translation: Vec3 = ScreenVec2::from_(position, &g.w)
             .extend(transform.translation.z)
             .into();
@@ -550,7 +553,7 @@ fn on_spawn_squad_order(
                 }
             };
             let translation: Vec3 = ScreenVec2::from_(position, &g.w)
-                .extend(draw::Z_SQUAD_ORDER)
+                .extend(draw::squad_order_z(squad))
                 .into();
             let transform = Transform::from_translation(translation);
 
@@ -590,7 +593,9 @@ fn on_spawn_squad_order(
             let point = squad_.position;
             let rotation = direction.bquat(V::Gui);
             let transform = Transform::from_translation(
-                ScreenVec2::from_(point, &g.w).extend(Z_SQUAD_ORDER).into(),
+                ScreenVec2::from_(point, &g.w)
+                    .extend(draw::squad_order_z(squad))
+                    .into(),
             );
             let transform = transform.with_rotation(rotation);
 
@@ -704,7 +709,9 @@ fn on_set_position(
     for (mut transform, marker) in markers.iter_mut() {
         let_some!(squad = world.squad(marker.squad()), continue);
         if position.0 == squad.leader() {
-            transform.translation = ScreenVec3::from_(position.1, &g.w).into();
+            // Keep marker z (see `draw::squad_order_z`)
+            let z = transform.translation.z;
+            transform.translation = ScreenVec2::from_(position.1, &g.w).extend(z).into();
         }
     }
 }

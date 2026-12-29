@@ -651,7 +651,7 @@ pub fn cursor_sprite(
     let mortar = mortar::any_squad_mortar(&g.mod_, &world, ingame.selected_squads());
     let rect = cursor_order_sprite(order, vehicle, individual, mortar).rect();
     let translation: Vec3 = ScreenVec2::from_(point, &g.w)
-        .extend(crate::ingame::draw::Z_SQUAD_ORDER)
+        .extend(crate::ingame::draw::Z_SQUAD_ORDER_CURSOR)
         .into();
 
     match cursors.single_mut() {
