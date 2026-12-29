@@ -188,3 +188,5 @@
 - [ ] metrics page : filter by game version
 - [ ] auto update for game
 - [ ] auto update for mods / maps
+- [ ] world map should not be under hud
+- [ ] minimap : icone/qqch pour indiquer explosion ; tirs ?
