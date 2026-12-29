@@ -4,15 +4,25 @@ use bevy::{
     prelude::*,
 };
 use geo::TriangulateEarcut;
-use oc_root::{SPAWN_ZONE_ENEMY_OPACITY, SPAWN_ZONE_NONE_OPACITY, WorldConfig};
-use oc_utils::let_some;
+use oc_root::{SPAWN_ZONE_ENEMY_OPACITY, SPAWN_ZONE_NONE_OPACITY, Wcfg, WorldConfig};
+use oc_utils::{let_ok, let_some};
 use oc_world::spawn::{SpawnZone, SpawnZoneName};
 
-use crate::{ingame::draw::Z_SPAWN_ZONE, network};
+use crate::{
+    ingame::{
+        camera,
+        draw::{Z_SPAWN_ZONE, Z_WORLD_MAP_SPAWN_ZONE, world::WorldMapDisplay},
+    },
+    network,
+};
 
 /// Spawn zone owned by the player side
 #[derive(Debug, Component)]
 pub struct OwnSpawnZone;
+
+/// World map copy of a spawn zone (the entity), sharing its mesh and material
+#[derive(Debug, Component)]
+pub struct WorldMapSpawnZone(Entity);
 
 #[derive(Debug, Event)]
 pub struct ShowSpawnZones(pub Vec<SpawnZoneName>, pub Vec<SpawnZoneName>);
@@ -121,5 +131,56 @@ pub fn on_hide_spawn_zones(
 ) {
     for mut visibility in &mut spawns {
         *visibility = Visibility::Hidden;
+    }
+}
+
+/// Spawn zones are displayed on world map like on battle map (same mesh, material and visibility),
+/// placed and scaled like the world map
+#[allow(clippy::type_complexity)]
+pub fn sync_world_map_spawn_zones(
+    mut commands: Commands,
+    w: Res<Wcfg>,
+    window: Single<&Window>,
+    camera: Res<camera::State>,
+    zones: Query<
+        (Entity, &Mesh2d, &MeshMaterial2d<ColorMaterial>, &Visibility),
+        (With<SpawnZone>, Without<WorldMapSpawnZone>),
+    >,
+    mut copies: Query<(Entity, &WorldMapSpawnZone, &mut Transform, &mut Visibility)>,
+) {
+    let_some!(w = &w.0, return);
+
+    let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
+    let transform = Transform {
+        translation: display.start.extend(Z_WORLD_MAP_SPAWN_ZONE),
+        scale: display.ratio.extend(1.),
+        ..default()
+    };
+
+    let mut copied = vec![];
+    for (entity, copy, mut transform_, mut visibility) in &mut copies {
+        let_ok!((_, _, _, source) = zones.get(copy.0), {
+            commands.entity(entity).despawn();
+            continue;
+        });
+        copied.push(copy.0);
+        if *transform_ != transform {
+            *transform_ = transform;
+        }
+        if *visibility != *source {
+            *visibility = *source;
+        }
+    }
+
+    for (entity, mesh, material, visibility) in &zones {
+        if !copied.contains(&entity) {
+            commands.spawn((
+                WorldMapSpawnZone(entity),
+                mesh.clone(),
+                material.clone(),
+                transform,
+                *visibility,
+            ));
+        }
     }
 }
