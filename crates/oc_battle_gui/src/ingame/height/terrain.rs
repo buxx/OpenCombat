@@ -5,7 +5,7 @@ use bevy_heightmap::{HeightMap, ValueFunctionHeightMap};
 use oc_geo::region::{RegionXy, WorldRegionIndex};
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_root::files::File;
-use oc_root::geo::{ScreenVec3, WorldVec3};
+use oc_root::geo::{ScreenVec3, WorldVec2, WorldVec3};
 use oc_root::{WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::d2::Xy;
 use oc_utils::let_some;
@@ -14,6 +14,7 @@ use rustc_hash::FxHashMap;
 
 use super::cursor::spawn_cursor_circle;
 use super::interiors::{self, InteriorVolume};
+use super::spawn_zones;
 use super::{Height, Spawn};
 use crate::states::{GameConfig, GuiFiles};
 use crate::world::World;
@@ -90,12 +91,16 @@ pub(super) fn on_spawn(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
+    zones: spawn_zones::ShadedZones,
+    mut images: ResMut<Assets<Image>>,
 ) {
     tracing::debug!("Spawn height map");
     let_some!(g = &g.0, return);
     let_some!(files = &files.0, return);
     let center = center.0;
     tracing::trace!(name="ingame-height-on-spawn-center", center=?center);
+    let zones = zones.get();
+    let region_tiles = UVec2::new(g.w.region_width() as u32, g.w.region_height() as u32);
 
     let mut region_materials = FxHashMap::default();
 
@@ -144,16 +149,32 @@ pub(super) fn on_spawn(
         let x = region_.0.0 as f32 * width + width / 2.;
         let y = region_.0.1 as f32 * height + height / 2.;
 
+        let transform = Transform {
+            translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
+            scale: Vec3::new(width, height, terrain_z_scale(z_pixels, z_scale.0)),
+            ..default()
+        };
+
+        // Deployment: not owned spawn zones are darkened, like on battle map
+        if let Some(overlay) = spawn_zones::overlay(
+            WorldVec2::new(x - width / 2., y - height / 2.),
+            Vec2::new(width, height),
+            region_tiles,
+            &zones,
+            mesh.clone(),
+            transform,
+            &mut images,
+            &mut materials,
+        ) {
+            commands.spawn((Height, Terrain { z_pixels }, overlay));
+        }
+
         commands.spawn((
             Height,
             Terrain { z_pixels },
             Mesh3d(mesh),
             MeshMaterial3d(material),
-            Transform {
-                translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
-                scale: Vec3::new(width, height, terrain_z_scale(z_pixels, z_scale.0)),
-                ..default()
-            },
+            transform,
         ));
     }
 

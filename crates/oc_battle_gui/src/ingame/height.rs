@@ -10,6 +10,7 @@ mod controls;
 pub(crate) mod cursor;
 mod interiors;
 pub mod sepia;
+mod spawn_zones;
 mod terrain;
 
 use camera::animate_camera3d;
@@ -39,6 +40,7 @@ impl Plugin for HeightPlugin {
             .add_observer(on_spawn)
             .add_observer(on_quit)
             .add_observer(on_move_to)
+            .add_observer(spawn_zones::on_hide_spawn_zones)
             .add_systems(
                 Update,
                 (
