@@ -6,6 +6,7 @@ check:
     cargo check
     cargo check --tests
     cargo check --features debug,perfs,tracker,test
+    cargo bench --workspace --features oc_world_server/bench --no-run
     cargo clippy
 
 make-caches:
@@ -90,6 +91,20 @@ example-interiors *args:
 
 example-stress *args:
     cargo run --bin oc_example --features debug --release -- stress {{ args }}
+
+# Run all (Gungraun) benchmarks. Extra args go to cargo, e.g. `just bench-all -- 'shape::*'`
+bench-all *args:
+    cargo bench --workspace --features oc_world_server/bench --bench '*' {{ args }}
+
+# Check that every benchmark builds and runs, without touching the results of
+# `bench-all`/`bench` (kept in target/gungraun) used for regression comparison
+bench-check:
+    cargo bench --workspace --features oc_world_server/bench --bench '*' -- --home='{{ justfile_directory() }}/target/gungraun-check'
+
+# Run one benchmark, e.g. `just bench oc_utils shape` or `just bench oc_world_server server -- --list`
+bench package name *args:
+    cargo bench -p {{ package }} --bench {{ name }} \
+      {{ if package == "oc_world_server" { "--features bench" } else { "" } }} {{ args }}
 
 test:
     cargo nextest run
@@ -694,10 +709,12 @@ bump-mod folder:
 
 test-all:
     just test
+    just bench-all
     just test-e2e fast
 
 test-all-headless:
     just test
+    just bench-all
     just test-e2e-headless fast
 
 release level *args:
