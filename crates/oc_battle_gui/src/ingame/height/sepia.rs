@@ -19,12 +19,11 @@ pub fn ensure(source: &Path, target: &Path) -> Result<(), image::ImageError> {
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    // Written aside then renamed: an interrupted write never leaves a truncated cache file
-    let mut partial = target.as_os_str().to_owned();
-    partial.push(".part");
-    rgba.save_with_format(&partial, ImageFormat::Png)?;
-    std::fs::rename(&partial, target)?;
-    Ok(())
+    // Written aside then renamed: an interrupted write never leaves a truncated cache file, and
+    // concurrent games sharing the cache (like parallel e2e tests) don't collide
+    oc_utils::image::save_atomic(target, |partial, _| {
+        rgba.save_with_format(partial, ImageFormat::Png)
+    })
 }
 
 /// `target` exists and is not older than `source` (a remade region remakes its sepia)

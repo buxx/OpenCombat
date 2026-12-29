@@ -248,7 +248,10 @@ impl WorldLoader {
                 let image = crop_polygon(image, &interior.points).map_err(|e| {
                     CacheError::Interior(format!("Error when crop interior {}: {}", interior.id, e))
                 })?;
-                image.save(&path).map_err(|e| {
+                oc_utils::image::save_atomic(&path, |partial, format| {
+                    image.save_with_format(partial, format)
+                })
+                .map_err(|e| {
                     CacheError::Interior(format!(
                         "Error when save interior {} to {}: {}",
                         interior.id,

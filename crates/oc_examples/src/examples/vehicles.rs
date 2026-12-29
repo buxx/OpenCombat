@@ -274,8 +274,23 @@ pub fn main() -> Result<(), anyhow::Error> {
 fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
     match args.case {
         // Target tank crew is the whole side A: once stunned, side A morale is zero. Prevent battle
-        // end by morale, else the battle ends before the stun ends.
+        // end by morale, else the battle ends before the stun ends. And the shell must explode on
+        // the target chassis: with random spread, it can explode on the ground beside it, where
+        // the chassis doesn't protect the crew from the blast (killed).
+        #[cfg(feature = "debug")]
+        TestCase::TankCrewStunnedByTank => w
+            .with_morale_end_threshold(0.)
+            .with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO)),
+        #[cfg(not(feature = "debug"))]
         TestCase::TankCrewStunnedByTank => w.with_morale_end_threshold(0.),
+        // Same: shell must penetrate the chassis
+        #[cfg(feature = "debug")]
+        TestCase::TankCrewKilledByTank => {
+            w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
+        }
+        // A shell can only stun the enemy (shrapnels are random): its side morale would end the
+        // battle before the tank fires again to kill it
+        TestCase::TankMoveDuringTarget => w.with_morale_end_threshold(0.),
         // Explosion is expected at `TF_TOLERANCE` (1px) of the target: no random spread
         #[cfg(feature = "debug")]
         TestCase::TankFire => {
@@ -285,7 +300,6 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         TestCase::TankFire => w,
         TestCase::TankMoveForward
         | TestCase::TankMoveRotation
-        | TestCase::TankMoveDuringTarget
         | TestCase::TankTarget
         | TestCase::TankProjectiles
         | TestCase::TankProjectileHitObject
@@ -293,8 +307,9 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         | TestCase::TankLov
         | TestCase::TankCrewStunnedByExplosion
         | TestCase::TankCrewKilledByExplosion
-        | TestCase::TankCrewKilledByTank
         | TestCase::DrawTanks => w,
+        #[cfg(not(feature = "debug"))]
+        TestCase::TankCrewKilledByTank => w,
     }
 }
 

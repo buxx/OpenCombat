@@ -130,6 +130,13 @@ impl<'a, E: Client> Dealer<'a, E> {
 
         self.output.send(message).ok_or_log();
 
+        // Battle ended before this client joined: it missed the end resume broadcast
+        if matches!(world.phase, BattlePhase::End(_)) {
+            let resume = oc_world::resume::EndResume::from_world(&world, identity.side);
+            let message = (self.endpoint.clone(), Arc::new(ToClient::EndResume(resume)));
+            self.output.send(message).ok_or_log();
+        }
+
         vec![]
     }
 
@@ -557,6 +564,60 @@ mod tests {
             );
             assert_eq!(individual.orders, vec![order.clone()]);
         }
+    }
+
+    /// Messages sent to a client (of side A) requesting init while the battle is in `phase`
+    fn init_messages(phase: BattlePhase) -> Vec<Arc<ToClient>> {
+        let w = WorldConfig::new(100, 100);
+        let individual = TestIndividual::builder()
+            .side(oc_root::side::Side::A)
+            .position(WorldVec3::new(50., 50., 0.))
+            .build()
+            .make(&w);
+        let world = TestWorld::builder()
+            .phase(phase)
+            .individuals(vec![individual])
+            .build()
+            .make(&w);
+        let mod_ = world.mod_().clone();
+        let state = Arc::new(State::<u64>::new(
+            w,
+            oc_root::ids::Ids::default(),
+            mod_.clone(),
+            world,
+        ));
+        let (output, received) = std::sync::mpsc::channel();
+        let identity = Identity {
+            uuid: uuid::Uuid::new_v4(),
+            side: oc_root::side::Side::A,
+        };
+
+        Dealer::new(&state, &mod_, &output, 1, &[]).deal(ToServer::RequestInit(identity));
+
+        received.try_iter().map(|(_, message)| message).collect()
+    }
+
+    fn is_end_resume(message: &ToClient) -> bool {
+        matches!(message, ToClient::EndResume(_))
+    }
+
+    // A client joining after the battle end (like a slow multiplayer gui) missed the end resume
+    // broadcast: it is sent on init
+    #[test]
+    fn test_init_after_battle_end_sends_end_resume() {
+        let end = oc_root::battle::End::Time(oc_root::battle::Result::from_morale(1., 1., 0.));
+
+        let messages = init_messages(BattlePhase::End(end));
+
+        assert!(matches!(*messages[0], ToClient::WorldResume(_)));
+        assert_eq!(messages.iter().filter(|m| is_end_resume(m)).count(), 1);
+    }
+
+    #[test]
+    fn test_init_during_fight_sends_no_end_resume() {
+        let messages = init_messages(BattlePhase::Fight);
+
+        assert!(!messages.iter().any(|m| is_end_resume(m)));
     }
 
     // Hide order given during deployment: members are directly placed on the new order formation

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use image::DynamicImage;
 use oc_geo::region::{RegionXy, WorldRegionIndex};
@@ -7,7 +7,7 @@ use thiserror::Error;
 
 pub fn cache_region_background(
     w: &WorldConfig,
-    output: &PathBuf,
+    output: &Path,
     image: &DynamicImage,
     i: WorldRegionIndex,
 ) -> Result<(), CacheRegionBackgroundError> {
@@ -17,7 +17,9 @@ pub fn cache_region_background(
     let width = w.region_width_pixels() as u32;
     let height = w.region_height_pixels() as u32;
     let region = image.crop_imm(x as u32, y as u32, width, height);
-    region.save(output)?;
+    oc_utils::image::save_atomic(output, |partial, format| {
+        region.save_with_format(partial, format)
+    })?;
     Ok(())
 }
 

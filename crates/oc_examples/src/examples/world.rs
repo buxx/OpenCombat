@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::{
     logging, run,
     snapshot::SnapshotBuilder,
-    utils::{self, Loaded, NAVAL_BOMBARD, armed_soldier, soldier},
+    utils::{self, Loaded, NAVAL_BOMBARD, soldier},
 };
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
@@ -124,6 +124,9 @@ enum Case {
 #[derive(Resource)]
 struct Timeout(Duration);
 
+/// Spare magazines of the `EndMorale` shooter
+const END_MORALE_MAGAZINES: usize = 10;
+
 #[derive(Resource)]
 struct Center(WorldVec2);
 
@@ -175,13 +178,16 @@ pub fn main() -> anyhow::Result<()> {
             BattlePhase::Deployment,
             Supports::default(),
             vec![
-                armed_soldier(
-                    &w,
-                    &mod_,
-                    Side::A,
-                    [center.x, center.y + 100., 0.],
-                    "Weapon3",
-                ),
+                tests::individual::TestIndividual::builder()
+                    .side(Side::A)
+                    .position(WorldVec3::new(center.x, center.y + 100., 0.))
+                    .weapons(utils::armed(&mod_, "Weapon3"))
+                    .magazines(vec![
+                        utils::first_magazine(&mod_, "Weapon3");
+                        END_MORALE_MAGAZINES
+                    ])
+                    .build()
+                    .make(&w),
                 soldier(&w, Side::B, center.extend(0.)),
             ],
             vec![
