@@ -15,7 +15,7 @@ Another goal of the project is to enable the gaming community to create and shar
 
 ## Play
 
-Download .zip according to you operating system on [the release page](https://github.com/buxx/OpenCombat/releases). Then execute the `oc_basecamp` binary.
+Download .zip according to you operating system on [the release page](https://github.com/buxx/OpenCombat/releases). Then execute the `oc_launcher` binary.
 
 ## Participate
 
