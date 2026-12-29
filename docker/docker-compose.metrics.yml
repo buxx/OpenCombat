@@ -1,5 +1,6 @@
 # Open Combat metrics server behind nginx (per-IP rate limiting, timeouts).
-# nginx.metrics.conf must be next to this file.
+# Copy nginx.metrics.conf to /data/oc_proxy/nginx.metrics.conf on the host before starting
+# (absolute path: a relative one breaks when the stack is not started from this folder).
 services:
   oc_metrics:
     image: buxx/oc_metrics:latest
@@ -24,7 +25,7 @@ services:
     restart: unless-stopped
     depends_on: [oc_metrics]
     ports: ["6999:6999"]
-    volumes: ["./nginx.metrics.conf:/etc/nginx/conf.d/default.conf:ro"]
+    volumes: ["/data/oc_proxy/nginx.metrics.conf:/etc/nginx/conf.d/default.conf:ro"]
     read_only: true
     tmpfs: ["/var/cache/nginx", "/var/run", "/tmp"]
     cap_drop: [ALL]
