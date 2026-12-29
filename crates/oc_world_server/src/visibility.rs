@@ -100,7 +100,8 @@ impl<'a> Processor<'a> {
                 true => w.shoot_visibility_bonus(),
                 false => CumulatedOpacity(0.0),
             };
-            let visibility = visibility_with_bonus(w, at, p1, p2, modifier, bonus);
+            let near = individual1.embarked.is_some();
+            let visibility = visibility_with_bonus(w, at, p1, p2, modifier, bonus, near);
 
             Some((*i1, *i2, visibility))
         };
@@ -226,11 +227,13 @@ pub fn visibility(
     p2: oc_root::geo::WorldVec3,
     modifier: Modifier,
 ) -> Visibility {
-    visibility_with_bonus(w, at, p1, p2, modifier, CumulatedOpacity(0.0))
+    visibility_with_bonus(w, at, p1, p2, modifier, CumulatedOpacity(0.0), false)
 }
 
 /// Like [`visibility`], but `bonus` opacity is removed when deciding if target is visible
-/// (like a firing target, easier to see). Returned opacity stays the real one.
+/// (like a firing target, easier to see). Returned opacity stays the real one. When
+/// `bonus_near_watcher`, target hiding or crawling bonus applies whatever the watcher distance (see
+/// [`oc_lov::PathBuilder::with_bonus_near_watcher`]).
 pub fn visibility_with_bonus(
     w: &WorldConfig,
     at: impl Fn(Xy, f32, &mut Vec<oc_lov::Step>),
@@ -238,8 +241,11 @@ pub fn visibility_with_bonus(
     p2: oc_root::geo::WorldVec3,
     modifier: Modifier,
     bonus: CumulatedOpacity,
+    bonus_near_watcher: bool,
 ) -> Visibility {
-    let lov = oc_lov::PathBuilder::sight(w, at).build(p1, p2, modifier);
+    let lov = oc_lov::PathBuilder::sight(w, at)
+        .with_bonus_near_watcher(bonus_near_watcher)
+        .build(p1, p2, modifier);
 
     let opacity = lov
         .sections

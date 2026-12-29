@@ -59,6 +59,9 @@ where
     w: &'a WorldConfig,
     at: F,
     exclusion: Exclusion,
+    /// Hiding and crawling bonuses apply even when watcher is closer than
+    /// [`oc_root::WorldConfig::hide_opacity_bonus_ends`] (like a watcher in a vehicle)
+    bonus_near_watcher: bool,
 }
 
 impl<'a, F> PathBuilder<'a, F>
@@ -71,6 +74,7 @@ where
             w,
             at,
             exclusion: Exclusion::default(),
+            bonus_near_watcher: false,
         }
     }
 
@@ -86,6 +90,11 @@ where
 
     pub fn with_exclusion(mut self, exclusion: Exclusion) -> Self {
         self.exclusion = exclusion;
+        self
+    }
+
+    pub fn with_bonus_near_watcher(mut self, value: bool) -> Self {
+        self.bonus_near_watcher = value;
         self
     }
 
@@ -219,8 +228,8 @@ where
             return;
         }
         let distance = start.distance(end) / self.w.geo_pixels_per_meters();
-        // Bonus is not applicable when watcher is too close
-        if distance < self.w.hide_opacity_bonus_ends().0 {
+        // Bonus is not applicable when watcher is too close (except for some watchers)
+        if !self.bonus_near_watcher && distance < self.w.hide_opacity_bonus_ends().0 {
             return;
         }
 
@@ -632,6 +641,32 @@ mod test {
                 }]
             }
         )
+    }
+
+    #[test]
+    fn test_hiding_bonus_applied_below_ends_distance_when_bonus_near_watcher() {
+        // Given
+        let w = WorldConfig::new(15, 1).with_geo_pixels_per_tile(5);
+        let start = [0., 0., 0.];
+        let end = [40., 0., 0.]; // 8 meters away, below default hide_opacity_bonus_ends (10 meters)
+        let at = |_, _| {
+            vec![Step {
+                opacity: Opacity(0.0),
+                crawling_opacity_bonus: 0.0,
+                hiding_opacity_bonus: 0.2,
+                collision_ignorable: false,
+            }]
+        };
+
+        // When (target is hiding, watcher is in a vehicle)
+        let path = PathBuilder::new(&w, steps(&at))
+            .with_bonus_near_watcher(true)
+            .build(start.into(), end.into(), Modifier::Hiding);
+
+        // Then
+        // 0.2 + (8 * 0.2 * 0.005) = 0.208
+        let opacity = path.sections.last().expect("A section").opacity.0;
+        assert!((opacity - 0.208).abs() < 1e-5, "{opacity}");
     }
 
     #[test]
