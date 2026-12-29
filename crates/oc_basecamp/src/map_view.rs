@@ -47,9 +47,36 @@ pub fn right_panel(
 }
 
 fn uri(path: &Path) -> String {
-    format!("file://{}", path.display())
+    file_uri(&path.display().to_string(), cfg!(windows))
+}
+
+/// Egui file loader expects `file:///C:/path` on Windows: `file://C:\path` is read as an
+/// UNC path (`\\C:\path`), so image is never found.
+fn file_uri(path: &str, windows: bool) -> String {
+    if !windows {
+        return format!("file://{path}");
+    }
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path).replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
 }
 
 pub fn forget(ctx: &egui::Context, path: &Path) {
     ctx.forget_image(&uri(path));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_uri_keeps_path() {
+        assert_eq!(file_uri("/a/b.png", false), "file:///a/b.png");
+    }
+
+    #[test]
+    fn windows_uri_uses_slashes_after_empty_host() {
+        assert_eq!(file_uri(r"C:\a\b.png", true), "file:///C:/a/b.png");
+        assert_eq!(file_uri(r"\\?\C:\a\b.png", true), "file:///C:/a/b.png");
+        assert_eq!(file_uri(r"cache\b.png", true), "file:///cache/b.png");
+    }
 }
