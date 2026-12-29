@@ -174,4 +174,13 @@ fn wait_battle_end_on(harness: &mut Harness<'static, App>, page: Page) {
         "battle errors (is target/debug/oc_battle_gui built with `--features debug`?)"
     );
     assert_eq!(harness.state().page(), page);
+
+    // Ended battle invites the player to comment it: decline
+    assert!(
+        harness.state().is_commenting(),
+        "no comment invite after battle"
+    );
+    harness.get_by_label("Not now").click();
+    harness.run_ok();
+    assert!(!harness.state().is_commenting());
 }

@@ -6,7 +6,7 @@ use oc_metrics::{
     REPORTS_PATH,
     event::{Event, Mode, Outcome},
     report::{Exit, Report, TimedEvent},
-    server::{db::Database, router},
+    server::{Options, db::Database, router},
 };
 use uuid::Uuid;
 
@@ -19,7 +19,7 @@ fn serve(path: std::path::PathBuf) -> SocketAddr {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             sender.send(listener.local_addr().unwrap()).unwrap();
             let database = Database::open(&path).unwrap();
-            axum::serve(listener, router(database)).await.unwrap();
+            axum::serve(listener, router(database, Options::default())).await.unwrap();
         });
     });
     receiver.recv().unwrap()
