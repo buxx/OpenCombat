@@ -54,12 +54,12 @@ impl<'x, E: Client> Processor<'x, E> {
     }
 }
 
-/// Chance for individual to be saved from projectile by the nature of tiles on the projectile
-/// path: its own tile and the `tiles_radius_save` next tiles toward the projectile `origin` (the
+/// Chance for individual to be saved from projectile (or explosion, from its position) by the
+/// nature of tiles on the projectile path: its own tile and the `tiles_radius_save` next tiles toward the projectile `origin` (the
 /// origin tile excluded). Only the best save is kept. For each tile, uses `hiding_save` when
 /// individual is hiding and not aiming (an aiming individual exposes himself), `prone_save`
 /// when proning and aiming, `save` otherwise.
-fn save(world: &World, mod_: &Mod, individual: &Individual, origin: WorldVec2) -> f32 {
+pub fn save(world: &World, mod_: &Mod, individual: &Individual, origin: WorldVec2) -> f32 {
     let prone = matches!(
         individual.gesture.body,
         BodyGesture::Prone(_) | BodyGesture::Crawling(_)

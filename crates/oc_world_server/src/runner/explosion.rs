@@ -231,7 +231,7 @@ fn crew_updates(
 }
 
 /// Blast effects on `individuals`: in kill rayon they die (unless protected by an interior or
-/// their tile nature), survivors in stunned rayon are stunned, survivors in suppress rayon are
+/// their tile nature, or saved by tiles around them), survivors in stunned rayon are stunned, survivors in suppress rayon are
 /// suppressed (except in vehicle, which protects them). Returns killed.
 fn blast_updates(
     world: &World,
@@ -255,6 +255,7 @@ fn blast_updates(
         if distance <= kill_rayon
             && !protected_by_interior(world, mod_, explosion, individual_position, position)
             && !protected_by_nature(world, mod_, explosion, individual_position, position)
+            && !saved(world, mod_, *i, position)
         {
             killed.insert(*i);
             kill(world, mod_, *i, KillCause::Explosion, updates);
@@ -619,6 +620,13 @@ fn protected_by_interior(
         .any(|i| resistance(i) >= explosion.destruction_force)
 }
 
+/// Individual saved from the explosion (or one of its shrapnels) at `position` by the nature of
+/// tiles around it, like from a gunshot (see [`crate::physics::collision::gunshot::save`])
+fn saved(world: &World, mod_: &Mod, i: IndividualIndex, position: WorldVec2) -> bool {
+    let save = crate::physics::collision::gunshot::save(world, mod_, world.individual(i), position);
+    fastrand::f32() < save
+}
+
 /// Individual on a tile whose nature has `explosion_protection` (like a trench) is protected when:
 /// - explosion is on a tile with an `explosion_protection` nature and this nature
 ///   `penetration_resistance` is superior or equal to explosion penetration force
@@ -810,7 +818,9 @@ fn shrapnels(
                 continue;
             };
 
-            if !shrapnel_stopped(world, mod_, start, &tiles[..reached]) {
+            if !shrapnel_stopped(world, mod_, start, &tiles[..reached])
+                && !saved(world, mod_, *i, start.to_vec2())
+            {
                 killed.insert(*i);
             }
         }
@@ -921,6 +931,93 @@ mod tests {
         assert!(updates.iter().any(|u| is_stun(u, stunned)));
         // Stunned survivors are suppressed too
         assert!(updates.iter().any(|u| is_suppress(u, stunned)));
+    }
+
+    /// World with `count` individuals at `position`, on a tile of `nature`
+    fn individuals_on_nature(
+        w: &WorldConfig,
+        position: WorldVec3,
+        count: usize,
+        nature: &str,
+    ) -> World {
+        let individuals = (0..count)
+            .map(|_| {
+                ::tests::individual::TestIndividual::builder()
+                    .position(position)
+                    .build()
+                    .make(w)
+            })
+            .collect();
+        let mut world = ::tests::world::TestWorld::builder()
+            .individuals(individuals)
+            .build()
+            .make(w);
+        let tile = WorldTileIndex::from_(position.to_vec2(), w);
+        let nature = world
+            .mod_()
+            .nature_index(nature)
+            .expect("Nature must exist");
+        *world.altered_tiles.at_mut(tile) = Some(AlteredTile::new(tile, nature));
+        world
+    }
+
+    #[test]
+    fn test_kill_rayon_spares_some_individuals_saved_by_tile() {
+        // Given: individuals in kill rayon, on a tile which saves (not always) from projectiles
+        fastrand::seed(42);
+        let w = WorldConfig::new(100, 100);
+        let position = WorldVec3::new(250., 250., 0.);
+        let world = individuals_on_nature(&w, position, 50, "MiddleStoneWall");
+        let individuals: Vec<_> = (0..50).map(|i| IndividualIndex(i as u64)).collect();
+
+        // When
+        let mut updates = vec![];
+        let killed = blast_updates(
+            &world,
+            world.mod_(),
+            &blast(5., 10., 20.),
+            position.to_vec2(),
+            &individuals,
+            &mut updates,
+        );
+
+        // Then
+        assert!(!killed.is_empty());
+        assert!(killed.len() < individuals.len());
+    }
+
+    #[test]
+    fn test_shrapnels_spare_some_individuals_saved_by_tile() {
+        // Given: individuals near explosion, on a tile which saves (not always) from projectiles
+        fastrand::seed(42);
+        let w = WorldConfig::new(100, 100);
+        let world =
+            individuals_on_nature(&w, WorldVec3::new(260., 250., 0.), 50, "MiddleStoneWall");
+        let explosion = Explosion {
+            kill_rayon: Meters(0.),
+            stunned_rayon: Meters(0.),
+            shrapnel_rayon: Meters(10.),
+            suppress_rayon: Meters(0.),
+            destruction_rayon: Meters(0.),
+            destruction_force: 0.,
+            shrapnel_quantity: 1,
+            penetration_force: 0.,
+        };
+        let start = WorldVec3::new(250., 250., 0.);
+        let candidates: Vec<_> = (0..50).map(|i| IndividualIndex(i as u64)).collect();
+
+        // When: shrapnels until one reaches individuals tile
+        let mut killed = FxHashSet::default();
+        for _ in 0..10_000 {
+            killed = shrapnels(&world, world.mod_(), &explosion, start, &candidates).0;
+            if !killed.is_empty() {
+                break;
+            }
+        }
+
+        // Then
+        assert!(!killed.is_empty());
+        assert!(killed.len() < candidates.len());
     }
 
     #[test]
