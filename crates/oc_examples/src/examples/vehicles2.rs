@@ -251,10 +251,13 @@ pub fn main() -> Result<(), anyhow::Error> {
 }
 
 fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
-    // Perfect accuracy when the tested hits must land on the enemy tank (no missed shot)
+    // Perfect accuracy when the tested hits must land on the enemy tank (no missed shot), or the
+    // HE shell near the infantry (random spread can put it beyond the explosion tolerance)
     #[cfg(feature = "debug")]
     let w = match args.case {
-        TestCase::TankDestroyedInManyRounds | TestCase::TankDestroyedByRear => {
+        TestCase::TankDestroyedInManyRounds
+        | TestCase::TankDestroyedByRear
+        | TestCase::TankGunEmptiesThenCannon => {
             w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))
         }
         _ => w,
@@ -578,6 +581,8 @@ mod test {
         rounds: Vec<u32>,
         /// Tested tank AP shells count at deployment
         ap_shells: u32,
+        /// Tested tank shells count (all types) at deployment
+        shells: u32,
         /// Enemy tank (if any) structure at deployment
         enemy_structure: Option<VehicleStructure>,
     }
@@ -614,6 +619,7 @@ mod test {
                     penetrating_shell(mod_, tanks[0].type_, true),
                 ),
                 he: penetrating_shell(mod_, tanks[0].type_, false),
+                shells: vehicles[0].shells().iter().map(|(_, count)| *count).sum(),
                 gunner_gun: gun(CrewRole::Gunner),
                 crew_guns: [CrewRole::Operator, CrewRole::Commander]
                     .into_iter()
@@ -638,6 +644,13 @@ mod test {
         /// the hit vehicle without explosion)
         fn ap_fired(&self, tank: &Vehicle) -> bool {
             shells_count(tank, self.ap) < self.ap_shells
+        }
+
+        /// True if the tested tank cannon fired (its shells count decreased). Unlike server
+        /// tracked explosions, it is read from the client world: so it is never seen before the
+        /// gun updates the server sent earlier (ex. gunner gun emptied)
+        fn cannon_fired(&self, tank: &Vehicle) -> bool {
+            tank.shells().iter().map(|(_, count)| *count).sum::<u32>() < self.shells
         }
 
         /// True if the tested tank gunner gun fired
@@ -761,7 +774,10 @@ mod test {
             TestCase::TankGunEmptiesThenCannon => {
                 let he_on_infantry =
                     shell_explosions(expect.he).any(|p| near(p, TVI_INFANTRY_POSITION));
-                if !explosions.is_empty() && !expect.gunner_gun_empty(tank) {
+                // Compare client states only: server explosions are tracked before the client
+                // receives the gun last rounds update (at high speed, the cannon aim and the
+                // shell flight can be shorter than the client latency)
+                if expect.cannon_fired(tank) && !expect.gunner_gun_empty(tank) {
                     Outcome::Failure("cannon fired while gunner gun has rounds".into())
                 } else if shell_explosions(expect.ap).next().is_some() {
                     Outcome::Failure("AP shell fired on infantry".into())
