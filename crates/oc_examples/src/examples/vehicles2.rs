@@ -251,12 +251,11 @@ pub fn main() -> Result<(), anyhow::Error> {
 }
 
 fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
-    // Perfect accuracy when the tested hits must land on the enemy tank (no missed shot), or the
-    // HE shell near the infantry (random spread can put it beyond the explosion tolerance). At
-    // 480m, random spread can make both tanks miss all their shells (no tank destroyed).
     #[cfg(feature = "debug")]
     let w = match args.case {
-        TestCase::TankVsTankFar
+        TestCase::TankVsTank
+        | TestCase::TankVsTankFar
+        | TestCase::TankHeOnInfantry
         | TestCase::TankDestroyedInManyRounds
         | TestCase::TankDestroyedByRear
         | TestCase::TankGunEmptiesThenCannon => {
@@ -732,6 +731,23 @@ mod test {
         let near = |position: WorldVec2, target: [f32; 2]| {
             Vec2::from(position).distance(target.into()) <= EXPLOSION_TOLERANCE
         };
+        // Whether the first shell explosion of interest is an HE near the infantry (`true`) or an AP
+        // (`false`). Explosions are tracked in order: at high speed, the client can check for the
+        // first time after all HE shells are fired, the gunner then rightly falls back on AP
+        // shells.
+        let he_on_infantry_before_ap = || {
+            explosions
+                .iter()
+                .find_map(|(position, origin)| match origin {
+                    ExplosionOrigin::Shell(shell) if *shell == expect.ap => Some(false),
+                    ExplosionOrigin::Shell(shell)
+                        if *shell == expect.he && near(*position, TVI_INFANTRY_POSITION) =>
+                    {
+                        Some(true)
+                    }
+                    _ => None,
+                })
+        };
         let infantry_dead = || {
             expect.infantry.iter().all(|i| {
                 world
@@ -764,29 +780,23 @@ mod test {
                     Outcome::Pending
                 }
             }
-            TestCase::TankHeOnInfantry => {
-                if shell_explosions(expect.ap).next().is_some() {
-                    Outcome::Failure("AP shell fired on infantry".into())
-                } else if shell_explosions(expect.he).any(|p| near(p, TVI_INFANTRY_POSITION)) {
-                    Outcome::Success
-                } else {
-                    Outcome::Pending
-                }
-            }
+            TestCase::TankHeOnInfantry => match he_on_infantry_before_ap() {
+                Some(false) => Outcome::Failure("AP shell fired on infantry".into()),
+                Some(true) => Outcome::Success,
+                None => Outcome::Pending,
+            },
             TestCase::TankGunEmptiesThenCannon => {
-                let he_on_infantry =
-                    shell_explosions(expect.he).any(|p| near(p, TVI_INFANTRY_POSITION));
                 // Compare client states only: server explosions are tracked before the client
                 // receives the gun last rounds update (at high speed, the cannon aim and the
                 // shell flight can be shorter than the client latency)
                 if expect.cannon_fired(tank) && !expect.gunner_gun_empty(tank) {
                     Outcome::Failure("cannon fired while gunner gun has rounds".into())
-                } else if shell_explosions(expect.ap).next().is_some() {
-                    Outcome::Failure("AP shell fired on infantry".into())
-                } else if he_on_infantry {
-                    Outcome::Success
                 } else {
-                    Outcome::Pending
+                    match he_on_infantry_before_ap() {
+                        Some(false) => Outcome::Failure("AP shell fired on infantry".into()),
+                        Some(true) => Outcome::Success,
+                        None => Outcome::Pending,
+                    }
                 }
             }
             TestCase::TankVsTankAndInfantry => {
