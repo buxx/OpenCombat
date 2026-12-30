@@ -1,6 +1,6 @@
 # OpenCombat 🪖
 
-[![Bencher](https://api.bencher.dev/v0/projects/open-combat/badge?branch=master)](https://bencher.dev/console/projects/open-combat/explore)
+[![Bencher](https://api.bencher.dev/v0/projects/open-combat/badge?branch=master)](https://bencher.dev/perf/open-combat)
 
 Real-time tactics games themed around World War II.
 
@@ -30,7 +30,7 @@ To participate to the project (there will always be a way to help!) you can cont
 ## Quick links
 
 - [Developer documentation](doc/developer/developer.md)
-- [Benchmarks](https://bencher.dev/console/projects/open-combat/explore)
+- [Benchmarks](https://bencher.dev/perf/open-combat)
 - [Credits](doc/credits.md)
 - [Roadmap](doc/roadmap.md)
 - [Discord server](https://discord.gg/YD2V7XsBQZ)
