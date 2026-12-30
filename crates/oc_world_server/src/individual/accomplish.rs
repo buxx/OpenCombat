@@ -92,7 +92,14 @@ impl Processor<'_> {
                 };
                 if position.almost_equal(individual.position, tolerance) {
                     tracing::trace!(name = "individual-step-accomplished-move-to-finished", i = ?self.i);
-                    updates = Some(self.accomplished_updates(direction));
+                    let mut updates_ = self.accomplished_updates(direction);
+                    // Step returns with accomplished updates only: without stopping its
+                    // translation now, physics would move the individual past its destination
+                    // until its next step
+                    let stop =
+                        runner::update::Update::UpdateIndividual(self.i, Update::SetForces(vec![]));
+                    updates_.push(stop);
+                    updates = Some(updates_);
                 }
             }
             // Defend and hide never finish

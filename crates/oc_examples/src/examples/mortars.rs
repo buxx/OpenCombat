@@ -199,6 +199,13 @@ pub fn main() -> Result<(), anyhow::Error> {
         }
         _ => w,
     };
+    // A bomb landing near the running enemy would stun it (about 50 seconds) and stop it: bombs
+    // can't follow it. Happens when the first bombs explode early enough (scheduler and physics
+    // timings vary a lot at high game speed).
+    let w = match args.case {
+        TestCase::EngageMovingTarget => w.with_explosion_stunned_value(oc_root::behavior::Stun(0.)),
+        _ => w,
+    };
 
     let individuals = individuals(&w, &mod__, args.case);
     let squads = squads(&individuals, args.case);

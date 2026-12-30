@@ -252,10 +252,12 @@ pub fn main() -> Result<(), anyhow::Error> {
 
 fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
     // Perfect accuracy when the tested hits must land on the enemy tank (no missed shot), or the
-    // HE shell near the infantry (random spread can put it beyond the explosion tolerance)
+    // HE shell near the infantry (random spread can put it beyond the explosion tolerance). At
+    // 480m, random spread can make both tanks miss all their shells (no tank destroyed).
     #[cfg(feature = "debug")]
     let w = match args.case {
-        TestCase::TankDestroyedInManyRounds
+        TestCase::TankVsTankFar
+        | TestCase::TankDestroyedInManyRounds
         | TestCase::TankDestroyedByRear
         | TestCase::TankGunEmptiesThenCannon => {
             w.with_debug_inaccuracy_spread(Some(oc_root::inaccuracy::Inaccuracy::ZERO))

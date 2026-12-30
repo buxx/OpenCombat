@@ -163,6 +163,8 @@ impl<E: Client> Runner<E> {
     /// Battle is ended and runner threads are stopped
     fn end(&self) {
         let ctx = self.context();
+        // Ensure visibilities for clients (stabilize e2e tests)
+        update_visibilities(&ctx, false);
         // Destroyed vehicles stay on the map as wrecks
         self.state.world_mut().wreck_destroyed_vehicles();
         let world = self.state.world();
@@ -289,33 +291,7 @@ impl<E: Client> Runner<E> {
         }
 
         Some(spawn_ticker(ctx, Kind::Visibilities, false, |ctx| {
-            let visibilities = {
-                // Short lock to start: sides individuals and inputs shared by all pairs
-                let sides = {
-                    let world = &ctx.state.world();
-                    let indexes = &ctx.state.indexes();
-                    tracing::trace!(name = "runner-visibilities");
-
-                    matches!(world.phase, BattlePhase::Fight).then(|| {
-                        (
-                            indexes.side_individuals(Side::A).to_vec(),
-                            indexes.side_individuals(Side::B).to_vec(),
-                            crate::visibility::Processor::new(world, indexes).tick_cache(),
-                        )
-                    })
-                };
-                let Some((side_a, side_b, cache)) = sides else {
-                    return;
-                };
-
-                compute_visibilities(ctx, side_a, side_b, cache)
-            };
-
-            let (individuals, vehicles) = visibilities;
-            update::update(
-                ctx,
-                update::Update::UpdateVisibilities(individuals, vehicles),
-            );
+            update_visibilities(ctx, true)
         }))
     }
 
@@ -473,6 +449,38 @@ type VehicleVisibilities = Vec<(
     oc_vehicle::VehicleIndex,
     oc_world::visibility::Visibility,
 )>;
+
+// WARNING: Added by AI to stabilize e2e tests
+/// Compute and broadcast individuals and vehicles visibilities (if `fight_only`, only during fight)
+fn update_visibilities<E: Client>(ctx: &Context<E>, fight_only: bool) {
+    let visibilities = {
+        // Short lock to start: sides individuals and inputs shared by all pairs
+        let sides = {
+            let world = &ctx.state.world();
+            let indexes = &ctx.state.indexes();
+            tracing::trace!(name = "runner-visibilities");
+
+            (!fight_only || matches!(world.phase, BattlePhase::Fight)).then(|| {
+                (
+                    indexes.side_individuals(Side::A).to_vec(),
+                    indexes.side_individuals(Side::B).to_vec(),
+                    crate::visibility::Processor::new(world, indexes).tick_cache(),
+                )
+            })
+        };
+        let Some((side_a, side_b, cache)) = sides else {
+            return;
+        };
+
+        compute_visibilities(ctx, side_a, side_b, cache)
+    };
+
+    let (individuals, vehicles) = visibilities;
+    update::update(
+        ctx,
+        update::Update::UpdateVisibilities(individuals, vehicles),
+    );
+}
 
 fn compute_visibilities<E: Client>(
     ctx: &Context<E>,

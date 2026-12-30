@@ -1217,6 +1217,45 @@ fn test_path_step_reached_continues_to_next_step() {
     );
 }
 
+#[test]
+fn test_move_accomplished_stops_translation() {
+    // Given: running individual which reached its destination
+    let w = WorldConfig::new(100, 100);
+    let position = WorldVec3::new(100., 100., 0.);
+    let target = position.to_vec2();
+    let mut world = one_individual_world(&w, position, vec![Order::MoveFastTo(target)]);
+    let individual = world.individual_mut(IndividualIndex(0));
+    individual.orders = vec![Order::MoveFastTo(target)];
+    individual.intent = Intent::MoveFastTo(target, MovePath(vec![target]));
+    individual.behavior = Behavior::Run(Direction::EST, None);
+    individual.forces = vec![oc_physics::Force::Translation(
+        WorldVec3::new(1., 0., 0.),
+        oc_root::physics::MetersSeconds(1.0),
+    )];
+    let index = Indexes::new(&world, &w);
+    let processor = Processor::new(&world, &index, 0.into());
+
+    // When
+    let updates = processor.step();
+
+    // Then: move is accomplished and translation stopped (without waiting the next step, physics
+    // would move the individual past its destination)
+    assert!(
+        updates.contains(&Update::UpdateIndividual(
+            IndividualIndex(0),
+            oc_individual::Update::Accomplished
+        )),
+        "updates: {updates:?}"
+    );
+    assert!(
+        updates.contains(&Update::UpdateIndividual(
+            IndividualIndex(0),
+            oc_individual::Update::SetForces(vec![])
+        )),
+        "updates: {updates:?}"
+    );
+}
+
 /// Individual 0 at (100, 100) with a filled weapon, individual 1 at (100, 200), both visible
 /// by each other.
 fn move_fire_world(w: &WorldConfig, setup_individual: impl FnOnce(&mut Individual)) -> World {
