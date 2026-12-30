@@ -287,6 +287,13 @@ pub fn main() -> Result<(), anyhow::Error> {
         .snapshot(snapshot)
         .test_app_exit_code(args.test)
         .mute(args.test);
+    // Trench cases check explosion protection only: tile save (random) must not spare the
+    // individual
+    #[cfg(feature = "debug")]
+    let example = example.natures_save(match args.case.is_trench() {
+        true => vec![("Trench".to_string(), 0.0)],
+        false => vec![],
+    });
 
     let example = example.install(Box::new(move |app| install(app, &args)));
 

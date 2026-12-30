@@ -176,7 +176,7 @@ pub fn main() -> anyhow::Result<()> {
         w = w.with_fight_duration(Duration::from_secs(2).max(real_min));
     }
     if matches!(args.case, Case::ExplosionTileSave) {
-        // Control (whole side B) death must not end the battle
+        // Control death (and no enemy side) must not end the battle
         w = w.with_morale_end_threshold(0.);
     }
     let speed = w.speed();
@@ -305,7 +305,9 @@ pub fn main() -> anyhow::Result<()> {
             let individuals = vec![
                 (Side::A, TILE_SAVE_SAVED_IN_KILL),
                 (Side::A, TILE_SAVE_SAVED_IN_SHRAPNEL),
-                (Side::B, TILE_SAVE_CONTROL),
+                // Same side: no fight before the explosion (at high speed, it could kill or move
+                // the saved individuals)
+                (Side::A, TILE_SAVE_CONTROL),
             ]
             .into_iter()
             .map(|(side, offset)| {
