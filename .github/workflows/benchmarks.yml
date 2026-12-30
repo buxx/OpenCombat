@@ -24,8 +24,10 @@ permissions:
 
 jobs:
   bencher:
-    # Same image for every release: results are only comparable on one testbed
-    runs-on: ubuntu-22.04
+    # Same image for every release: results are only comparable on one testbed.
+    # Not ubuntu-22.04: its Valgrind (3.18) can't read the debug info of
+    # current Rust binaries and Gungraun then measures 0 for every metric.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +43,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: bench-ubuntu-22.04
+          shared-key: bench-ubuntu-24.04
 
       # The runner must have the exact version of the gungraun library
       - name: Install gungraun-runner
@@ -51,19 +53,30 @@ jobs:
             cargo install --locked --force --version "$version" gungraun-runner
           fi
 
+      - name: Run benchmarks
+        run: |
+          set -o pipefail
+          cargo bench --workspace --features oc_world_server/bench --bench '*' | tee bench.txt
+          # Never send results of a broken measurement (e.g. Valgrind version
+          # issue) to Bencher
+          if sed 's/\x1b\[[0-9;]*m//g' bench.txt | grep -qE '^ +Instructions: +0\|'; then
+            echo "::error::Some benchmarks measured 0 instructions, Valgrind/Gungraun setup is broken"
+            exit 1
+          fi
+
       - uses: bencherdev/bencher@main
 
       # A release is a new version of the `master` branch (identified by the
       # tag commit hash). Alert when instructions count raises by more than 5%
       # compared to the previous release.
-      - name: Run benchmarks and send results to Bencher
+      - name: Send results to Bencher
         run: |
           bencher run \
             --project "${{ vars.BENCHER_PROJECT }}" \
             --key "${{ secrets.BENCHER_API_KEY }}" \
             --branch master \
             --hash "$(git rev-parse HEAD)" \
-            --testbed ubuntu-22.04 \
+            --testbed ubuntu-24.04 \
             --adapter rust_gungraun \
             --threshold-measure instructions \
             --threshold-metric value \
@@ -73,4 +86,4 @@ jobs:
             --thresholds-reset \
             --error-on-alert \
             --github-actions "${{ secrets.GITHUB_TOKEN }}" \
-            "cargo bench --workspace --features oc_world_server/bench --bench '*'"
+            --file bench.txt
