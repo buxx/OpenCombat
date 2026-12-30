@@ -6592,7 +6592,7 @@ dependencies = [
 
 [[package]]
 name = "oc_ai"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "clap",
  "glam 0.33.12",
@@ -6610,7 +6610,7 @@ dependencies = [
 
 [[package]]
 name = "oc_basecamp"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "axum",
  "chrono",
@@ -6641,7 +6641,7 @@ dependencies = [
 
 [[package]]
 name = "oc_battle"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "bon",
  "derive_more",
@@ -6657,7 +6657,7 @@ dependencies = [
 
 [[package]]
 name = "oc_battle_gui"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "bevy",
@@ -6708,7 +6708,7 @@ dependencies = [
 
 [[package]]
 name = "oc_deployment"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -6733,7 +6733,7 @@ dependencies = [
 
 [[package]]
 name = "oc_derive"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "proc-macro2",
  "quote 1.0.47",
@@ -6742,7 +6742,7 @@ dependencies = [
 
 [[package]]
 name = "oc_examples"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "bevy",
@@ -6771,7 +6771,7 @@ dependencies = [
 
 [[package]]
 name = "oc_game"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "chrono",
  "directories",
@@ -6786,7 +6786,7 @@ dependencies = [
 
 [[package]]
 name = "oc_geo"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "derive_more",
  "glam 0.33.12",
@@ -6800,7 +6800,7 @@ dependencies = [
 
 [[package]]
 name = "oc_individual"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "bevy",
  "derive_more",
@@ -6822,7 +6822,7 @@ dependencies = [
 
 [[package]]
 name = "oc_launcher"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "axum",
  "chrono",
@@ -6836,7 +6836,7 @@ dependencies = [
 
 [[package]]
 name = "oc_lov"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "glam 0.33.12",
  "gungraun",
@@ -6855,7 +6855,7 @@ dependencies = [
 
 [[package]]
 name = "oc_metrics"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -6877,7 +6877,7 @@ dependencies = [
 
 [[package]]
 name = "oc_mod"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -6900,7 +6900,7 @@ dependencies = [
 
 [[package]]
 name = "oc_network"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "derive_more",
  "oc_derive",
@@ -6918,7 +6918,7 @@ dependencies = [
 
 [[package]]
 name = "oc_physics"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "bevy",
  "derive_more",
@@ -6940,7 +6940,7 @@ dependencies = [
 
 [[package]]
 name = "oc_projectile"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "derive_more",
  "fastrand",
@@ -6959,7 +6959,7 @@ dependencies = [
 
 [[package]]
 name = "oc_relay"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -6979,7 +6979,7 @@ dependencies = [
 
 [[package]]
 name = "oc_replay"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -6999,7 +6999,7 @@ dependencies = [
 
 [[package]]
 name = "oc_root"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "bevy",
  "clap",
@@ -7025,7 +7025,7 @@ dependencies = [
 
 [[package]]
 name = "oc_utils"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -7053,7 +7053,7 @@ dependencies = [
 
 [[package]]
 name = "oc_vehicle"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "derive_more",
  "glam 0.33.12",
@@ -7068,7 +7068,7 @@ dependencies = [
 
 [[package]]
 name = "oc_world"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "bevy",
@@ -7107,7 +7107,7 @@ dependencies = [
 
 [[package]]
 name = "oc_world_generator"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -7118,7 +7118,7 @@ dependencies = [
 
 [[package]]
 name = "oc_world_server"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -9271,7 +9271,7 @@ dependencies = [
 
 [[package]]
 name = "tests"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "bon",
  "glam 0.33.12",
