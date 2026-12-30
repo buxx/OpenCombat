@@ -101,6 +101,35 @@ bench-all *args:
 bench-check:
     cargo bench --workspace --features oc_world_server/bench --bench '*' -- --home='{{ justfile_directory() }}/target/gungraun-check'
 
+# Compare benchmarks of the working tree against the last release (or the given
+# tag), flagging instructions count regressions over 5%. The release baseline
+# is built once per tag from a temporary git worktree (the checkout is not
+# touched) and kept in target/gungraun-release. Extra args go to the Gungraun
+# comparison run, e.g. `just bench-since-release v0.18.0 'shape::*'`
+bench-since-release tag="" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root='{{ justfile_directory() }}'
+    tag='{{ tag }}'
+    tag="${tag:-$(git -C "$root" describe --tags --abbrev=0 --match 'v*')}"
+    home="$root/target/gungraun-release"
+    # Gungraun baseline names only allow [A-Za-z0-9_]
+    baseline="${tag//[^A-Za-z0-9_]/_}"
+    marker="$home/.baseline-$baseline"
+    bench=(cargo bench --workspace --features oc_world_server/bench --bench '*')
+    if [ ! -f "$marker" ]; then
+        worktree="$root/target/bench-release-worktree"
+        git -C "$root" worktree remove --force "$worktree" 2>/dev/null || true
+        git -C "$root" worktree add --detach "$worktree" "$tag"
+        trap 'git -C "$root" worktree remove --force "$worktree"' EXIT
+        echo "Building $tag baseline in $worktree"
+        # Shared target dir: dependencies are not rebuilt
+        (cd "$worktree" && CARGO_TARGET_DIR="$root/target" "${bench[@]}" -- --home="$home" --save-baseline="$baseline")
+        touch "$marker"
+    fi
+    echo "Comparing working tree against $tag"
+    cd "$root" && "${bench[@]}" -- --home="$home" --baseline="$baseline" --callgrind-limits='ir=5%' {{ args }}
+
 # Run one benchmark, e.g. `just bench oc_utils shape` or `just bench oc_world_server server -- --list`
 bench package name *args:
     cargo bench -p {{ package }} --bench {{ name }} \

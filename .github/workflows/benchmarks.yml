@@ -1,0 +1,76 @@
+name: Benchmarks
+
+# Track benchmark evolution release after release on Bencher (https://bencher.dev).
+#
+# Dispatched by release.yml for each pushed tag (on `master`, for the same
+# cache scope reason as the release build). Can also be run by hand with a
+# tag, e.g. to backfill history: run it for older tags, oldest first.
+#
+# Setup (once):
+#   - create the project on https://bencher.dev/console
+#   - repository variable BENCHER_PROJECT = the project slug
+#   - repository secret BENCHER_API_KEY = a project key (project > Settings > Keys)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to benchmark"
+        required: true
+
+permissions:
+  contents: read
+  # --github-actions: Bencher reports results as a check on the tag commit
+  checks: write
+
+jobs:
+  bencher:
+    # Same image for every release: results are only comparable on one testbed
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev \
+            libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev \
+            libxi-dev libxrandr-dev libvulkan-dev valgrind
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: bench-ubuntu-22.04
+
+      # The runner must have the exact version of the gungraun library
+      - name: Install gungraun-runner
+        run: |
+          version=$(grep -A1 '^name = "gungraun-runner"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          if [ "$(gungraun-runner --version 2>/dev/null | awk '{print $2}')" != "$version" ]; then
+            cargo install --locked --force --version "$version" gungraun-runner
+          fi
+
+      - uses: bencherdev/bencher@main
+
+      # A release is a new version of the `master` branch (identified by the
+      # tag commit hash). Alert when instructions count raises by more than 5%
+      # compared to the previous release.
+      - name: Run benchmarks and send results to Bencher
+        run: |
+          bencher run \
+            --project "${{ vars.BENCHER_PROJECT }}" \
+            --key "${{ secrets.BENCHER_API_KEY }}" \
+            --branch master \
+            --hash "$(git rev-parse HEAD)" \
+            --testbed ubuntu-22.04 \
+            --adapter rust_gungraun \
+            --threshold-measure instructions \
+            --threshold-metric value \
+            --threshold-test percentage \
+            --threshold-max-sample-size 1 \
+            --threshold-upper-boundary 0.05 \
+            --thresholds-reset \
+            --error-on-alert \
+            --github-actions "${{ secrets.GITHUB_TOKEN }}" \
+            "cargo bench --workspace --features oc_world_server/bench --bench '*'"
