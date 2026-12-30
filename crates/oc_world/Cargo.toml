@@ -52,3 +52,11 @@ tempfile.workspace = true
 [[bench]]
 name = "navmesh"
 harness = false
+
+[[bench]]
+name = "route"
+harness = false
+
+[[bench]]
+name = "vehicle_route"
+harness = false
