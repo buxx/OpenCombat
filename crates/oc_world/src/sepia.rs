@@ -1,3 +1,5 @@
+//! Sepia version of map images (region backgrounds and minimap), used by the height view
+
 use std::path::Path;
 
 use image::{ImageFormat, RgbaImage};

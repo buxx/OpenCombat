@@ -10,7 +10,7 @@ pub mod debug;
 pub mod end;
 pub mod fight;
 pub mod menu;
-mod widgets;
+pub mod widgets;
 
 #[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActiveWindow {

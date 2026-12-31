@@ -128,7 +128,7 @@ impl WorldLoader {
 
         let files = files::Files::derived_only(self.cache.clone(), "", &meta.canonical());
         self.cache_derived_unchecked(map, &files)?;
-        self.cache_archive(&files)?;
+        self.cache_archive(map, &files)?;
 
         tracing::debug!("Cache finished");
         Ok(meta)
@@ -166,11 +166,13 @@ impl WorldLoader {
 
         self.cache_regions(map, files)?;
         self.cache_interiors(map, files)?;
+        crate::sepia::ensure(&self.world.minimap(), &files.fs(files::File::MinimapSepia))?;
         Ok(())
     }
 
-    /// World sources archive, served to network clients
-    fn cache_archive(&self, files: &files::Files) -> Result<(), CacheError> {
+    /// World sources archive, served to network clients. Without chunks images: clients download
+    /// region files instead.
+    fn cache_archive(&self, map: &MapReader, files: &files::Files) -> Result<(), CacheError> {
         let archive = files.fs(files::File::WorldArchive);
         if let Some(parent) = archive.parent() {
             std::fs::create_dir_all(parent)?;
@@ -180,7 +182,14 @@ impl WorldLoader {
             tracing::info!("Caching {} to {}", &self.world.display(), archive.display());
 
             // Archive content at its root: clients extract it under their own world directory
-            oc_utils::archive::tar_gz_dir(&self.world, &archive)?;
+            let world = std::fs::canonicalize(&self.world)?;
+            let mut skip = vec![];
+            for chunk in map.chunks_images()? {
+                for image in [chunk.background, chunk.interiors] {
+                    skip.push(std::fs::canonicalize(image)?);
+                }
+            }
+            oc_utils::archive::tar_gz_dir_except(&world, &archive, &skip)?;
             tracing::info!("Finished cache for world ({})", archive.display());
         }
 
@@ -225,6 +234,26 @@ impl WorldLoader {
             .par_iter()
             .map(|(chunk, regions)| cache::cache_chunk_regions(&self.w, chunk, regions))
             .collect::<Result<Vec<()>, CacheRegionBackgroundError>>()?;
+
+        // Sepia versions (height view)
+        (0..self.w.regions_count())
+            .collect::<Vec<_>>()
+            .par_iter()
+            .map(|index| {
+                let (width, height) = (self.w.region_width(), self.w.region_height());
+                let region = files::File::Region {
+                    index: *index,
+                    width,
+                    height,
+                };
+                let sepia = files::File::RegionSepia {
+                    index: *index,
+                    width,
+                    height,
+                };
+                crate::sepia::ensure(&files.fs(region), &files.fs(sepia))
+            })
+            .collect::<Result<Vec<()>, image::ImageError>>()?;
         let cached: usize = missing.iter().map(|(_, regions)| regions.len()).sum();
         let already = self.w.regions_count() - cached as u64;
         tracing::info!("{} cached, {} already cached", cached, already);

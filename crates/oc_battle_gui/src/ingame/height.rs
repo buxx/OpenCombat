@@ -9,7 +9,6 @@ mod camera;
 mod controls;
 pub(crate) mod cursor;
 mod interiors;
-pub mod sepia;
 mod spawn_zones;
 mod terrain;
 

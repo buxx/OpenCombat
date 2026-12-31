@@ -26,6 +26,10 @@ pub struct Args {
     #[cfg(feature = "debug")]
     #[clap(long, global = true)]
     pub debug_auto_end: bool,
+    /// Download map files from the server without asking the player
+    #[cfg(feature = "debug")]
+    #[clap(long, global = true)]
+    pub debug_accept_download: bool,
     /// Exit when the battle ends (ended by another player)
     #[cfg(feature = "debug")]
     #[clap(long, global = true)]
@@ -126,11 +130,13 @@ impl Args {
             }
         };
 
-        Ok(Config_::builder()
+        let config = Config_::builder()
             .maybe_auto_connect(connect.map(|c| (c, self.side)))
             .roots(roots)
-            .see_all_enemies(self.see_all_enemies)
-            .build())
+            .see_all_enemies(self.see_all_enemies);
+        #[cfg(feature = "debug")]
+        let config = config.accept_download(self.debug_accept_download);
+        Ok(config.build())
     }
 }
 
