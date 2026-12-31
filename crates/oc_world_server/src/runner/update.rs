@@ -193,7 +193,7 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
         Update::RemovePendingSupport(pending) => state.remove_pending_support(pending),
         Update::SpawnExplosion(explosion, position, origin) => {
             #[cfg(feature = "tracker")]
-            ctx.tracker.take().explosions.push((position, origin));
+            ctx.tracker.take().push_explosion(position, origin);
             state.spawn_explosion(explosion, position, origin)
         }
         Update::AddCrater(crater) => {

@@ -561,6 +561,26 @@ impl From<&State> for Summary {
     }
 }
 
+/// Server (real) instants of the gunner bombs leaving the mortar (mortar emptied while deployed)
+/// and of explosions
+#[cfg(feature = "test")]
+fn server_fires_and_explosions(
+    tracker: &oc_world_server::tracker::Tracker,
+) -> (Vec<Instant>, Vec<Instant>) {
+    let tracker = tracker.take();
+    let mut was_filled = true;
+    let mut fires = vec![];
+    for (at, _, weapons) in tracker.weapons.iter().filter(|(_, i, _)| *i == I_GUNNER) {
+        let_some!(mortar = &weapons.support, continue);
+        if was_filled && mortar.filled.is_none() && mortar.deployed {
+            fires.push(*at);
+        }
+        was_filled = mortar.filled.is_some();
+    }
+    let explosions = tracker.explosions_at.iter().map(|(at, _)| *at).collect();
+    (fires, explosions)
+}
+
 #[cfg(feature = "test")]
 enum Verdict {
     Pending,
@@ -631,6 +651,7 @@ fn tracking(
     g: Res<GameConfig>,
     world: Res<World>,
     args: Res<Args>,
+    tracker: Res<crate::run::TrackerRes>,
 ) {
     let_some!(w = &w.0, return);
     let_some!(g = &g.0, return);
@@ -709,19 +730,25 @@ fn tracking(
             let distance = WorldVec3::from(GUNNER).distance(WorldVec3::from(ENEMY_80M));
             let distance = Meters::from_pixels(distance, w);
             let expected = ctx.game(distance.0 / ctx.mortar().velocity().0);
-            // Tick period and frame time make the measure imprecise
-            let tolerance = expected.mul_f32(0.25) + Duration::from_millis(150);
-            let failure = state.fires.iter().zip(state.explosions.iter()).find_map(
-                |(fire, (explosion, _))| {
-                    let measured = explosion.saturating_duration_since(*fire);
-                    (measured.abs_diff(expected) > tolerance).then(|| {
-                        format!("flight of {measured:?} instead of {expected:?} (±{tolerance:?})")
-                    })
-                },
-            );
+            // Fires and explosions instants are taken in the server (tracker): client receives
+            // them by bursts (one frame can hold several fires and explosions), with a frame lag
+            // far above the flight duration at high speed (OC_SPEED).
+            // Explosion is scheduled from the end of the aim, which happened up to one individual
+            // tick before the fire is applied. Margin is for the scheduler tick and thread wakes.
+            let margin = ctx.game(0.25);
+            let min = expected.saturating_sub(w.individual_tick().interval() + margin);
+            let max = expected + margin;
+            let (fires, explosions) = server_fires_and_explosions(&tracker.0);
+            let failure = fires.iter().zip(explosions.iter()).find_map(|(fire, explosion)| {
+                let measured = explosion.saturating_duration_since(*fire);
+                tracing::debug!(name = "mortars-flight", measured = ?measured, expected = ?expected);
+                (measured < min || measured > max).then(|| {
+                    format!("flight of {measured:?} instead of {expected:?} ({min:?}..{max:?})")
+                })
+            });
             match failure {
                 Some(failure) => Verdict::Failure(failure),
-                None if state.explosions.len() >= 3 => Verdict::Success,
+                None if explosions.len() >= 3 => Verdict::Success,
                 None => Verdict::Pending,
             }
         }

@@ -299,7 +299,16 @@ test-e2e speed="" jobs="4":
     logs=$(mktemp -d)
     trap 'rm -rf "$logs"' EXIT
     run() {
-        if just "$1" >"$logs/$1.log" 2>&1; then
+        just "$1" >"$logs/$1.log" 2>&1
+        status=$?
+        # Rarely (~1/2000 launches, under parallel load), the game fails to connect to the X server
+        # before anything starts: infrastructure failure, not a test one, so retry once
+        if [ $status -ne 0 ] && grep -q XOpenDisplayFailed "$logs/$1.log"; then
+            echo "🔁 $1 (X display connection failed, retried)"
+            just "$1" >"$logs/$1.log" 2>&1
+            status=$?
+        fi
+        if [ $status -eq 0 ]; then
             echo "✅ $1"
         else
             echo "❌ $1"
@@ -745,11 +754,6 @@ bump-mod folder:
     cargo run --bin bump_version -- mod {{ folder }}
 
 test-all:
-    just test
-    just bench-all
-    just test-e2e fast
-
-test-all-headless:
     just test
     just bench-all
     just test-e2e-headless fast
