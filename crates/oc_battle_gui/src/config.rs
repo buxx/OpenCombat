@@ -20,9 +20,10 @@ use crate::network::input::NetworkMessage;
 
 #[derive(Debug, Clone, Default, Builder)]
 pub struct Config_ {
-    #[builder(default = 10)]
+    /// Regions listened around the camera region: `regions_width / 2` on each side (default: 3x3)
+    #[builder(default = 2)]
     pub regions_width: u64,
-    #[builder(default = 10)]
+    #[builder(default = 2)]
     pub regions_height: u64,
     pub auto_connect: Option<(Connect, Side)>,
     /// Where files are (embedded: server's ones, network: local download directory)
@@ -30,6 +31,9 @@ pub struct Config_ {
     pub roots: Roots,
     #[builder(default)]
     pub see_all_enemies: bool,
+    /// Download map files from the server without asking the player (tests)
+    #[builder(default)]
+    pub accept_download: bool,
 }
 
 #[derive(Debug, Clone)]

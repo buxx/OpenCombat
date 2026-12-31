@@ -44,9 +44,9 @@ pub struct Example {
     /// Force all sounds volume to zero
     #[builder(default)]
     mute: bool,
-    #[builder(default = 10)]
+    #[builder(default = 2)]
     regions_width: u64,
-    #[builder(default = 10)]
+    #[builder(default = 2)]
     regions_height: u64,
     region_width: Option<u64>,
     region_height: Option<u64>,

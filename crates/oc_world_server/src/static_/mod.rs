@@ -33,7 +33,10 @@ impl Static {
         let app = Router::new()
             .route("/mod", get(mod_::get))
             .route("/world", get(world::get))
+            .route("/files", get(world::get_files))
             .route("/region/{region}", get(world::get_region))
+            .route("/region_sepia/{region}", get(world::get_region_sepia))
+            .route("/minimap_sepia", get(world::get_minimap_sepia))
             .route("/interior/{interior}", get(world::get_interior))
             .with_state(state);
 

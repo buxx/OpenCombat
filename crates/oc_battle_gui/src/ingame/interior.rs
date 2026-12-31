@@ -1,5 +1,6 @@
 use bevy::{prelude::*, sprite::Anchor};
-use oc_physics::update::bevy::Position;
+use oc_geo::region::WorldRegionIndex;
+use oc_physics::update::bevy::{Position, Region};
 use oc_root::{
     WcfgInto, WorldConfig,
     files::{File, Files},
@@ -10,9 +11,14 @@ use oc_world::interior::Interior;
 
 use crate::{
     entity::individual::Side,
-    ingame::{draw::Z_INTERIOR, individual::Status},
+    ingame::{
+        draw::Z_INTERIOR,
+        individual::Status,
+        region::{ForgottenRegion, ListeningRegion},
+    },
     network,
-    states::AppState,
+    states::{AppState, GameConfig, GuiFiles},
+    world::World,
 };
 
 pub struct InteriorPlugin;
@@ -22,7 +28,52 @@ impl Plugin for InteriorPlugin {
         app.add_systems(
             Update,
             update_interiors_visibility.run_if(in_state(AppState::InGame)),
-        );
+        )
+        .add_observer(on_listening_region)
+        .add_observer(on_forgotten_region);
+    }
+}
+
+/// Region of an interior: the one of its image top left corner
+fn region(interior: &Interior, w: &WorldConfig) -> Option<WorldRegionIndex> {
+    let tile = oc_geo::tile::TileXy::try_from_pixels(interior.start, w)?;
+    Some(tile.into_(w))
+}
+
+/// Interiors sprites (and their images) are loaded only for listened regions
+fn on_listening_region(
+    region_: On<ListeningRegion>,
+    mut commands: Commands,
+    g: Res<GameConfig>,
+    files: Res<GuiFiles>,
+    world: Res<World>,
+    assets: Res<AssetServer>,
+) {
+    let_some!(g = &g.0, return);
+    let_some!(files = &files.0, return);
+    for interior in &world.interiors {
+        if region(interior, &g.w) == Some(region_.0) {
+            spawn(
+                &mut commands,
+                &assets,
+                files,
+                &g.w,
+                region_.0,
+                interior.clone(),
+            );
+        }
+    }
+}
+
+fn on_forgotten_region(
+    region: On<ForgottenRegion>,
+    mut commands: Commands,
+    existing: Query<(Entity, &Region), With<Interior>>,
+) {
+    for (entity, region_) in &existing {
+        if region_.0 == region.0 {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -31,6 +82,7 @@ pub fn spawn(
     assets: &AssetServer,
     files: &Files,
     w: &WorldConfig,
+    region: WorldRegionIndex,
     interior: Interior,
 ) {
     let path = files.asset(File::Interior(interior.id));
@@ -45,6 +97,7 @@ pub fn spawn(
         Anchor::TOP_LEFT,
         Transform::from_translation(position.into()),
         Visibility::Hidden,
+        Region(region),
         interior,
     ));
 }

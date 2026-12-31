@@ -1,6 +1,3 @@
-//! Egui windows. Only one window is open at a time ([`ActiveWindow`] state). Each window owns its
-//! UI state in its own resource (kept when closed) and its own `show` system, running only while
-//! the window is active.
 use bevy::prelude::*;
 
 use crate::states::PointerIn;
@@ -10,7 +7,7 @@ pub mod debug;
 pub mod end;
 pub mod fight;
 pub mod menu;
-mod widgets;
+pub mod widgets;
 
 #[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActiveWindow {

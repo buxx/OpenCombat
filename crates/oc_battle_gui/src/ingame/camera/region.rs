@@ -11,6 +11,7 @@ use crate::{
     config::{Config, Config_},
     ingame::region::{ForgottenRegion, ListeningRegion},
     network::output::ToServerEvent,
+    states::AppState,
 };
 
 #[derive(Debug, Event)]
@@ -25,8 +26,13 @@ pub fn on_update_regions(
     c: Res<Config>,
     mut commands: Commands,
     mut state: ResMut<super::State>,
+    app_state: Res<bevy::state::state::State<AppState>>,
 ) {
     let_some!(w = &w.0, return);
+    // Region files are there once downloaded: regions are listened when entering game
+    if *app_state.get() != AppState::InGame {
+        return;
+    }
     tracing::trace!(name="update-regions", point=?point.0);
     static EMPTY: Vec<Region> = vec![];
     let current = state.regions.as_ref().unwrap_or(&EMPTY);
