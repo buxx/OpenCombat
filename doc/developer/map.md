@@ -49,6 +49,13 @@ file map (for example made with Tiled or a map generator):
 cargo run --release --bin world_split -- <map folder> <new map folder>
 ```
 
+To make a huge test map, repeat a single file map in a grid (copies mirrored so that borders
+connect, objects renamed with a `_c<column>r<row>` suffix):
+
+```
+cargo run --release --bin world_mosaic -- <map folder> <new map folder> --columns 3 --rows 3
+```
+
 ## CLI helpers
 
 To help to initialize or update with recent tileset a map, you can use the `world` command:

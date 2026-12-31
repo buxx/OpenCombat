@@ -5,7 +5,10 @@
 //! (`chunks/<x>_<y>_<layer>.png`). Object layers go in [`OBJECTS_FILE`], covering the whole map.
 //! Other files of the map folder (tilesets, meta, minimaps, …) are copied as is.
 
-use std::{fmt::Write as _, path::Path};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, bail};
 use oc_root::REGION_SIZE;
@@ -20,21 +23,21 @@ use crate::reader::{OBJECTS_FILE, SINGLE_MAP_FILE, WORLD_FILE};
 /// Folder of chunks files, in the map folder
 pub const CHUNKS_DIR: &str = "chunks";
 
-type Attributes = Vec<(String, String)>;
+pub(crate) type Attributes = Vec<(String, String)>;
 
 /// Content of a single file map
 #[derive(Debug, Default)]
-struct Source {
-    map: Attributes,
+pub(crate) struct Source {
+    pub map: Attributes,
     /// `firstgid` and `source` attributes of (external) tilesets
-    tilesets: Vec<(String, String)>,
-    layers: Vec<Layer>,
+    pub tilesets: Vec<(String, String)>,
+    pub layers: Vec<Layer>,
     /// Object layers, as written in source
-    objects: Vec<String>,
+    pub objects: Vec<String>,
 }
 
 #[derive(Debug)]
-enum Layer {
+pub(crate) enum Layer {
     Tiles {
         attributes: Attributes,
         gids: Vec<u32>,
@@ -51,6 +54,66 @@ pub fn split(source: &Path, target: &Path) -> anyhow::Result<()> {
     let tmx = source.join(SINGLE_MAP_FILE);
     let content = std::fs::read_to_string(&tmx).context(format!("Read {}", tmx.display()))?;
     let map = parse(&content).context(format!("Parse {}", tmx.display()))?;
+    let width = map.attribute("width")? * map.attribute("tilewidth")?;
+    let height = map.attribute("height")? * map.attribute("tileheight")?;
+    let images = map.images(source)?;
+
+    // Decoded image of the layer being cut (chunks are written layer by layer)
+    let mut decoded: Option<(String, image::DynamicImage)> = None;
+    write_chunks(
+        &map,
+        target,
+        &mut |name, x, y, chunk_width, chunk_height| {
+            if decoded.as_ref().map(|(name_, _)| name_.as_str()) != Some(name) {
+                decoded = None;
+                let path = &images
+                    .iter()
+                    .find(|(name_, _)| name_ == name)
+                    .context(format!("Image layer '{name}' not found"))?
+                    .1;
+                let image = decode(path)?;
+                if (image.width(), image.height()) != (width, height) {
+                    bail!(
+                        "{} is {}x{} pixels but map is {width}x{height} pixels",
+                        path.display(),
+                        image.width(),
+                        image.height(),
+                    );
+                }
+                decoded = Some((name.to_string(), image));
+            }
+            let (_, image) = decoded.as_ref().expect("Decoded just before");
+            Ok(image.crop_imm(x, y, chunk_width, chunk_height))
+        },
+    )?;
+
+    let mut skip: Vec<PathBuf> = images.into_iter().map(|(_, path)| path).collect();
+    skip.push(tmx);
+    copy_files(source, target, &skip)
+}
+
+/// Decode an image, whatever its size
+pub(crate) fn decode(path: &Path) -> anyhow::Result<image::DynamicImage> {
+    let mut reader = image::ImageReader::open(path)
+        .context(format!("Open {}", path.display()))?
+        .with_guessed_format()
+        .context(format!("Read {} format", path.display()))?;
+    reader.no_limits();
+    reader
+        .decode()
+        .context(format!("Decode {}", path.display()))
+}
+
+/// Image area of an image layer: `(layer name, x, y, width, height)`, in pixels
+pub(crate) type ImageArea<'a> =
+    dyn FnMut(&str, u32, u32, u32, u32) -> anyhow::Result<image::DynamicImage> + 'a;
+
+/// Write `map` as chunks in `target` (must not exist, or be empty), with images given by `image`
+pub(crate) fn write_chunks(
+    map: &Source,
+    target: &Path,
+    image: &mut ImageArea,
+) -> anyhow::Result<()> {
     let width = map.attribute("width")?;
     let height = map.attribute("height")?;
     let tile_width = map.attribute("tilewidth")?;
@@ -88,55 +151,29 @@ pub fn split(source: &Path, target: &Path) -> anyhow::Result<()> {
     }
 
     // Image layers
-    let mut images = vec![];
     for layer in &map.layers {
-        let Layer::Image {
-            attributes,
-            source: image,
-        } = layer
-        else {
+        let Layer::Image { attributes, .. } = layer else {
             continue;
         };
         let name = attribute(attributes, "name")?;
-        let path = source.join(image);
-        tracing::info!("Cut {}", path.display());
-        let mut reader = image::ImageReader::open(&path)
-            .context(format!("Open {}", path.display()))?
-            .with_guessed_format()
-            .context(format!("Read {} format", path.display()))?;
-        reader.no_limits();
-        let image_ = reader
-            .decode()
-            .context(format!("Decode {}", path.display()))?;
-        if (image_.width(), image_.height()) != (width * tile_width, height * tile_height) {
-            bail!(
-                "{} is {}x{} pixels but map is {}x{} pixels",
-                path.display(),
-                image_.width(),
-                image_.height(),
-                width * tile_width,
-                height * tile_height
-            );
-        }
-
         for row in 0..rows {
             for column in 0..columns {
                 let (chunk_width, chunk_height) = chunk_size(column, row);
                 let output = target
                     .join(CHUNKS_DIR)
                     .join(chunk_image_file(column, row, name));
-                image_
-                    .crop_imm(
-                        column * region * tile_width,
-                        row * region * tile_height,
-                        chunk_width * tile_width,
-                        chunk_height * tile_height,
-                    )
-                    .save(&output)
-                    .context(format!("Write {}", output.display()))?;
+                tracing::info!("Write {}", output.display());
+                image(
+                    name,
+                    column * region * tile_width,
+                    row * region * tile_height,
+                    chunk_width * tile_width,
+                    chunk_height * tile_height,
+                )?
+                .save(&output)
+                .context(format!("Write {}", output.display()))?;
             }
         }
-        images.push(path);
     }
 
     // Object layers
@@ -175,10 +212,14 @@ pub fn split(source: &Path, target: &Path) -> anyhow::Result<()> {
     std::fs::write(&world, serde_json::to_string_pretty(&world_)?)
         .context(format!("Write {}", world.display()))?;
 
-    // Other files
+    Ok(())
+}
+
+/// Copy files of `source` folder (not sub folders) in `target` folder, except `skip` ones
+pub(crate) fn copy_files(source: &Path, target: &Path, skip: &[PathBuf]) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(source).context(format!("Read {}", source.display()))? {
         let path = entry?.path();
-        if !path.is_file() || path == tmx || images.contains(&path) {
+        if !path.is_file() || skip.contains(&path) {
             continue;
         }
         let Some(name) = path.file_name() else {
@@ -200,7 +241,7 @@ pub fn chunk_image_file(column: u32, row: u32, layer: &str) -> String {
     format!("{column}_{row}_{layer}.png")
 }
 
-fn attribute<'a>(attributes: &'a Attributes, name: &str) -> anyhow::Result<&'a str> {
+pub(crate) fn attribute<'a>(attributes: &'a Attributes, name: &str) -> anyhow::Result<&'a str> {
     attributes
         .iter()
         .find(|(key, _)| key == name)
@@ -208,7 +249,7 @@ fn attribute<'a>(attributes: &'a Attributes, name: &str) -> anyhow::Result<&'a s
         .context(format!("Attribute '{name}' not found"))
 }
 
-fn attributes(element: &BytesStart) -> anyhow::Result<Attributes> {
+pub(crate) fn attributes(element: &BytesStart) -> anyhow::Result<Attributes> {
     element
         .attributes()
         .map(|attribute| {
@@ -224,7 +265,7 @@ fn attributes(element: &BytesStart) -> anyhow::Result<Attributes> {
 }
 
 /// Opening tag content: `name key="value" …`, with replaced attributes
-fn tag(name: &str, attributes: &Attributes, replace: &[(&str, String)]) -> String {
+pub(crate) fn tag(name: &str, attributes: &Attributes, replace: &[(&str, String)]) -> String {
     let mut tag = name.to_string();
     for (key, value) in attributes {
         let value = replace
@@ -237,7 +278,7 @@ fn tag(name: &str, attributes: &Attributes, replace: &[(&str, String)]) -> Strin
     tag
 }
 
-fn parse(content: &str) -> anyhow::Result<Source> {
+pub(crate) fn parse(content: &str) -> anyhow::Result<Source> {
     let mut reader = Reader::from_str(content);
     let mut source = Source::default();
     // Tile layer being read
@@ -285,48 +326,44 @@ fn parse(content: &str) -> anyhow::Result<Source> {
             _ => continue,
         };
 
-        {
-            {
-                match element.name().as_ref() {
-                    b"map" => source.map = attributes(&element)?,
-                    b"tileset" => {
-                        if !empty {
-                            bail!("Embedded tilesets are not supported, use tsx files");
-                        }
-                        let attributes = attributes(&element)?;
-                        source.tilesets.push((
-                            attribute(&attributes, "firstgid")?.to_string(),
-                            attribute(&attributes, "source")?.to_string(),
-                        ));
-                    }
-                    b"layer" => tiles = Some((attributes(&element)?, None)),
-                    b"data" => {
-                        let attributes = attributes(&element)?;
-                        if attribute(&attributes, "encoding").ok() != Some("csv")
-                            || attribute(&attributes, "compression").is_ok()
-                        {
-                            bail!("Only csv encoded tile layers are supported");
-                        }
-                    }
-                    b"imagelayer" => image = Some((attributes(&element)?, None)),
-                    b"image" => {
-                        if let Some((_, source_)) = &mut image {
-                            *source_ = Some(attribute(&attributes(&element)?, "source")?.into());
-                        }
-                    }
-                    b"objectgroup" => match empty {
-                        true => source
-                            .objects
-                            .push(content[start..reader.buffer_position() as usize].to_string()),
-                        false => objects = Some(start),
-                    },
-                    b"group" => bail!("Group layers are not supported"),
-                    _ => {}
+        match element.name().as_ref() {
+            b"map" => source.map = attributes(&element)?,
+            b"tileset" => {
+                if !empty {
+                    bail!("Embedded tilesets are not supported, use tsx files");
                 }
-                if empty {
-                    close(&mut source, element.name().as_ref(), &mut tiles, &mut image)?;
+                let attributes = attributes(&element)?;
+                source.tilesets.push((
+                    attribute(&attributes, "firstgid")?.to_string(),
+                    attribute(&attributes, "source")?.to_string(),
+                ));
+            }
+            b"layer" => tiles = Some((attributes(&element)?, None)),
+            b"data" => {
+                let attributes = attributes(&element)?;
+                if attribute(&attributes, "encoding").ok() != Some("csv")
+                    || attribute(&attributes, "compression").is_ok()
+                {
+                    bail!("Only csv encoded tile layers are supported");
                 }
             }
+            b"imagelayer" => image = Some((attributes(&element)?, None)),
+            b"image" => {
+                if let Some((_, source_)) = &mut image {
+                    *source_ = Some(attribute(&attributes(&element)?, "source")?.into());
+                }
+            }
+            b"objectgroup" => match empty {
+                true => source
+                    .objects
+                    .push(content[start..reader.buffer_position() as usize].to_string()),
+                false => objects = Some(start),
+            },
+            b"group" => bail!("Group layers are not supported"),
+            _ => {}
+        }
+        if empty {
+            close(&mut source, element.name().as_ref(), &mut tiles, &mut image)?;
         }
     }
 
@@ -362,10 +399,27 @@ fn close(
 }
 
 impl Source {
-    fn attribute(&self, name: &str) -> anyhow::Result<u32> {
+    pub(crate) fn attribute(&self, name: &str) -> anyhow::Result<u32> {
         attribute(&self.map, name)?
             .parse()
             .context(format!("Map attribute '{name}'"))
+    }
+
+    /// Image layers names and image paths (in `folder`)
+    pub(crate) fn images(&self, folder: &Path) -> anyhow::Result<Vec<(String, PathBuf)>> {
+        self.layers
+            .iter()
+            .filter_map(|layer| match layer {
+                Layer::Image { attributes, source } => Some((attributes, source)),
+                Layer::Tiles { .. } => None,
+            })
+            .map(|(attributes, source)| {
+                Ok((
+                    attribute(attributes, "name")?.to_string(),
+                    folder.join(source),
+                ))
+            })
+            .collect()
     }
 
     /// Map element opening and tilesets, tilesets sources prefixed with `prefix`
@@ -458,7 +512,7 @@ impl Source {
 }
 
 #[cfg(test)]
-mod tests_utils {
+pub(crate) mod tests_utils {
     use super::*;
 
     /// Single file map of `width`x`height` tiles (5px), with varying terrain, height and decor
