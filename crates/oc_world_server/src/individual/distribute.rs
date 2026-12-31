@@ -292,7 +292,7 @@ impl Processor<'_> {
         &self,
         reference: WorldVec3,
     ) -> Option<Vec<(IndividualIndex, WorldVec2)>> {
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let squad = self.own_squad();
         let order = squad.orders.first().unwrap_or(&Order::Idle);
         self.order_formation_places(reference, order)
     }

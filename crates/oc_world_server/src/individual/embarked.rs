@@ -52,38 +52,20 @@ pub fn crew_role(order: &Order) -> Option<CrewRole> {
     }
 }
 
-/// Who must execute the squad order when the squad leader is embarked in a vehicle
-enum Holder {
-    /// Squad member
-    Member(IndividualIndex),
-    /// Nobody in the vehicle can execute it
-    Nobody,
-}
-
 impl Processor<'_> {
     /// Squad member which must execute (and accomplish) the current squad order. It is the squad
     /// leader, except when it is embarked in a vehicle: then it depends on the order (see
     /// [`crew_role`]). None if nobody can.
     pub fn squad_order_holder(&self, squad: &Squad) -> Option<IndividualIndex> {
-        match self.holder(squad) {
-            Holder::Member(i) => Some(i),
-            Holder::Nobody => None,
-        }
-    }
-
-    fn holder(&self, squad: &Squad) -> Holder {
         let leader = squad.leader();
         let Some((vehicle, _)) = self.world.individual(leader).embarked else {
-            return Holder::Member(leader);
+            return Some(leader);
         };
         let Some(role) = squad.orders.first().and_then(crew_role) else {
-            return Holder::Member(leader);
+            return Some(leader);
         };
 
-        match self.crew_member(squad, vehicle, role) {
-            Some(member) => Holder::Member(member),
-            None => Holder::Nobody,
-        }
+        self.crew_member(squad, vehicle, role)
     }
 
     /// Operational squad member embarked in `vehicle` with `role`
@@ -108,24 +90,21 @@ impl Processor<'_> {
     ) -> Vec<runner::update::Update> {
         let mut updates = vec![];
 
-        let holder = match self.holder(squad) {
-            Holder::Member(member) => Some(member),
-            Holder::Nobody => {
-                tracing::trace!(name="individual-step-distribute-vehicle-drop-order", i=?self.i, order=?squad.orders.first());
-                let orders = squad.orders.iter().skip(1).cloned().collect();
-                updates.extend([
-                    runner::update::Update::UpdateSquad(
-                        squad_i,
-                        oc_individual::squad::Update::Accomplished,
-                    ),
-                    runner::update::Update::UpdateSquad(
-                        squad_i,
-                        oc_individual::squad::Update::SetOrders(orders),
-                    ),
-                ]);
-                None
-            }
-        };
+        let holder = self.squad_order_holder(squad);
+        if holder.is_none() {
+            tracing::trace!(name="individual-step-distribute-vehicle-drop-order", i=?self.i, order=?squad.orders.first());
+            let orders = squad.orders.iter().skip(1).cloned().collect();
+            updates.extend([
+                runner::update::Update::UpdateSquad(
+                    squad_i,
+                    oc_individual::squad::Update::Accomplished,
+                ),
+                runner::update::Update::UpdateSquad(
+                    squad_i,
+                    oc_individual::squad::Update::SetOrders(orders),
+                ),
+            ]);
+        }
 
         for member_i in &squad.members {
             let member = self.world.individual(*member_i);
@@ -201,8 +180,8 @@ impl Processor<'_> {
 
     /// True if an operational individual of the squad is the loader of `vehicle`
     fn has_loader(&self, vehicle: VehicleIndex) -> bool {
-        let squad = self.world.squad(self.index.individual_squad(self.i));
-        self.crew_member(squad, vehicle, CrewRole::Loader).is_some()
+        self.crew_member(self.own_squad(), vehicle, CrewRole::Loader)
+            .is_some()
     }
 
     fn clear_individual(
@@ -312,8 +291,7 @@ impl Processor<'_> {
     /// Direction the vehicle chassis must face according to the squad current order (defend or
     /// hide orders are held by the gunner, but the driver orients the chassis to them).
     fn facing(&self) -> Option<Direction> {
-        let squad = self.world.squad(self.index.individual_squad(self.i));
-        match squad.orders.first() {
+        match self.own_squad().orders.first() {
             Some(Order::Defend(direction) | Order::Hide(direction)) => Some(*direction),
             _ => None,
         }
@@ -324,12 +302,14 @@ impl Processor<'_> {
     /// gun not loaded, etc).
     /// Gun (coaxial machine gun) is used against infantry while it has rounds, cannon otherwise.
     fn gun(&self, individual: &Individual, vehicle: &Vehicle) -> (VehicleUpdates, OtherUpdates) {
-        let mut updates = self.orient_turret(individual, vehicle);
+        // Computed once: turret, gun and cannon share the same fire target during the tick
+        let fire_target = self.fire_target(individual, vehicle);
+        let mut updates = self.orient_turret(vehicle, fire_target);
         let mut others = vec![];
 
         let gun_engaged = match self.gunner_loaded_gun(vehicle) {
             Some(gun) => {
-                let target = self.gunner_gun_target(individual, vehicle);
+                let target = self.gunner_gun_target(individual, fire_target);
                 // Reload/aim/fire...
                 let (gun_updates, fired) = self.operate_gun(individual, vehicle, gun, target);
                 updates.extend(gun_updates);
@@ -344,7 +324,7 @@ impl Processor<'_> {
             updates.extend(self.reset_cannon_aim(vehicle));
         } else {
             // Else operate canon
-            let (cannon_updates, fired) = self.operate_cannon(individual, vehicle);
+            let (cannon_updates, fired) = self.operate_cannon(individual, vehicle, fire_target);
             updates.extend(cannon_updates);
             others.extend(fired);
         }
@@ -375,13 +355,14 @@ impl Processor<'_> {
         &self,
         individual: &Individual,
         vehicle: &Vehicle,
+        fire_target: Option<FireTarget>,
     ) -> (VehicleUpdates, OtherUpdates) {
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let (Some((i, state)), Some((_, cannon))) = (vehicle.cannon(), type_.cannon()) else {
             return (vec![], vec![]);
         };
 
-        let Some((target, shell)) = self.fire_solution(individual, vehicle) else {
+        let Some((target, shell)) = self.fire_solution(individual, vehicle, fire_target) else {
             return (self.reset_cannon_aim(vehicle).into_iter().collect(), vec![]);
         };
 
@@ -410,17 +391,13 @@ impl Processor<'_> {
         let Some((gun, _)) = type_.gun_of(role) else {
             return (vec![], vec![]);
         };
-        let squad = self.world.squad(self.index.individual_squad(self.i));
-        let target = match squad.orders.first() {
+        let target = match self.own_squad().orders.first() {
             Some(Order::Suppress(position)) => Some(FireTarget {
                 position: *position,
                 individual: None,
             }),
             _ => self.natural_target(vehicle, true).map(|i| FireTarget {
-                position: match self.traced(individual, i) {
-                    Some(trace) => trace.position,
-                    None => WorldVec2::from(self.world.individual(i).position),
-                },
+                position: self.known_position(individual, i),
                 individual: Some(i),
             }),
         };
@@ -428,31 +405,33 @@ impl Processor<'_> {
         self.operate_gun(individual, vehicle, gun, target)
     }
 
-    /// Target of the gunner gun: the fire target (see [`Self::fire_target`]) when it is not an
+    /// Target of the gunner gun: the `fire_target` (see [`Self::fire_target`]) when it is not an
     /// armored target (individual embarked in a vehicle) and the order allows to fire
-    fn gunner_gun_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<FireTarget> {
-        if let Some(order) = individual.orders.first() {
-            if !order.vehicle_crew_gunner_gun_can_target() {
-                return None;
-            }
+    fn gunner_gun_target(
+        &self,
+        individual: &Individual,
+        fire_target: Option<FireTarget>,
+    ) -> Option<FireTarget> {
+        if let Some(order) = individual.orders.first()
+            && !order.vehicle_crew_gunner_gun_can_target()
+        {
+            return None;
         }
-        let target_individual = self.fire_target_individual(individual, vehicle);
         // Do not fire with gun on vehicle
-        if target_individual.is_some_and(|i| self.world.is_embarked(i)) {
+        if fire_target
+            .and_then(|target| target.individual)
+            .is_some_and(|i| self.world.is_embarked(i))
+        {
             return None;
         }
 
-        Some(FireTarget {
-            position: self.fire_target(individual, vehicle)?,
-            individual: target_individual,
-        })
+        fire_target
     }
 
     /// Progress aiming (from `progress`, aiming during `duration`) during one tick. Ok when
     /// aiming is finished, Err with the new progress otherwise.
     pub(super) fn aim(&self, progress: Progress, duration: Seconds) -> Result<(), Progress> {
-        let w = &self.world.w;
-        let elapsed = w.individual_tick().period() * w.speed();
+        let elapsed = self.tick_elapsed();
         let needed = progress.remaining(duration);
 
         match elapsed >= needed {
@@ -461,24 +440,17 @@ impl Processor<'_> {
         }
     }
 
-    /// Turret direction to reach the current target. When the vehicle moves, the direction is
-    /// computed from the position the vehicle will reach at the next tick: so turret is still on
-    /// the target when gunner checks it again. Without fire target (ex. no visible enemy), turret
-    /// returns to the chassis axis (the chassis target when the chassis is rotating).
-    fn turret_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<Direction> {
+    fn turret_target(&self, vehicle: &Vehicle, fire_target: Option<FireTarget>) -> Direction {
         let from: Vec2 = self.next_tick_position(vehicle).into();
-        let toward = |to: WorldVec2| Direction::from_points2d(from, to.into());
+        let toward = |target: FireTarget| Direction::from_points2d(from, target.position.into());
         let chassis_axis = vehicle.chassis_target.unwrap_or(vehicle.chassis_direction);
-        Some(
-            self.fire_target(individual, vehicle)
-                .map_or(chassis_axis, toward),
-        )
+        fire_target.map_or(chassis_axis, toward)
     }
 
     /// Vehicle position at the next individual tick, according to its translation forces
     fn next_tick_position(&self, vehicle: &Vehicle) -> WorldVec2 {
         let w = &self.world.w;
-        let elapsed = w.individual_tick().period() * w.speed();
+        let elapsed = self.tick_elapsed();
         let position: Vec2 = WorldVec2::from(vehicle.position).into();
         let position = vehicle
             .forces
@@ -492,20 +464,27 @@ impl Processor<'_> {
         WorldVec2::new(position.x, position.y)
     }
 
-    /// Position where the gun must fire: the current order target or, when the order doesn't
-    /// concern fire (move, defend, hide, idle), the natural target (see `natural_target`)
-    fn fire_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<WorldVec2> {
+    fn fire_target(&self, individual: &Individual, vehicle: &Vehicle) -> Option<FireTarget> {
         match individual.orders.first() {
             Some(Order::Suppress(position) | Order::Grenade(position) | Order::Smoke(position)) => {
-                Some(*position)
+                Some(FireTarget {
+                    position: *position,
+                    individual: None,
+                })
             }
-            _ => self.fire_target_individual(individual, vehicle).map(|i| {
-                match self.traced(individual, i) {
-                    // Target lost: fire on its last known position
-                    Some(trace) => trace.position,
-                    None => WorldVec2::from(self.world.individual(i).position),
-                }
-            }),
+            _ => self
+                .fire_target_individual(individual, vehicle)
+                .map(|i| FireTarget {
+                    position: self.known_position(individual, i),
+                    individual: Some(i),
+                }),
+        }
+    }
+
+    fn known_position(&self, individual: &Individual, target: IndividualIndex) -> WorldVec2 {
+        match self.traced(individual, target) {
+            Some(trace) => trace.position,
+            None => WorldVec2::from(self.world.individual(target).position),
         }
     }
 
@@ -568,7 +547,7 @@ impl Processor<'_> {
         vehicle: &'a Vehicle,
     ) -> impl Iterator<Item = IndividualIndex> + 'a {
         let vehicle_i = self.world.individual(self.i).embarked.map(|(i, _)| i);
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let squad = self.own_squad();
         let is_crew = move |member: &Individual| {
             vehicle_i.is_some() && member.embarked.map(|(i, _)| i) == vehicle_i
         };
@@ -597,48 +576,47 @@ impl Processor<'_> {
             })
     }
 
-    /// Rotate the turret to the target
-    fn orient_turret(&self, individual: &Individual, vehicle: &Vehicle) -> VehicleUpdates {
+    /// Rotate the turret to `fire_target` (see [`Self::turret_target`])
+    fn orient_turret(&self, vehicle: &Vehicle, fire_target: Option<FireTarget>) -> VehicleUpdates {
         if vehicle.turret_direction.is_none() {
             return vec![];
         }
 
-        let target = self.turret_target(individual, vehicle);
+        let target = Some(self.turret_target(vehicle, fire_target));
         match vehicle.turret_target != target {
             true => vec![oc_vehicle::Update::SetTurretTarget(target)],
             false => vec![],
         }
     }
 
-    /// Target position and shell to fire when the gun can fire (once aimed): fire target (suppress
-    /// or engage order, or natural target), turret oriented to the target, gun loaded and
-    /// compatible shell available.
+    /// Target and shell to fire when the gun can fire (once aimed): `fire_target` (suppress or
+    /// engage order, or natural target), turret oriented to the target, gun loaded and compatible
+    /// shell available.
     fn fire_solution(
         &self,
         individual: &Individual,
         vehicle: &Vehicle,
-    ) -> Option<(WorldVec2, ShellIndex)> {
+        fire_target: Option<FireTarget>,
+    ) -> Option<(FireTarget, ShellIndex)> {
         if matches!(
             individual.orders.first(),
             Some(Order::Grenade(_) | Order::Smoke(_))
         ) {
             return None;
         }
-        let target = self.fire_target(individual, vehicle)?;
+        let target = fire_target?;
         let turret = vehicle.turret_direction?;
         if !vehicle.loaded() {
             return None;
         }
 
         let from: Vec2 = WorldVec2::from(vehicle.position).into();
-        let direction = Direction::from_points2d(from, target.into());
+        let direction = Direction::from_points2d(from, target.position.into());
         if turret.angle_to(&direction).abs() > TURRET_ALIGNED_TOLERANCE {
             return None;
         }
 
-        let armored = self
-            .fire_target_individual(individual, vehicle)
-            .is_some_and(|i| self.world.is_embarked(i));
+        let armored = target.individual.is_some_and(|i| self.world.is_embarked(i));
         let shell = self.pick_shell(vehicle, armored)?;
 
         Some((target, shell))
@@ -672,7 +650,7 @@ impl Processor<'_> {
         &self,
         individual: &Individual,
         vehicle: &Vehicle,
-        target: WorldVec2,
+        target: FireTarget,
         shell: ShellIndex,
     ) -> (VehicleUpdates, OtherUpdates) {
         let w = &self.world.w;
@@ -687,11 +665,11 @@ impl Processor<'_> {
 
         let type_ = self.world.mod_.vehicle(vehicle.type_);
         let from = vehicle.gun_point(&self.world.w, &self.world.mod_);
-        let target = target.extend(self.ground_z(target));
+        let target_individual = target.individual;
+        let target = target.position.extend(self.ground_z(target.position));
         let velocity = self.world.mod_.shell(shell).inner().velocity;
         // Lost target (only its trace is known) movement can't be anticipated
-        let target_individual = self
-            .fire_target_individual(individual, vehicle)
+        let target_individual = target_individual
             .filter(|i| self.traced(individual, *i).is_none())
             .map(|i| self.world.individual(i));
         let target = match target_individual {
@@ -782,6 +760,12 @@ impl Processor<'_> {
         oc_root::inaccuracy::spread(&factors)
     }
 
+    /// Game time elapsed during one individual tick, at current game speed
+    fn tick_elapsed(&self) -> Seconds {
+        let w = &self.world.w;
+        w.individual_tick().period() * w.speed()
+    }
+
     /// Loader always loads the cannon when it is not loaded
     fn load(&self, vehicle: &Vehicle) -> VehicleUpdates {
         let type_ = self.world.mod_.vehicle(vehicle.type_);
@@ -792,8 +776,7 @@ impl Processor<'_> {
             return vec![];
         }
 
-        let w = &self.world.w;
-        let elapsed = w.individual_tick().period() * w.speed();
+        let elapsed = self.tick_elapsed();
         let progress = state
             .reload_progress
             .advance(elapsed, cannon.reload_duration);

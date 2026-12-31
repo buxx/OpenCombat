@@ -259,7 +259,7 @@ impl Processor<'_> {
     /// Opacity of the squad leader (observer) line of view on `target` ground
     fn observer_opacity(&self, target: WorldVec2) -> f32 {
         let w = &self.world.w;
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let squad = self.own_squad();
         let leader = self.world.individual(squad.leader());
         let ignore = [leader.embarked.map(|(v, _)| v)];
         let at = self.path_objects(&ignore);

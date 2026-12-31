@@ -43,7 +43,7 @@ impl Gun<'_> {
     /// Update resetting the aim, if aim has started
     fn reset_aim(&self) -> Option<VehicleUpdate> {
         (!self.state.aim_progress.is_zero())
-            .then(|| VehicleUpdate::SetAimProgress(self.i, Progress::ZERO))
+            .then_some(VehicleUpdate::SetAimProgress(self.i, Progress::ZERO))
     }
 
     /// Rounds a full magazine holds

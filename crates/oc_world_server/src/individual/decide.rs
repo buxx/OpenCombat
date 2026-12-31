@@ -360,7 +360,7 @@ impl Processor<'_> {
     /// Targets (alive enemies) visible by at least one squad member, with their distance
     /// (pixels) from `individual`, nearest first
     pub fn squad_visibles(&self, individual: &Individual) -> Vec<(IndividualIndex, f32)> {
-        let squad = self.world.squad(self.index.individual_squad(self.i));
+        let squad = self.own_squad();
         let mut targets: Vec<IndividualIndex> = squad
             .members
             .iter()

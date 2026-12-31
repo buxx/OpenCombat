@@ -65,6 +65,11 @@ pub struct Processor<'a> {
 }
 
 impl<'a> Processor<'a> {
+    /// Squad of the processed individual
+    pub fn own_squad(&self) -> &'a oc_individual::squad::Squad {
+        self.world.squad(self.index.individual_squad(self.i))
+    }
+
     /// Lov steps closure on processed world, where `ignore` vehicles don't block (see
     /// [`crate::visibility::path_objects_at`])
     pub fn path_objects<'b>(
