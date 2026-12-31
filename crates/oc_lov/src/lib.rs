@@ -113,7 +113,7 @@ where
         let near_start = self.exclusion.near_start.pixels(self.w);
         let near_start_ignorable = self.exclusion.near_start_ignorable.pixels(self.w);
         let near_end = self.exclusion.near_end.pixels(self.w);
-        let ignore_end_opacity = matches!(modifier, Modifier::LikeStanding);
+        let ignore_end_opacity = modifier.ignores_end_opacity();
         let mut buffer: Vec<Step> = Vec::with_capacity(4);
 
         // Ceil to prevent > 0 been cast to 0
@@ -230,7 +230,7 @@ where
         buffer: &mut Vec<Step>,
     ) {
         // No bonus can apply: skip the end area scan
-        if matches!(modifier, Modifier::Point | Modifier::LikeStanding) {
+        if !modifier.takes_end_bonus() {
             return;
         }
         let distance = Meters::from_pixels(start.distance(end), self.w).0;
@@ -384,6 +384,18 @@ pub enum Modifier {
     Hiding,
     /// Crawling target: best crawling bonus and best opacity around the target are added
     Crawling,
+}
+
+impl Modifier {
+    /// Last tile opacity is left out of the traversed path
+    fn ignores_end_opacity(self) -> bool {
+        matches!(self, Self::LikeStanding)
+    }
+
+    /// A bonus picked around the target can be added
+    fn takes_end_bonus(self) -> bool {
+        matches!(self, Self::Hiding | Self::Crawling)
+    }
 }
 
 /// Adapt a closure returning steps to [`PathBuilder`] callback
