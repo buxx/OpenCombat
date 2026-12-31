@@ -28,12 +28,6 @@ pub struct ServerArgs {
     pub world: PathBuf,
     #[command(flatten)]
     pub snapshot: SnapshotArgs,
-    /// Region width (default: map width)
-    #[clap(long)]
-    pub region_width: Option<u64>,
-    /// Region height (default: map height)
-    #[clap(long)]
-    pub region_height: Option<u64>,
     /// Directory of derived files (generated snapshot is written there)
     #[clap(long, default_value = ".cache")]
     pub cache: PathBuf,
@@ -165,8 +159,6 @@ impl ServerArgs {
         Meta::from_file(&meta).context(format!("Read file {}", meta.display()))?;
         let map =
             MapReader::new(&self.world).context(format!("Read map {}", self.world.display()))?;
-        let map_width = map.width().context("Read map width")?;
-        let map_height = map.height().context("Read map height")?;
 
         let snapshot = match self.snapshot.source()? {
             SnapshotSource::File(path) => path,
@@ -188,8 +180,6 @@ impl ServerArgs {
             .roots(roots)
             .static_(static_)
             .snapshot(snapshot)
-            .region_width(self.region_width.unwrap_or(map_width as u64))
-            .region_height(self.region_height.unwrap_or(map_height as u64))
             .build();
 
         Ok((config, map))

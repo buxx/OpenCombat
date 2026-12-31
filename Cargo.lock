@@ -7088,6 +7088,7 @@ dependencies = [
  "oc_utils",
  "oc_vehicle",
  "polyanya",
+ "quick-xml 0.41.0",
  "rayon",
  "rkyv",
  "rstest",
@@ -8726,6 +8727,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_regex"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bafc8d0c5330cecff10f16b459b479fd9acaa5b4acd7167301414e21b0057012"
+dependencies = [
+ "regex",
+ "serde",
+]
+
+[[package]]
 name = "serde_repr"
 version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9364,6 +9375,10 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "quick-xml 0.31.0",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_regex",
  "zstd",
 ]
 

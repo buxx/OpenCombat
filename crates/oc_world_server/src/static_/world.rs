@@ -16,8 +16,8 @@ pub async fn get_region(
 ) -> impl IntoResponse {
     let file = File::Region {
         index: path.region.0,
-        width: state.config.region_width,
-        height: state.config.region_height,
+        width: state.state.w.region_width(),
+        height: state.state.w.region_height(),
     };
     super::stream(state.files().fs(file)).await
 }

@@ -11,7 +11,7 @@ use oc_geo::tile::WorldTileIndex;
 use oc_individual::IndividualIndex;
 use oc_mod::Mod;
 use oc_projectile::ProjectileId;
-use oc_root::{Client, WorldConfig, ids::Ids};
+use oc_root::{Client, REGION_SIZE, WorldConfig, ids::Ids};
 use oc_world::{
     World, load::WorldLoader, reader::MapReader, snapshot::Snapshot, wreck::WreckIndex,
 };
@@ -129,11 +129,16 @@ pub fn init<E: Client>(config: ServerConfig, map: &MapReader) -> Result<State<E>
     #[cfg(feature = "debug")]
     force_natures_save(&mut mod_, &config.debug_natures_save)?;
     let snapshot = Snapshot::load(&config.snapshot)?;
-    let w = snapshot
-        .w
-        .clone()
-        .with_region_width(config.region_width)
-        .with_region_height(config.region_height);
+    let w = snapshot.w.clone();
+    let region_width = config
+        .region_width
+        .unwrap_or(REGION_SIZE.min(w.world_width()));
+    let region_height = config
+        .region_height
+        .unwrap_or(REGION_SIZE.min(w.world_height()));
+    let w = w
+        .with_region_width(region_width)
+        .with_region_height(region_height);
     let world = WorldLoader::new(w.clone(), mod_.clone(), world.clone(), cache.clone());
     let world = world.load(&ids, snapshot, map)?;
 

@@ -63,6 +63,7 @@ pub mod route;
 pub mod smoke;
 pub mod snapshot;
 pub mod spawn;
+pub mod split;
 pub mod support;
 pub mod terrain;
 pub mod tile;

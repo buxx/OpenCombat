@@ -85,8 +85,6 @@ impl Example {
 
         let map =
             MapReader::new(&self.world).context(format!("Read map {}", self.world.display()))?;
-        let map_width = map.width().context("Read map width".to_string())?;
-        let map_height = map.height().context("Read map height".to_string())?;
 
         tracing::info!("Start server");
 
@@ -97,8 +95,8 @@ impl Example {
             .roots(roots.clone())
             .static_(static_)
             .snapshot(self.snapshot.clone())
-            .region_width(self.region_width.unwrap_or(map_width as u64))
-            .region_height(self.region_height.unwrap_or(map_height as u64));
+            .maybe_region_width(self.region_width)
+            .maybe_region_height(self.region_height);
         #[cfg(feature = "debug")]
         let config = config.debug_natures_save(self.natures_save.clone());
         let config = config.build();

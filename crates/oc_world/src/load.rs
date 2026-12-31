@@ -1,14 +1,11 @@
-use std::{
-    io,
-    path::PathBuf,
-    sync::{Arc, atomic::AtomicU32},
-};
+use std::{io, path::PathBuf};
 
 use derive_more::Constructor;
-use oc_geo::region::WorldRegionIndex;
+use oc_geo::region::{RegionXy, WorldRegionIndex};
 use oc_mod::Mod;
-use oc_root::{WorldConfig, files, ids::Ids, side::BySide};
-use rayon::iter::{IntoParallelIterator, ParallelIterator};
+use oc_root::{WcfgInto, WorldConfig, files, ids::Ids, side::BySide};
+use oc_utils::d2::Xy;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use thiserror::Error;
 
 use crate::{
@@ -16,10 +13,10 @@ use crate::{
     cache::{self, CacheRegionBackgroundError},
     flag::Flags,
     meta::Meta,
-    reader::{MapReader, MapReaderError},
+    reader::{ChunkImages, MapReader, MapReaderError},
     snapshot::Snapshot,
     spawn::{SpawnZone, exclusive_spawn_zones},
-    utils::image::crop::crop_polygon,
+    utils::image::crop::PolygonCanvas,
 };
 
 pub use oc_root::files::{HUD_MINIMAP_FILE, MINIMAP_FILE};
@@ -69,33 +66,39 @@ impl WorldLoader {
         })
     }
 
-    // TODO: add checks
-    fn check(&self) -> Result<(), Error> {
+    fn check(&self, map: &MapReader) -> Result<(), Error> {
         self.check_meta().map_err(Error::Meta)?;
-        self.check_background()
-            .map_err(|e| Error::Background(self.world.background(), e))?;
+        for chunk in map.chunks_images()? {
+            for image in [&chunk.background, &chunk.interiors] {
+                self.check_chunk_image(&chunk, image)
+                    .map_err(|e| Error::Background(image.clone(), e))?;
+            }
+        }
 
         Ok(())
     }
 
-    fn check_background(&self) -> Result<(), BackgroundError> {
-        if !self.world.background().exists() {
+    fn check_chunk_image(
+        &self,
+        chunk: &ChunkImages,
+        image: &std::path::Path,
+    ) -> Result<(), BackgroundError> {
+        if !image.exists() {
             return Err(BackgroundError::NotFound);
         }
 
-        if !self.world.background().is_file() {
+        if !image.is_file() {
             return Err(BackgroundError::NotAFile);
         }
 
-        let (width, height) = image::image_dimensions(self.world.background())?;
-        if width != self.w.world_width_pixels() as u32
-            || height != self.w.world_height_pixels() as u32
-        {
+        let ppt = self.w.geo_pixels_per_tile() as u32;
+        let (width, height) = image::image_dimensions(image)?;
+        if width != chunk.width * ppt || height != chunk.height * ppt {
             return Err(BackgroundError::Dimensions(
                 width,
                 height,
-                self.w.world_width_pixels() as u32,
-                self.w.world_height_pixels() as u32,
+                chunk.width * ppt,
+                chunk.height * ppt,
             ));
         }
 
@@ -118,7 +121,7 @@ impl WorldLoader {
     /// Returns world meta.
     pub fn cache_files(&self, map: &MapReader) -> Result<Meta, Error> {
         tracing::info!("Check world {}", self.world.display());
-        self.check()?;
+        self.check(map)?;
 
         tracing::info!("Load world meta {}", self.world.meta().display());
         let meta = Meta::from_file(&self.world.meta()).map_err(MetaError::Load)?;
@@ -135,7 +138,7 @@ impl WorldLoader {
     /// `files` places them. For players without a static server to download them from.
     pub fn cache_derived(&self, map: &MapReader, files: &files::Files) -> Result<(), Error> {
         tracing::info!("Check world {}", self.world.display());
-        self.check()?;
+        self.check(map)?;
         Ok(self.cache_derived_unchecked(map, files)?)
     }
 
@@ -155,17 +158,14 @@ impl WorldLoader {
         if let Some(parent) = region.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let background = image::open(self.world.background())?;
-        let interior = image::open(self.world.interiors())?;
-
         for minimap in [self.world.minimap(), self.world.hud_minimap()] {
             if !minimap.is_file() {
                 return Err(CacheError::MinimapNotFound(minimap));
             }
         }
 
-        self.cache_regions(region_width, region_height, files, &background)?;
-        self.cache_interiors(map, files, &interior)?;
+        self.cache_regions(map, files)?;
+        self.cache_interiors(map, files)?;
         Ok(())
     }
 
@@ -187,56 +187,62 @@ impl WorldLoader {
         Ok(())
     }
 
-    fn cache_regions(
-        &self,
-        region_width: u64,
-        region_height: u64,
-        files: &files::Files,
-        image: &image::DynamicImage,
-    ) -> Result<(), CacheError> {
-        let counter = Arc::new(AtomicU32::new(0));
+    /// Region backgrounds, from map chunks backgrounds (never decode the whole map background)
+    fn cache_regions(&self, map: &MapReader, files: &files::Files) -> Result<(), CacheError> {
         tracing::info!("Prepare cache for regions");
-        (0..self.w.regions_count())
-            .into_par_iter()
-            .map(|i| {
-                let i = WorldRegionIndex(i);
-                let region = files.fs(files::File::Region {
-                    index: i.0,
-                    width: region_width,
-                    height: region_height,
-                });
-
-                match region.exists() {
-                    true => {
-                        tracing::info!("Region cache {} already exists", region.display());
-                        Ok(())
-                    }
-                    false => {
-                        counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        cache::cache_region_background(&self.w, &region, image, i)
-                    }
-                }
+        let ppt = self.w.geo_pixels_per_tile();
+        let chunks = map.chunks_images()?;
+        let missing: Vec<(ChunkImages, Vec<(WorldRegionIndex, PathBuf)>)> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let (x0, y0) = (chunk.x as u64 * ppt, chunk.y as u64 * ppt);
+                let (x1, y1) = (
+                    x0 + chunk.width as u64 * ppt,
+                    y0 + chunk.height as u64 * ppt,
+                );
+                let regions = (0..self.w.regions_count())
+                    .map(WorldRegionIndex)
+                    .filter(|i| {
+                        let xy: RegionXy = (*i).into_(&self.w);
+                        let Xy(x, y) = xy.origin_pixels(&self.w);
+                        (x0..x1).contains(&x) && (y0..y1).contains(&y)
+                    })
+                    .map(|i| {
+                        let path = files.fs(files::File::Region {
+                            index: i.0,
+                            width: self.w.region_width(),
+                            height: self.w.region_height(),
+                        });
+                        (i, path)
+                    })
+                    .filter(|(_, path)| !path.exists())
+                    .collect();
+                (chunk, regions)
             })
+            .collect();
+
+        missing
+            .par_iter()
+            .map(|(chunk, regions)| cache::cache_chunk_regions(&self.w, chunk, regions))
             .collect::<Result<Vec<()>, CacheRegionBackgroundError>>()?;
-        let cached = counter.load(std::sync::atomic::Ordering::Relaxed);
+        let cached: usize = missing.iter().map(|(_, regions)| regions.len()).sum();
         let already = self.w.regions_count() - cached as u64;
         tracing::info!("{} cached, {} already cached", cached, already);
         Ok(())
     }
 
-    fn cache_interiors(
-        &self,
-        map: &MapReader,
-        files: &files::Files,
-        image: &image::DynamicImage,
-    ) -> Result<(), CacheError> {
+    /// Interiors images, cropped from map chunks interiors images (decoded one by one)
+    fn cache_interiors(&self, map: &MapReader, files: &files::Files) -> Result<(), CacheError> {
         let interiors = map.interiors()?;
         tracing::info!("Prepare cache for interiors");
+        let world = (
+            self.w.world_width_pixels() as u32,
+            self.w.world_height_pixels() as u32,
+        );
 
-        let mut cached = 0;
+        let mut canvases = vec![];
         for interior in &interiors {
             let path = files.fs(files::File::Interior(interior.id));
-
             if !std::fs::exists(&path).map_err(|e| {
                 CacheError::Interior(format!(
                     "Error when reading interior {} file {}: {}",
@@ -245,25 +251,49 @@ impl WorldLoader {
                     e
                 ))
             })? {
-                let image = crop_polygon(image, &interior.points).map_err(|e| {
+                let canvas = PolygonCanvas::new(&interior.points, world).map_err(|e| {
                     CacheError::Interior(format!("Error when crop interior {}: {}", interior.id, e))
                 })?;
-                oc_utils::image::save_atomic(&path, |partial, format| {
-                    image.save_with_format(partial, format)
-                })
-                .map_err(|e| {
-                    CacheError::Interior(format!(
-                        "Error when save interior {} to {}: {}",
-                        interior.id,
-                        path.display(),
-                        e
-                    ))
-                })?;
-                cached += 1;
+                canvases.push((interior.id, path, canvas));
             }
         }
 
-        let already = interiors.len() - cached as usize;
+        if !canvases.is_empty() {
+            let ppt = self.w.geo_pixels_per_tile() as u32;
+            for chunk in map.chunks_images()? {
+                let origin = (chunk.x * ppt, chunk.y * ppt);
+                let size = (chunk.width * ppt, chunk.height * ppt);
+                if !canvases
+                    .iter()
+                    .any(|(_, _, canvas)| canvas.intersects(origin, size))
+                {
+                    continue;
+                }
+
+                let image = image::open(&chunk.interiors)?;
+                for (_, _, canvas) in &mut canvases {
+                    canvas.paint(&image, origin);
+                }
+            }
+        }
+
+        let cached = canvases.len();
+        for (id, path, canvas) in canvases {
+            let image = canvas.into_image();
+            oc_utils::image::save_atomic(&path, |partial, format| {
+                image.save_with_format(partial, format)
+            })
+            .map_err(|e| {
+                CacheError::Interior(format!(
+                    "Error when save interior {} to {}: {}",
+                    id,
+                    path.display(),
+                    e
+                ))
+            })?;
+        }
+
+        let already = interiors.len() - cached;
         tracing::info!("{} cached, {} already cached", cached, already);
         Ok(())
     }
@@ -322,22 +352,12 @@ pub enum Error {
 }
 
 pub trait WorldPath {
-    fn background(&self) -> PathBuf;
-    fn interiors(&self) -> PathBuf;
     fn meta(&self) -> PathBuf;
     fn minimap(&self) -> PathBuf;
     fn hud_minimap(&self) -> PathBuf;
 }
 
 impl WorldPath for PathBuf {
-    fn background(&self) -> PathBuf {
-        self.join("background.png")
-    }
-
-    fn interiors(&self) -> PathBuf {
-        self.join("interiors.png")
-    }
-
     fn meta(&self) -> PathBuf {
         self.join("meta.toml")
     }

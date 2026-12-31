@@ -10,15 +10,17 @@ use crate::{
 };
 use oc_geo::tile::WorldTileIndex;
 use oc_mod::Mod;
+use oc_mod::nature::NatureIndex;
 use oc_root::{
     DEFAULT_DECOR_DESTRUCTION_RESISTANCE, DEFAULT_INTERIOR_DESTRUCTION_RESISTANCE,
     DEFAULT_INTERIOR_FLOOR_HEIGHT, DEFAULT_INTERIOR_FLOORS, DEFAULT_INTERIOR_PENETRATION_PROTECT,
-    WorldConfig, geo::WorldVec2, physics::Meters,
+    REGION_SIZE, WorldConfig, geo::WorldVec2, physics::Meters,
 };
 use oc_utils::tileset::TILE_ID_PROPERTY_KEY;
+use rustc_hash::FxHashMap;
 use tiled::{
-    FiniteTileLayer, Image, ImageLayer, Layer, LayerType, Loader, Map as TiledMap, ObjectLayer,
-    TileLayer, Tileset,
+    FiniteTileLayer, Image, Layer, LayerType, Loader, Map as TiledMap, ObjectLayer, TileLayer,
+    Tileset,
 };
 
 use crate::flag::{Flag, FlagName};
@@ -59,58 +61,194 @@ pub enum MapReaderError {
     TileError(String),
     #[error("Terrain tile error: {0}")]
     TerrainTileError(String),
+    #[error("Map layout: {0}")]
+    Layout(String),
+}
+
+/// Map chunks layout (Tiled world file), see [`MapReader`]
+pub const WORLD_FILE: &str = "world.world";
+/// Single file map: one chunk, holding object layers too
+pub const SINGLE_MAP_FILE: &str = "world.tmx";
+/// Object layers of a chunked map (spawn zones, flags, places, interiors zones)
+pub const OBJECTS_FILE: &str = "objects.tmx";
+
+/// A map is made of chunks: Tiled maps of [`REGION_SIZE`] tiles (smaller on borders), each one
+/// holding the tile layers and the background/interiors images of one region. Chunks are laid out
+/// by a Tiled world file ([`WORLD_FILE`]), with an [`OBJECTS_FILE`] map holding the object layers
+/// of the whole map. A single [`SINGLE_MAP_FILE`] map is read as one chunk holding its object
+/// layers (it must fit in one region).
+#[derive(Debug, Clone)]
+pub struct MapReader {
+    /// Sorted by rows then columns: chunk of region (x, y) is `y * columns + x`
+    chunks: Vec<Chunk>,
+    columns: u32,
+    objects: TiledMap,
+    width: u32,
+    height: u32,
 }
 
 #[derive(Debug, Clone)]
-pub struct MapReader {
-    folder: PathBuf,
+struct Chunk {
+    /// Position in tiles
+    x: u32,
+    y: u32,
     map: TiledMap,
+}
+
+/// Images of a map chunk (a region in game), paths are relative to the map folder parent
+#[derive(Debug, Clone)]
+pub struct ChunkImages {
+    /// Position in tiles
+    pub x: u32,
+    pub y: u32,
+    /// Size in tiles
+    pub width: u32,
+    pub height: u32,
+    pub background: PathBuf,
+    pub interiors: PathBuf,
 }
 
 impl MapReader {
     pub fn new(path: &Path) -> Result<Self, MapReaderError> {
         let mut loader = Loader::new();
-
-        let map = match loader.load_tmx_map(path.join("world.tmx")) {
-            Ok(map) => map,
-            Err(error) => {
-                return Result::Err(MapReaderError::MapNotFound(format!(
+        let load = |loader: &mut Loader, file: &Path| {
+            loader.load_tmx_map(file).map_err(|error| {
+                MapReaderError::MapNotFound(format!(
                     "Failed to load map {} : {}",
-                    path.display(),
+                    file.display(),
                     error
-                )));
-            }
+                ))
+            })
         };
 
-        Ok(Self {
-            folder: path.to_path_buf(),
-            map,
-        })
+        let world_file = path.join(WORLD_FILE);
+        let (chunks, objects) = if world_file.exists() {
+            let world = loader.load_world(&world_file).map_err(|error| {
+                MapReaderError::MapNotFound(format!(
+                    "Failed to load world {} : {}",
+                    world_file.display(),
+                    error
+                ))
+            })?;
+            if !world.patterns.is_empty() {
+                return Err(MapReaderError::Layout(format!(
+                    "{}: world patterns are not supported, list maps instead",
+                    world_file.display()
+                )));
+            }
+
+            let mut chunks = vec![];
+            let mut objects = None;
+            for world_map in &world.maps {
+                let file = path.join(&world_map.filename);
+                let map = load(&mut loader, &file)?;
+                if file.file_name().and_then(|n| n.to_str()) == Some(OBJECTS_FILE) {
+                    objects = Some(map);
+                    continue;
+                }
+
+                let (x, y) = (world_map.x, world_map.y);
+                let (tile_width, tile_height) = (map.tile_width as i32, map.tile_height as i32);
+                if x < 0 || y < 0 || x % tile_width != 0 || y % tile_height != 0 {
+                    return Err(MapReaderError::Layout(format!(
+                        "{}: position {x},{y} is not a positive multiple of tile size",
+                        world_map.filename
+                    )));
+                }
+                chunks.push(Chunk {
+                    x: (x / tile_width) as u32,
+                    y: (y / tile_height) as u32,
+                    map,
+                });
+            }
+
+            let objects = objects.ok_or_else(|| {
+                MapReaderError::Layout(format!(
+                    "{}: no {OBJECTS_FILE} map found",
+                    world_file.display()
+                ))
+            })?;
+            (chunks, objects)
+        } else {
+            let map = load(&mut loader, &path.join(SINGLE_MAP_FILE))?;
+            (
+                vec![Chunk {
+                    x: 0,
+                    y: 0,
+                    map: map.clone(),
+                }],
+                map,
+            )
+        };
+
+        Self::from_chunks(chunks, objects)
     }
 
-    fn layer(&self, name: &str) -> Result<Layer<'_>, MapReaderError> {
-        self.map
-            .layers()
-            .find(|layer| layer.name == name)
-            .ok_or_else(|| {
-                MapReaderError::LayerNotFound(format!("Failed to find layer '{}' in map", name))
-            })
-    }
+    fn from_chunks(mut chunks: Vec<Chunk>, objects: TiledMap) -> Result<Self, MapReaderError> {
+        let Some(first) = chunks.first() else {
+            return Err(MapReaderError::Layout("Map contains no chunk".to_string()));
+        };
+        let tile_size = (first.map.tile_width, first.map.tile_height);
+        let width = chunks.iter().map(|c| c.x + c.map.width).max().unwrap_or(0);
+        let height = chunks.iter().map(|c| c.y + c.map.height).max().unwrap_or(0);
+        let region = REGION_SIZE as u32;
+        let columns = width.div_ceil(region);
+        let rows = height.div_ceil(region);
 
-    fn image_layer(&self, name: &str) -> Result<ImageLayer<'_>, MapReaderError> {
-        match self.layer(name)?.layer_type() {
-            LayerType::Image(layer) => Ok(layer),
-            _ => Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an image layer",
-                name,
-            ))),
+        chunks.sort_by_key(|c| (c.y, c.x));
+        if chunks.len() != (columns * rows) as usize {
+            return Err(MapReaderError::Layout(format!(
+                "Map of {width}x{height} tiles needs {columns}x{rows} chunks of {region} tiles, \
+                found {} (bigger maps must be cut with the `world_split` command)",
+                chunks.len()
+            )));
         }
+
+        for (i, chunk) in chunks.iter().enumerate() {
+            let (column, row) = (i as u32 % columns, i as u32 / columns);
+            let expected_width = region.min(width - column * region);
+            let expected_height = region.min(height - row * region);
+            if (chunk.x, chunk.y) != (column * region, row * region)
+                || (chunk.map.width, chunk.map.height) != (expected_width, expected_height)
+            {
+                return Err(MapReaderError::Layout(format!(
+                    "Chunk at {},{} of {}x{} tiles, expected at {},{} of {expected_width}x\
+                    {expected_height} tiles (chunks are {region} tiles regions, bigger maps \
+                    must be cut with the `world_split` command)",
+                    chunk.x,
+                    chunk.y,
+                    chunk.map.width,
+                    chunk.map.height,
+                    column * region,
+                    row * region,
+                )));
+            }
+            if (chunk.map.tile_width, chunk.map.tile_height) != tile_size {
+                return Err(MapReaderError::Layout(format!(
+                    "Chunk at {},{} tile size differs from other chunks",
+                    chunk.x, chunk.y
+                )));
+            }
+        }
+
+        Ok(Self {
+            chunks,
+            columns,
+            objects,
+            width,
+            height,
+        })
     }
 
-    fn layer_image(&self, name: &str) -> Result<Image, MapReaderError> {
-        self.image_layer(name)?.image.clone().ok_or_else(|| {
-            MapReaderError::InvalidLayer(format!("Layer '{}' in map must contains image", name))
-        })
+    /// Chunk index and position in this chunk of the given map tile
+    fn locate(&self, x: u32, y: u32) -> (usize, i32, i32) {
+        let region = REGION_SIZE as u32;
+        let i = (y / region) * self.columns + x / region;
+        (i as usize, (x % region) as i32, (y % region) as i32)
+    }
+
+    fn layer<'a>(&'a self, name: &str) -> Result<Layer<'a>, MapReaderError> {
+        layer(&self.objects, name)
     }
 
     fn object_layer(&self, name: &str) -> Result<ObjectLayer<'_>, MapReaderError> {
@@ -123,26 +261,21 @@ impl MapReader {
         }
     }
 
-    fn finite_tile_layer(&self, name: &str) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        match self.layer(name)?.layer_type() {
-            LayerType::Tiles(TileLayer::Finite(layer)) => Ok(layer),
-            LayerType::Tiles(TileLayer::Infinite(_)) => Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
-                name,
-            ))),
-            _ => Err(MapReaderError::InvalidLayer(format!(
-                "Layer '{}' in map is not an tile layer",
-                name,
-            ))),
-        }
-    }
-
-    fn background_image(&self) -> Result<Image, MapReaderError> {
-        self.layer_image(BACKGROUND_IMAGE_LAYER_NAME)
-    }
-
-    fn interiors_image(&self) -> Result<Image, MapReaderError> {
-        self.layer_image(INTERIORS_IMAGE_LAYER_NAME)
+    /// Background and interiors images of each chunk
+    pub fn chunks_images(&self) -> Result<Vec<ChunkImages>, MapReaderError> {
+        self.chunks
+            .iter()
+            .map(|chunk| {
+                Ok(ChunkImages {
+                    x: chunk.x,
+                    y: chunk.y,
+                    width: chunk.map.width,
+                    height: chunk.map.height,
+                    background: layer_image(&chunk.map, BACKGROUND_IMAGE_LAYER_NAME)?.source,
+                    interiors: layer_image(&chunk.map, INTERIORS_IMAGE_LAYER_NAME)?.source,
+                })
+            })
+            .collect()
     }
 
     fn interiors_zones_layer(&self) -> Result<ObjectLayer<'_>, MapReaderError> {
@@ -337,129 +470,73 @@ impl MapReader {
         Ok(flags)
     }
 
-    fn terrain_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        self.finite_tile_layer(TERRAIN_LAYER_NAME)
-    }
-
-    fn height_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        self.finite_tile_layer(HEIGHT_LAYER_NAME)
-    }
-
-    fn decor_layer(&self) -> Result<FiniteTileLayer<'_>, MapReaderError> {
-        self.finite_tile_layer(DECOR_LAYER_NAME)
-    }
-
     pub fn width(&self) -> Result<u32, MapReaderError> {
-        Ok(self.terrain_layer()?.width())
+        Ok(self.width)
     }
 
     pub fn height(&self) -> Result<u32, MapReaderError> {
-        Ok(self.terrain_layer()?.height())
+        Ok(self.height)
     }
 
     pub fn size_pixels(&self) -> (f32, f32) {
+        let map = &self.chunks[0].map;
         (
-            (self.map.width * self.map.tile_width) as f32,
-            (self.map.height * self.map.tile_height) as f32,
+            (self.width * map.tile_width) as f32,
+            (self.height * map.tile_height) as f32,
         )
-    }
-
-    fn terrain_tileset(&self) -> Result<&Arc<Tileset>, MapReaderError> {
-        match self
-            .map
-            .tilesets()
-            .iter()
-            .filter(|tileset| tileset.name == TERRAIN_TILESET_NAME)
-            .collect::<Vec<&Arc<Tileset>>>()
-            .first()
-        {
-            Some(tileset) => Ok(tileset),
-            None => Result::Err(MapReaderError::TileSetNotFound(
-                "Can't found terrain tileset in map must exist but is not found".to_string(),
-            )),
-        }
-    }
-
-    fn terrain_image(&self) -> Result<Image, MapReaderError> {
-        match &self.terrain_tileset()?.image {
-            Some(image) => Ok(image.clone()),
-            None => Result::Err(MapReaderError::InvalidTileSet(
-                "Terrain tileset in map should contains image".to_string(),
-            )),
-        }
     }
 
     /// Map tiles, with interiors floors (see [`crate::tile::apply_floors`])
     pub fn tiles(&self, w: &WorldConfig, mod_: &Mod) -> Result<Vec<Tile>, MapReaderError> {
-        let terrain_layer = self.terrain_layer()?;
-        let height_layer = self.height_layer()?;
-        let terrain_tileset = self.terrain_tileset()?;
-        let mut tiles = vec![];
+        let layers = self
+            .chunks
+            .iter()
+            .map(|chunk| {
+                Ok((
+                    finite_tile_layer(&chunk.map, TERRAIN_LAYER_NAME)?,
+                    finite_tile_layer(&chunk.map, HEIGHT_LAYER_NAME)?,
+                    terrain_tileset(&chunk.map)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, MapReaderError>>()?;
+        // Nature of terrain tiles ids, by chunk (tilesets may differ)
+        let mut natures: Vec<FxHashMap<u32, NatureIndex>> = vec![Default::default(); layers.len()];
+        let mut tiles = Vec::with_capacity((self.width * self.height) as usize);
 
         let mut tile_id: u64 = 0;
-        for y in 0..terrain_layer.height() {
-            for x in 0..terrain_layer.width() {
-                let terrain_layer_tile_data = match terrain_layer.get_tile_data(x as i32, y as i32)
-                {
-                    Some(data) => data,
-                    None => {
-                        return Result::Err(MapReaderError::TileError(format!(
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let (chunk, cx, cy) = self.locate(x, y);
+                let (terrain_layer, height_layer, terrain_tileset) = &layers[chunk];
+                let terrain_layer_tile_data =
+                    terrain_layer.get_tile_data(cx, cy).ok_or_else(|| {
+                        MapReaderError::TileError(format!(
                             "Tile at '{}'x'{}' in terrain layer in map must exist but is not found",
                             x, y,
-                        )));
-                    }
-                };
-                let height_layer_tile_data = match height_layer.get_tile_data(x as i32, y as i32) {
-                    Some(data) => data,
-                    None => {
-                        return Result::Err(MapReaderError::TileError(format!(
+                        ))
+                    })?;
+                let height_layer_tile_data =
+                    height_layer.get_tile_data(cx, cy).ok_or_else(|| {
+                        MapReaderError::TileError(format!(
                             "Tile at '{}'x'{}' in height layer in map must exist but is not found",
                             x, y,
-                        )));
-                    }
-                };
-                let terrain_tile_data = match terrain_tileset.get_tile(terrain_layer_tile_data.id())
-                {
-                    Some(tile) => tile.clone(),
-                    None => {
-                        return Result::Err(MapReaderError::TileError(format!(
-                            "Tile '{}' in terrain layer in map is not found in tilesets",
-                            terrain_layer_tile_data.id(),
-                        )));
-                    }
-                };
+                        ))
+                    })?;
 
-                let id = match terrain_tile_data.properties.get(TILE_ID_PROPERTY_KEY) {
-                    Some(id) => match id {
-                        tiled::PropertyValue::StringValue(id) => id,
-                        _ => {
-                            return Result::Err(MapReaderError::TileError(format!(
-                                "Tile '{}' in terrain layer in map should contains {} string property but it is not",
-                                terrain_layer_tile_data.id(),
-                                TILE_ID_PROPERTY_KEY,
-                            )));
-                        }
-                    },
+                let terrain_id = terrain_layer_tile_data.id();
+                let nature = match natures[chunk].get(&terrain_id) {
+                    Some(nature) => *nature,
                     None => {
-                        return Result::Err(MapReaderError::TileError(format!(
-                            "Tile '{}' in terrain layer in map should contains {} property",
-                            terrain_layer_tile_data.id(),
-                            TILE_ID_PROPERTY_KEY,
-                        )));
+                        let nature = terrain_nature(terrain_tileset, terrain_id, mod_)?;
+                        natures[chunk].insert(terrain_id, nature);
+                        nature
                     }
                 };
 
                 let z = height_layer_tile_data.id() as u8;
-                let nature = mod_
-                    .nature_index(id)
-                    .ok_or(MapReaderError::TerrainTileError(format!(
-                        "Terrain nature ID '{id}' unknown from mod"
-                    )))?;
                 let i = WorldTileIndex(tile_id);
                 let prohibe = mod_.nature(nature).traversability.clone();
-                let tile = Tile::new(i, nature, z, prohibe);
-
-                tiles.push(tile);
+                tiles.push(Tile::new(i, nature, z, prohibe));
                 tile_id += 1;
             }
         }
@@ -467,28 +544,29 @@ impl MapReader {
         Ok(tiles)
     }
 
-    fn decor_tileset(&self) -> Result<(usize, &Arc<Tileset>), MapReaderError> {
-        self.map
-            .tilesets()
-            .iter()
-            .enumerate()
-            .find(|(_, tileset)| tileset.name == DECOR_TILESET_NAME)
-            .ok_or(MapReaderError::TileSetNotFound(
-                "Can't found decor tileset in map must exist but is not found".to_string(),
-            ))
-    }
-
     /// Decor of each tile of the map (same order than `tiles`)
     pub fn decor(&self) -> Result<Vec<Option<Decor>>, MapReaderError> {
-        let decor_layer = self.decor_layer()?;
-        let (decor_tileset_index, decor_tileset) = self.decor_tileset()?;
-        let mut decor_tiles = vec![];
+        let layers = self
+            .chunks
+            .iter()
+            .map(|chunk| {
+                let (tileset_index, tileset) = decor_tileset(&chunk.map)?;
+                Ok((
+                    finite_tile_layer(&chunk.map, DECOR_LAYER_NAME)?,
+                    tileset_index,
+                    tileset,
+                ))
+            })
+            .collect::<Result<Vec<_>, MapReaderError>>()?;
+        let mut decor_tiles = Vec::with_capacity((self.width * self.height) as usize);
 
         let mut tile_id: u64 = 0;
-        for y in 0..decor_layer.height() {
-            for x in 0..decor_layer.width() {
-                let tile = match decor_layer.get_tile_data(x as i32, y as i32) {
-                    Some(data) if data.tileset_index() == decor_tileset_index => {
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let (chunk, cx, cy) = self.locate(x, y);
+                let (decor_layer, decor_tileset_index, decor_tileset) = &layers[chunk];
+                let tile = match decor_layer.get_tile_data(cx, cy) {
+                    Some(data) if data.tileset_index() == *decor_tileset_index => {
                         let tile_data = decor_tileset.get_tile(data.id());
                         let property = tile_data
                             .as_ref()
@@ -524,9 +602,8 @@ impl MapReader {
     }
 
     pub fn build(&self) -> Result<Map, MapReaderError> {
-        let background_image_path = self.folder.join(&self.background_image()?.source);
-        let interiors_image_path = self.folder.join(&self.interiors_image()?.source);
-        let terrain_image_path = self.folder.join(&self.terrain_image()?.source);
+        let terrain_image_path = terrain_image(&self.chunks[0].map)?.source;
+        self.chunks_images()?;
 
         let interiors = self.interiors()?;
         let spawn_zones = self.spawn_zones()?;
@@ -537,8 +614,6 @@ impl MapReader {
         let places = self.places()?;
 
         Ok(Map::new(
-            background_image_path,
-            interiors_image_path,
             terrain_image_path,
             interiors,
             spawn_zones,
@@ -549,6 +624,102 @@ impl MapReader {
             places,
         ))
     }
+}
+
+fn layer<'a>(map: &'a TiledMap, name: &str) -> Result<Layer<'a>, MapReaderError> {
+    map.layers()
+        .find(|layer| layer.name == name)
+        .ok_or_else(|| {
+            MapReaderError::LayerNotFound(format!("Failed to find layer '{}' in map", name))
+        })
+}
+
+fn layer_image(map: &TiledMap, name: &str) -> Result<Image, MapReaderError> {
+    let layer = match layer(map, name)?.layer_type() {
+        LayerType::Image(layer) => layer,
+        _ => {
+            return Err(MapReaderError::InvalidLayer(format!(
+                "Layer '{}' in map is not an image layer",
+                name,
+            )));
+        }
+    };
+    layer.image.clone().ok_or_else(|| {
+        MapReaderError::InvalidLayer(format!("Layer '{}' in map must contains image", name))
+    })
+}
+
+fn finite_tile_layer<'a>(
+    map: &'a TiledMap,
+    name: &str,
+) -> Result<FiniteTileLayer<'a>, MapReaderError> {
+    match layer(map, name)?.layer_type() {
+        LayerType::Tiles(TileLayer::Finite(layer)) => Ok(layer),
+        LayerType::Tiles(TileLayer::Infinite(_)) => Err(MapReaderError::InvalidLayer(format!(
+            "Layer '{}' in map is an infinite tile layer, but on finite layer is supported",
+            name,
+        ))),
+        _ => Err(MapReaderError::InvalidLayer(format!(
+            "Layer '{}' in map is not an tile layer",
+            name,
+        ))),
+    }
+}
+
+fn terrain_tileset(map: &TiledMap) -> Result<&Arc<Tileset>, MapReaderError> {
+    map.tilesets()
+        .iter()
+        .find(|tileset| tileset.name == TERRAIN_TILESET_NAME)
+        .ok_or_else(|| {
+            MapReaderError::TileSetNotFound(
+                "Can't found terrain tileset in map must exist but is not found".to_string(),
+            )
+        })
+}
+
+fn terrain_image(map: &TiledMap) -> Result<Image, MapReaderError> {
+    terrain_tileset(map)?.image.clone().ok_or_else(|| {
+        MapReaderError::InvalidTileSet("Terrain tileset in map should contains image".to_string())
+    })
+}
+
+fn decor_tileset(map: &TiledMap) -> Result<(usize, &Arc<Tileset>), MapReaderError> {
+    map.tilesets()
+        .iter()
+        .enumerate()
+        .find(|(_, tileset)| tileset.name == DECOR_TILESET_NAME)
+        .ok_or(MapReaderError::TileSetNotFound(
+            "Can't found decor tileset in map must exist but is not found".to_string(),
+        ))
+}
+
+/// Mod nature of a terrain tileset tile
+fn terrain_nature(tileset: &Tileset, id: u32, mod_: &Mod) -> Result<NatureIndex, MapReaderError> {
+    let tile = tileset.get_tile(id).ok_or_else(|| {
+        MapReaderError::TileError(format!(
+            "Tile '{id}' in terrain layer in map is not found in tilesets",
+        ))
+    })?;
+
+    let nature_id = match tile.properties.get(TILE_ID_PROPERTY_KEY) {
+        Some(tiled::PropertyValue::StringValue(nature_id)) => nature_id,
+        Some(_) => {
+            return Err(MapReaderError::TileError(format!(
+                "Tile '{id}' in terrain layer in map should contains {TILE_ID_PROPERTY_KEY} \
+                string property but it is not",
+            )));
+        }
+        None => {
+            return Err(MapReaderError::TileError(format!(
+                "Tile '{id}' in terrain layer in map should contains {TILE_ID_PROPERTY_KEY} property",
+            )));
+        }
+    };
+
+    mod_.nature_index(nature_id)
+        .ok_or(MapReaderError::TerrainTileError(format!(
+            "Terrain nature ID '{nature_id}' unknown from mod"
+        )))
 }
 
 #[cfg(test)]
@@ -623,7 +794,7 @@ mod tests {
         let maps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps");
         for entry in std::fs::read_dir(maps).unwrap() {
             let path = entry.unwrap().path();
-            if path.join("world.tmx").exists() {
+            if path.join(SINGLE_MAP_FILE).exists() || path.join(WORLD_FILE).exists() {
                 MapReader::new(&path)
                     .and_then(|reader| reader.build())
                     .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
