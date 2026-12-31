@@ -4,7 +4,7 @@ use oc_individual::{BodyGesture, HandsGesture, Individual, IndividualIndex};
 use oc_mod::{Mod, nature::Nature};
 use oc_projectile::ProjectileId;
 use oc_root::{Client, WcfgFrom, geo::WorldVec2};
-use oc_utils::{d2::Xy, index::AtIndex};
+use oc_utils::d2::Xy;
 use oc_world::World;
 
 use crate::{individual::death::die, physics::Processor, runner::update::Update};
@@ -109,11 +109,7 @@ fn nature_at<'a>(world: &World, mod_: &'a Mod, (x, y): (i64, i64)) -> Option<&'a
         return None;
     }
     let i = WorldTileIndex::from_(xy, &world.w);
-    let nature = match world.altered_tiles.at(i) {
-        Some(altered) => altered.nature,
-        None => world.tile(i)?.nature,
-    };
-    Some(mod_.nature(nature))
+    Some(mod_.nature(world.tile_nature(i)?))
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use oc_utils::let_some;
 use oc_utils::polygon::Polygon;
 use oc_world::World;
 use oc_world::crater::Crater;
-use oc_world::interior::Interior;
+use oc_world::interior::{Interior, in_interior};
 use oc_world::smoke::SmokeCloud;
 use oc_world::tile::AlteredTile;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -114,15 +114,20 @@ impl<E: Client> super::State<E> {
                 &mut updates,
             ));
 
-            let destructed = destructed_tiles(&world, mod_, &explosion, position);
+            let destruction_rayon = explosion.destruction_rayon.pixels(w);
+            let destruction_tiles: Vec<WorldTileIndex> =
+                tiles_in_rayon(w, position, destruction_rayon)
+                    .map(|(i, _)| i)
+                    .collect();
+            let destructed = destructed_tiles(&world, mod_, &explosion, &destruction_tiles);
             if !destructed.is_empty() {
                 updates.push(Update::AlterTiles(destructed));
             }
-            let removed_decor = destructed_decor(&world, &explosion, position);
+            let removed_decor = destructed_decor(&world, &explosion, &destruction_tiles);
             if !removed_decor.is_empty() {
                 updates.push(Update::RemoveDecor(removed_decor));
             }
-            updates.extend(crater_update(w, &world, &explosion, position, tile));
+            updates.extend(crater_update(&world, &explosion, position, tile));
             let (smoke_update, smoke_fx) = smoke_update(&world, origin, position);
             updates.extend(smoke_update);
 
@@ -283,18 +288,20 @@ fn blast_updates(
 
 /// Crater left by the explosion on explosion `tile` nature (none in interiors)
 fn crater_update(
-    w: &WorldConfig,
     world: &World,
     explosion: &Explosion,
     position: WorldVec2,
     tile: WorldTileIndex,
 ) -> Option<Update> {
+    let w = &world.w;
     let factor = w.crater_destruction_rayon_factor();
-    let crater_size = explosion.destruction_rayon.pixels(&world.w) * factor;
-    if crater_size <= 0. || world.interiors.iter().any(|i| i.contains(position)) {
+    let crater_size = explosion.destruction_rayon.pixels(w) * factor;
+    if crater_size <= 0. || in_interior(&world.interiors, position) {
         return None;
     }
-    let crater_type = tile_nature(world, tile).and_then(|n| world.mod_().nature(n).crater)?;
+    let crater_type = world
+        .tile_nature(tile)
+        .and_then(|n| world.mod_().nature(n).crater)?;
     let sprite = fastrand::usize(0..CRATER_SPRITES_COUNT);
     Some(Update::AddCrater(Crater::new(
         position,
@@ -481,46 +488,37 @@ fn destructed_tiles(
     world: &World,
     mod_: &Mod,
     explosion: &Explosion,
-    position: WorldVec2,
+    tiles: &[WorldTileIndex],
 ) -> Vec<AlteredTile> {
-    tiles_in_destruction_rayon(world, explosion, position)
-        .into_iter()
-        .filter_map(|i| destructed_tile(world, mod_, explosion, i))
+    tiles
+        .iter()
+        .filter_map(|i| destructed_tile(world, mod_, explosion, *i))
         .collect()
 }
 
 /// Initial opacities of tiles in the smoke cloud
 fn smoke_tiles(world: &World, position: WorldVec2) -> Vec<(WorldTileIndex, Percent)> {
-    let w = &world.w;
-    let rayon = SMOKE_RAYON.pixels(w);
-    let tiles_rayon = (rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
-    let center = WorldTileIndex::from_(position, w);
+    let rayon = SMOKE_RAYON.pixels(&world.w);
+    let (center, edge) = (SMOKE_CENTER_OPACITY.ratio(), SMOKE_EDGE_OPACITY.ratio());
 
-    crate::utils::d2::shape_from_tile(center, tiles_rayon, w)
-        .into_iter()
-        .filter_map(|i| {
-            let tile_center = tile_center(w, i);
-            let distance = tile_center.distance(position);
-            if distance > rayon {
-                return None;
-            }
-
+    tiles_in_rayon(&world.w, position, rayon)
+        .map(|(i, distance)| {
             let ratio = distance / rayon;
-            let (center, edge) = (SMOKE_CENTER_OPACITY.ratio(), SMOKE_EDGE_OPACITY.ratio());
-            Some((i, Percent::from_ratio(center + (edge - center) * ratio)))
+            (i, Percent::from_ratio(center + (edge - center) * ratio))
         })
         .collect()
 }
 
-/// Tiles with a decor which resists less than the explosion destruction force, in its destruction
-/// rayon
+/// `tiles` (in the explosion destruction rayon) with a decor which resists less than the
+/// explosion destruction force
 fn destructed_decor(
     world: &World,
     explosion: &Explosion,
-    position: WorldVec2,
+    tiles: &[WorldTileIndex],
 ) -> Vec<WorldTileIndex> {
-    tiles_in_destruction_rayon(world, explosion, position)
-        .into_iter()
+    tiles
+        .iter()
+        .copied()
         .filter(|i| {
             world
                 .decor
@@ -531,25 +529,20 @@ fn destructed_decor(
         .collect()
 }
 
-/// Tiles whose center is in the explosion destruction rayon
-fn tiles_in_destruction_rayon(
-    world: &World,
-    explosion: &Explosion,
+/// Tiles whose center is in `rayon` (pixels) around `position`, with the distance of their center
+/// to `position`
+fn tiles_in_rayon(
+    w: &WorldConfig,
     position: WorldVec2,
-) -> Vec<WorldTileIndex> {
-    let w = &world.w;
-    let rayon = explosion.destruction_rayon.pixels(w);
-    let pixels_per_tile = w.geo_pixels_per_tile() as f32;
+    rayon: f32,
+) -> impl Iterator<Item = (WorldTileIndex, f32)> + '_ {
     let center = WorldTileIndex::from_(position, w);
-    let tiles_rayon = (rayon / pixels_per_tile).ceil() as u64;
+    let tiles_rayon = (rayon / w.geo_pixels_per_tile() as f32).ceil() as u64;
 
     crate::utils::d2::shape_from_tile(center, tiles_rayon, w)
         .into_iter()
-        .filter(|i| {
-            let tile_center = tile_center(w, *i);
-            tile_center.distance(position) <= rayon
-        })
-        .collect()
+        .map(move |i| (i, tile_center(w, i).distance(position)))
+        .filter(move |(_, distance)| *distance <= rayon)
 }
 
 /// Alteration of tile if the explosion destroys it
@@ -559,7 +552,7 @@ fn destructed_tile(
     explosion: &Explosion,
     i: WorldTileIndex,
 ) -> Option<AlteredTile> {
-    let nature = mod_.nature(tile_nature(world, i)?);
+    let nature = mod_.nature(world.tile_nature(i)?);
     let center = tile_center(&world.w, i);
 
     // If in interior, Interior properties apply
@@ -640,7 +633,8 @@ fn protected_by_nature(
 ) -> bool {
     let w = &world.w;
     let protecting = |at: WorldVec2| {
-        tile_nature(world, WorldTileIndex::from_(at, w))
+        world
+            .tile_nature(WorldTileIndex::from_(at, w))
             .map(|n| mod_.nature(n))
             .filter(|n| n.explosion_protection)
     };
@@ -683,20 +677,11 @@ fn tile_center(w: &WorldConfig, i: WorldTileIndex) -> WorldVec2 {
     TileXy::from_(i, w).center(w)
 }
 
-/// Nature of tile, considering its alteration
-fn tile_nature(world: &World, i: WorldTileIndex) -> Option<oc_mod::nature::NatureIndex> {
-    let tile = world.tile(i)?;
-    Some(match world.altered_tiles.at(i) {
-        Some(altered) => altered.nature,
-        None => tile.nature,
-    })
-}
-
 /// Destruction resistance of tile: the strongest of its nature one (a wall) and the one of the
 /// interior containing it
 fn tile_destruction_resistance(world: &World, mod_: &Mod, i: WorldTileIndex) -> Option<f32> {
     let center = tile_center(&world.w, i);
-    let nature = mod_.nature(tile_nature(world, i)?).destruction_resistance;
+    let nature = mod_.nature(world.tile_nature(i)?).destruction_resistance;
 
     Some(
         match world
@@ -777,20 +762,22 @@ fn shrapnels(
             .to_vec2()
             .distance(start.to_vec2())
     };
-    let candidates: Vec<IndividualIndex> = candidates
+    // Candidates with their tile
+    let candidates: Vec<(IndividualIndex, WorldTileIndex)> = candidates
         .iter()
         .copied()
         .filter(|i| distance(*i) <= shrapnel_rayon)
         // Individuals in vehicle are protected against shrapnels
         .filter(|i| !world.is_embarked(*i))
-        .filter(|i| {
-            let p = world.individual(*i).position.into();
-            !world.interiors.iter().any(|interior| interior.contains(p))
-        })
+        .filter(|i| !in_interior(&world.interiors, world.individual(*i).position.into()))
         // Individuals protected by their tile nature (like trench) are not concerned
         .filter(|i| {
             let p = world.individual(*i).position.into();
             !protected_by_nature(world, mod_, explosion, p, start.to_vec2())
+        })
+        .map(|i| {
+            let p = world.individual(i).position;
+            (i, WorldTileIndex::from_(p.to_vec2(), w))
         })
         .collect();
     let mut killed = FxHashSet::default();
@@ -808,17 +795,15 @@ fn shrapnels(
         lines.push((start.to_vec2(), end.to_vec2()));
 
         // Individual is killed only if on the line of shrapnel and no tile stop it before
-        let tiles = line_tiles(w, start.to_vec2(), end.to_vec2(), |i| {
-            shrapnel_stop_chance(world, mod_, start, i)
-        });
-        for i in &candidates {
-            let p = world.individual(*i).position;
-            let tile = WorldTileIndex::from_(p.to_vec2(), w);
-            let Some(reached) = tiles.iter().position(|t| *t == tile) else {
+        let stop_chance = |i| shrapnel_stop_chance(world, mod_, start, i);
+        let tiles = line_tiles(w, start.to_vec2(), end.to_vec2(), stop_chance);
+        let stop_chances: Vec<f32> = tiles.iter().map(|i| stop_chance(*i)).collect();
+        for (i, tile) in &candidates {
+            let Some(reached) = tiles.iter().position(|t| t == tile) else {
                 continue;
             };
 
-            if !shrapnel_stopped(world, mod_, start, &tiles[..reached])
+            if !shrapnel_stopped(&stop_chances[..reached])
                 && !saved(world, mod_, *i, start.to_vec2())
             {
                 killed.insert(*i);
@@ -829,13 +814,11 @@ fn shrapnels(
     (killed, lines)
 }
 
-// TODO: Shrapnels ignored intinterior or not ?
-/// Test if shrapnel stopped by one of `tiles` on the path (like projectiles). Tile of start is ignored.
-fn shrapnel_stopped(world: &World, mod_: &Mod, start: WorldVec3, tiles: &[WorldTileIndex]) -> bool {
-    tiles
+fn shrapnel_stopped(stop_chances: &[f32]) -> bool {
+    stop_chances
         .iter()
         .skip(1)
-        .any(|i| fastrand::f32() < shrapnel_stop_chance(world, mod_, start, *i))
+        .any(|chance| fastrand::f32() < *chance)
 }
 
 /// Chance of tile `i` to stop a shrapnel flying at `start` height (1.0: always stopped)
@@ -844,7 +827,7 @@ fn shrapnel_stop_chance(world: &World, mod_: &Mod, start: WorldVec3, i: WorldTil
     let Some(tile) = world.tile(i) else {
         return 0.0;
     };
-    let Some(nature) = tile_nature(world, i).map(|n| mod_.nature(n)) else {
+    let Some(nature) = world.tile_nature(i).map(|n| mod_.nature(n)) else {
         return 0.0;
     };
 

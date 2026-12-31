@@ -453,7 +453,7 @@ type VehicleVisibilities = Vec<(
 // WARNING: Added by AI to stabilize e2e tests
 /// Compute and broadcast individuals and vehicles visibilities (if `fight_only`, only during fight)
 fn update_visibilities<E: Client>(ctx: &Context<E>, fight_only: bool) {
-    let visibilities = {
+    let (individuals, vehicles) = {
         // Short lock to start: sides individuals and inputs shared by all pairs
         let sides = {
             let world = &ctx.state.world();
@@ -475,7 +475,6 @@ fn update_visibilities<E: Client>(ctx: &Context<E>, fight_only: bool) {
         compute_visibilities(ctx, side_a, side_b, cache)
     };
 
-    let (individuals, vehicles) = visibilities;
     update::update(
         ctx,
         update::Update::UpdateVisibilities(individuals, vehicles),

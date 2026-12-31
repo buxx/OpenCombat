@@ -1,6 +1,5 @@
 use oc_individual::{IndividualIndex, behavior::Behavior, squad::SquadIndex};
 use oc_root::{geo::WorldVec2, side::Side};
-use oc_utils::polygon::Polygon;
 use oc_world::World;
 
 /// Origin of a death
@@ -36,7 +35,7 @@ pub fn kill(world: &World, victim: IndividualIndex, cause: Cause) {
         return;
     }
     let position: WorldVec2 = individual.position.into();
-    let interior = world.interiors.iter().any(|i| i.contains(position));
+    let interior = oc_world::interior::in_interior(&world.interiors, position);
     let victim_squad = squad_of(world, victim);
     let victim_order = victim_squad.and_then(|s| world.squad(s).orders.first().cloned());
 
