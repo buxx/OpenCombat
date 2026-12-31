@@ -254,45 +254,49 @@ where
             return;
         }
 
-        let Some(TileXy(end_tile)) = TileXy::try_from_pixels(end.to_vec2(), self.w) else {
+        let Some(end_tile) = TileXy::try_from_pixels(end.to_vec2(), self.w) else {
             return;
         };
-        let radius = self.w.tiles_radius_opacity_picking() as i64;
-
-        let mut best_crawling_bonus: f32 = 0.0;
-        let mut best_hiding_bonus: f32 = 0.0;
-        let mut best_opacity: f32 = 0.0;
-
-        // Search for best bonuses in "end" area
-        for dx in -radius..=radius {
-            for dy in -radius..=radius {
-                let nx = end_tile.0 as i64 + dx;
-                let ny = end_tile.1 as i64 + dy;
-                if nx < 0 || ny < 0 {
-                    continue;
-                }
-                let neighbor = TileXy(Xy(nx as u64, ny as u64)).clamped(self.w).0;
-                buffer.clear();
-                (self.at)(neighbor, end.z, buffer);
-                for step in buffer.iter() {
-                    best_crawling_bonus = best_crawling_bonus.max(step.crawling_opacity_bonus);
-                    best_hiding_bonus = best_hiding_bonus.max(step.hiding_opacity_bonus);
-                    best_opacity = best_opacity.max(step.opacity.0);
-                }
-            }
-        }
-
+        let area = self.end_area(end_tile, end.z, buffer);
         let bonus = match modifier {
-            Modifier::Hiding => best_hiding_bonus,
-            Modifier::Crawling => best_crawling_bonus,
+            Modifier::Hiding => area.hiding_bonus,
+            Modifier::Crawling => area.crawling_bonus,
             Modifier::Point | Modifier::LikeStanding => return,
         };
 
         if bonus > 0.0 {
             // Bonus is applied + bonus per meters
             let bonus = bonus + distance * bonus * self.w.hide_opacity_bonus_meter_factor();
-            opacity.0 = (opacity.0 + bonus + best_opacity).min(1.0);
+            opacity.0 = (opacity.0 + bonus + area.opacity).min(1.0);
         }
+    }
+
+    /// Best bonuses and opacity of tiles within
+    /// [`oc_root::WorldConfig::tiles_radius_opacity_picking`] of `end_tile`
+    fn end_area(&self, end_tile: TileXy, z: f32, buffer: &mut Vec<Step>) -> EndArea {
+        let mut area = EndArea::default();
+        for neighbor in end_tile.square_around(self.w.tiles_radius_opacity_picking()) {
+            for step in self.steps_at(neighbor.clamped(self.w).0, z, buffer) {
+                area.include(step);
+            }
+        }
+        area
+    }
+}
+
+/// Best values among steps around the target (see [`Modifier`])
+#[derive(Default)]
+struct EndArea {
+    crawling_bonus: f32,
+    hiding_bonus: f32,
+    opacity: f32,
+}
+
+impl EndArea {
+    fn include(&mut self, step: &Step) {
+        self.crawling_bonus = self.crawling_bonus.max(step.crawling_opacity_bonus);
+        self.hiding_bonus = self.hiding_bonus.max(step.hiding_opacity_bonus);
+        self.opacity = self.opacity.max(step.opacity.0);
     }
 }
 
