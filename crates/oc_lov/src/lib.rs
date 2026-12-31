@@ -33,10 +33,7 @@ impl Exclusion {
         }
     }
 
-    /// Line of fire rules: like [`Self::sight`], plus what projectiles physics ignore near their
-    /// origin. When `target_embarked`, obstacles in the last
-    /// [`oc_root::WorldConfig::ignore_lasts_fire_opacity`] before the target are ignored too: the
-    /// target is in (or near) a chassis, which is what the shooter really aims.
+    /// Line of fire rules
     pub fn fire(w: &WorldConfig, target_embarked: bool) -> Self {
         Self {
             near_start: w.ignore_firsts_lov(),
@@ -46,6 +43,31 @@ impl Exclusion {
                 false => Meters(0.),
             },
         }
+    }
+}
+
+impl Exclusion {
+    fn pixels(&self, w: &WorldConfig) -> PixelExclusion {
+        PixelExclusion {
+            near_start: self.near_start.pixels(w),
+            near_start_ignorable: self.near_start_ignorable.pixels(w),
+            near_end: self.near_end.pixels(w),
+        }
+    }
+}
+
+struct PixelExclusion {
+    near_start: f32,
+    near_start_ignorable: f32,
+    near_end: f32,
+}
+
+impl PixelExclusion {
+    /// Every step of the tile entered at `pixel` is ignored
+    fn ignores_tile(&self, pixel: WorldVec3, start: WorldVec3, end: WorldVec3) -> bool {
+        let pixel = pixel.to_vec2();
+        (self.near_start > 0. && pixel.distance(start.to_vec2()) <= self.near_start)
+            || pixel.distance(end.to_vec2()) < self.near_end
     }
 }
 
@@ -98,126 +120,119 @@ where
         self
     }
 
-    // FIXME BS NOW: simplify and split
     pub fn build(&self, start: WorldVec3, end: WorldVec3, modifier: Modifier) -> Path {
         tracing::trace!(name="lov-path-build", start=?start, end=?end, exclusion=?self.exclusion, modifier=?modifier);
-        let mut opacity = CumulatedOpacity(0.);
-        // Pixels outside of the world end the path (see loop), so the placeholder is never read
-        // when start is out of the world
-        let pixel_tile = |x: isize, y: isize| {
-            TileXy::try_from_pixels(oc_root::geo::WorldVec2::new(x as f32, y as f32), self.w)
-        };
-        let mut tile = TileXy::try_from_pixels(start.to_vec2(), self.w).unwrap_or(TileXy(Xy(0, 0)));
-        let mut sections = vec![];
-        let mut last = start;
-        let near_start = self.exclusion.near_start.pixels(self.w);
-        let near_start_ignorable = self.exclusion.near_start_ignorable.pixels(self.w);
-        let near_end = self.exclusion.near_end.pixels(self.w);
-        let ignore_end_opacity = modifier.ignores_end_opacity();
+        let mut sections = Sections::new(start);
         let mut buffer: Vec<Step> = Vec::with_capacity(4);
 
-        // Ceil to prevent > 0 been cast to 0
-        let start_ = (
-            start.x.ceil() as isize,
-            start.y.ceil() as isize,
-            start.z.ceil() as isize,
-        );
-        // Ceil to prevent > 0 been cast to 0
-        let end_ = (
-            end.x.ceil() as isize,
-            end.y.ceil() as isize,
-            end.z.ceil() as isize,
-        );
-        let last_xy = pixel_tile(end_.0, end_.1).map(|tile| tile.0);
+        self.traverse(start, end, modifier, &mut sections, &mut buffer);
+        if start != end {
+            self.modify(start, end, modifier, &mut sections.opacity, &mut buffer);
+            sections.end_section(end);
+        }
 
-        tracing::trace!(name="lov-path-build-bresenham3d", start_=?start_, end_=?end_);
-        for (pixel_x, pixel_y, pixel_z) in Bresenham3d::new(start_, end_) {
-            let pixel: WorldVec3 = [pixel_x as f32, pixel_y as f32, pixel_z as f32].into();
+        sections.into_path()
+    }
+
+    /// Cumulate opacity of tiles entered by the pixel line from `start` to `end`, until the path
+    /// is opaque, leaves the world, or reaches the last tile when `modifier` handles it
+    fn traverse(
+        &self,
+        start: WorldVec3,
+        end: WorldVec3,
+        modifier: Modifier,
+        sections: &mut Sections,
+        buffer: &mut Vec<Step>,
+    ) {
+        let exclusion = self.exclusion.pixels(self.w);
+        let start_pixel = ceil_pixel(start);
+        let end_pixel = ceil_pixel(end);
+        let stop_xy = match modifier.ignores_end_opacity() {
+            true => self.tile_at(pixel_vec(end_pixel)),
+            false => None,
+        };
+        // Pixels outside of the world end the path (see loop), so the placeholder is never read
+        // when start is out of the world
+        let mut current = self.tile_at(start).unwrap_or(Xy(0, 0));
+
+        tracing::trace!(name="lov-path-build-bresenham3d", start_=?start_pixel, end_=?end_pixel);
+        for pixel in Bresenham3d::new(start_pixel, end_pixel).map(pixel_vec) {
             // Out of world pixel (negative or beyond last tile): nothing to traverse anymore
-            let Some(TileXy(xy)) = pixel_tile(pixel_x, pixel_y) else {
+            let Some(xy) = self.tile_at(pixel) else {
                 tracing::trace!(name="lov-path-build-bresenham3d-outside", pixel=?pixel);
                 break;
             };
             tracing::trace!(name="lov-path-build-bresenham3d-pixel", pixel=?pixel, xy=?xy);
 
             // Do not compute opacity for last tile, modifier will do it
-            if ignore_end_opacity && Some(xy) == last_xy {
-                tracing::trace!(name="lov-path-build-bresenham3d-ignore-end-opacity", xy=?xy, last_xy=?last_xy);
+            if Some(xy) == stop_xy {
+                tracing::trace!(name="lov-path-build-bresenham3d-ignore-end-opacity", xy=?xy);
                 break;
             }
+            if xy == current {
+                continue;
+            }
+            let previous = std::mem::replace(&mut current, xy);
 
-            if xy != tile.0 {
-                let previous = tile.0;
-                tile.0 = xy;
+            if exclusion.ignores_tile(pixel, start, end) {
+                tracing::trace!(name="lov-path-build-bresenham3d-ignore", pixel=?pixel, xy=?xy);
+                continue;
+            }
 
-                let from_start = pixel.to_vec2().distance(start.to_vec2());
-                let to_end = pixel.to_vec2().distance(end.to_vec2());
-                if (near_start > 0. && from_start <= near_start) || to_end < near_end {
-                    tracing::trace!(name="lov-path-build-bresenham3d-ignore", pixel=?pixel, xy=?xy);
-                    continue;
-                }
-
-                let in_ignorable_range = pixel.near_origin(start, near_start_ignorable);
-                let mut tile_opacity = |xy: Xy| -> f32 {
-                    buffer.clear();
-                    (self.at)(xy, pixel.z, &mut buffer);
-                    buffer
-                        .iter()
-                        .filter(|obj| !(in_ignorable_range && obj.collision_ignorable))
-                        .map(|obj| obj.opacity.0)
-                        .sum()
-                };
-
-                let mut entered = tile_opacity(xy);
-
-                // Diagonal pixel step must consider jumped tile
-                if let Some([a, b]) = xy.diagonal_corners(previous) {
-                    // `entered.max(a.min(b))` is `entered` when `a <= entered`: skip `b` lookup
-                    let a = tile_opacity(a);
-                    let corner = if a <= entered {
-                        entered
-                    } else {
-                        a.min(tile_opacity(b))
-                    };
-                    tracing::trace!(name="lov-path-build-bresenham3d-corner", pixel=?pixel, xy=?xy, previous=?previous, corner=corner);
-                    entered = entered.max(corner);
-                }
-
-                let new_opacity = opacity.0 + entered;
-                tracing::trace!(name="lov-path-build-bresenham3d-obj", pixel=?pixel, xy=?xy, new_opacity=new_opacity);
-
-                if new_opacity != opacity.0 {
-                    let section = Section {
-                        start: last,
-                        stop: pixel,
-                        opacity,
-                    };
-                    tracing::trace!(name="lov-path-build-bresenham3d-section", pixel=?pixel, xy=?xy, section=?section);
-                    sections.push(section);
-
-                    last = pixel;
-                    opacity.0 = new_opacity.min(1.0);
-                    if opacity.0 >= 1.0 {
-                        tracing::trace!(name="lov-path-build-bresenham3d-break", pixel=?pixel, xy=?xy, opacity=?opacity);
-                        break;
-                    }
-                }
+            let skip_ignorable = pixel.near_origin(start, exclusion.near_start_ignorable);
+            let entered = self.entered_opacity(xy, previous, pixel.z, skip_ignorable, buffer);
+            sections.cumulate(pixel, entered);
+            if sections.is_opaque() {
+                tracing::trace!(name="lov-path-build-bresenham3d-break", pixel=?pixel, xy=?xy);
+                break;
             }
         }
+    }
 
-        if start != end {
-            self.modify(start, end, modifier, &mut opacity, &mut buffer);
+    /// Tile containing `pixel`, if in the world
+    fn tile_at(&self, pixel: WorldVec3) -> Option<Xy> {
+        TileXy::try_from_pixels(pixel.to_vec2(), self.w).map(|tile| tile.0)
+    }
 
-            let section = Section {
-                start: last,
-                stop: end,
-                opacity,
-            };
-            tracing::trace!(name="lov-path-build-bresenham3d-end-section", section=?section);
-            sections.push(section);
+    /// Steps of tile `xy` seen at `z` pixels, pushed into `buffer`
+    fn steps_at<'b>(&self, xy: Xy, z: f32, buffer: &'b mut Vec<Step>) -> &'b [Step] {
+        buffer.clear();
+        (self.at)(xy, z, buffer);
+        buffer
+    }
+
+    /// Opacity of tile `xy`, without [`Step::collision_ignorable`] steps when `skip_ignorable`
+    fn tile_opacity(&self, xy: Xy, z: f32, skip_ignorable: bool, buffer: &mut Vec<Step>) -> f32 {
+        self.steps_at(xy, z, buffer)
+            .iter()
+            .filter(|step| !(skip_ignorable && step.collision_ignorable))
+            .map(|step| step.opacity.0)
+            .sum()
+    }
+
+    /// Opacity of tile `xy` entered from `previous`. A diagonal pixel step also crosses one of
+    /// the two tiles sharing their corner: the least opaque of them counts.
+    fn entered_opacity(
+        &self,
+        xy: Xy,
+        previous: Xy,
+        z: f32,
+        skip_ignorable: bool,
+        buffer: &mut Vec<Step>,
+    ) -> f32 {
+        let entered = self.tile_opacity(xy, z, skip_ignorable, buffer);
+        let Some([a, b]) = xy.diagonal_corners(previous) else {
+            return entered;
+        };
+
+        // `entered.max(a.min(b))` is `entered` when `a <= entered`: skip `b` lookup
+        let a = self.tile_opacity(a, z, skip_ignorable, buffer);
+        if a <= entered {
+            return entered;
         }
-
-        Path { sections }
+        let corner = a.min(self.tile_opacity(b, z, skip_ignorable, buffer));
+        tracing::trace!(name="lov-path-build-bresenham3d-corner", xy=?xy, previous=?previous, corner=corner);
+        entered.max(corner)
     }
 
     /// Apply some bonus according to "end" tiles
@@ -277,6 +292,68 @@ where
             // Bonus is applied + bonus per meters
             let bonus = bonus + distance * bonus * self.w.hide_opacity_bonus_meter_factor();
             opacity.0 = (opacity.0 + bonus + best_opacity).min(1.0);
+        }
+    }
+}
+
+/// Ceil pixel coordinates to prevent > 0 been cast to 0
+fn ceil_pixel(position: WorldVec3) -> (isize, isize, isize) {
+    (
+        position.x.ceil() as isize,
+        position.y.ceil() as isize,
+        position.z.ceil() as isize,
+    )
+}
+
+fn pixel_vec((x, y, z): (isize, isize, isize)) -> WorldVec3 {
+    [x as f32, y as f32, z as f32].into()
+}
+
+/// Path sections being built: a section ends each time the cumulated opacity changes
+struct Sections {
+    sections: Vec<Section>,
+    /// Start of the current section
+    last: WorldVec3,
+    opacity: CumulatedOpacity,
+}
+
+impl Sections {
+    fn new(start: WorldVec3) -> Self {
+        Self {
+            sections: vec![],
+            last: start,
+            opacity: CumulatedOpacity(0.),
+        }
+    }
+
+    /// Add `entered` opacity at `pixel` (bounded to 1), ending the current section if it changes
+    fn cumulate(&mut self, pixel: WorldVec3, entered: f32) {
+        let opacity = self.opacity.0 + entered;
+        if opacity == self.opacity.0 {
+            return;
+        }
+        self.end_section(pixel);
+        self.opacity.0 = opacity.min(1.0);
+    }
+
+    fn is_opaque(&self) -> bool {
+        self.opacity.0 >= 1.0
+    }
+
+    fn end_section(&mut self, stop: WorldVec3) {
+        let section = Section {
+            start: self.last,
+            stop,
+            opacity: self.opacity,
+        };
+        tracing::trace!(name="lov-path-build-bresenham3d-section", section=?section);
+        self.sections.push(section);
+        self.last = stop;
+    }
+
+    fn into_path(self) -> Path {
+        Path {
+            sections: self.sections,
         }
     }
 }
