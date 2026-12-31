@@ -673,7 +673,7 @@ impl World {
     }
 
     pub fn individual_visible(&self, i: IndividualIndex) -> bool {
-        self.visibilities.individuals.contains(&i)
+        self.visibilities.individual_visible(i)
     }
 
     pub fn vehicle_visible(&self, i: oc_vehicle::VehicleIndex) -> bool {

@@ -133,6 +133,19 @@ impl MilitarySymbols {
     pub fn squad_rect(&self, mark: &SquadMark) -> Option<Rect> {
         self.rect(Symbol::squad(mark.own, mark.branch))
     }
+
+    /// Squad marks (see [`squad_marks`]) having a symbol, with its rect, by squad
+    pub fn squad_marks(
+        &self,
+        world: &World,
+        side: Side,
+        see_all: bool,
+    ) -> FxHashMap<SquadIndex, (Rect, SquadMark)> {
+        squad_marks(world, side, see_all)
+            .into_iter()
+            .filter_map(|mark| Some((mark.squad, (self.squad_rect(&mark)?, mark))))
+            .collect()
+    }
 }
 
 fn load(mut symbols: ResMut<MilitarySymbols>, files: Res<GuiFiles>, assets: Res<AssetServer>) {

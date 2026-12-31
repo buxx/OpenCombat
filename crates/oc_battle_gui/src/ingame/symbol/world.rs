@@ -3,10 +3,9 @@ use oc_individual::squad::SquadIndex;
 use oc_root::geo::{ScreenVec2, WorldVec2};
 use oc_root::{Wcfg, WcfgFrom};
 use oc_utils::{let_ok, let_some};
-use rustc_hash::FxHashMap;
 
 use super::drag::{self, Gesture, OwnZones, SymbolDrag};
-use super::{MilitarySymbols, STATUS_BAR_RATIO, squad_marks};
+use super::{MilitarySymbols, STATUS_BAR_RATIO};
 use crate::ingame::BattlePhase;
 use crate::ingame::camera::{
     self, map::world_map_point_to_bevy_world_point, rotation::KeepUpright,
@@ -56,11 +55,7 @@ pub fn update(
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
-    let mut marks: FxHashMap<SquadIndex, _> =
-        squad_marks(&world, identity.side, config.see_all_enemies)
-            .into_iter()
-            .filter_map(|mark| Some((mark.squad, (symbols.squad_rect(&mark)?, mark))))
-            .collect();
+    let mut marks = symbols.squad_marks(&world, identity.side, config.see_all_enemies);
 
     for (bar, mut sprite) in &mut status_bars {
         if let Some((_, mark)) = marks.get(&bar.0) {

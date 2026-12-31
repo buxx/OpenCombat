@@ -12,6 +12,8 @@ use crate::{
 #[derive(Debug, Clone, Default)]
 pub struct Visibilities {
     pub individuals: Vec<oc_individual::IndividualIndex>,
+    /// `individuals` sorted and deduplicated, for [`Visibilities::individual_visible`] lookups
+    sorted_individuals: Vec<oc_individual::IndividualIndex>,
     /// Visible opposite vehicles
     pub vehicles: Vec<oc_vehicle::VehicleIndex>,
     #[cfg(feature = "debug")]
@@ -39,6 +41,9 @@ impl Visibilities {
             .iter()
             .filter_map(|(_, i2, v)| v.visible.then_some(*i2))
             .collect::<Vec<_>>();
+        let mut sorted_individuals = individuals.clone();
+        sorted_individuals.sort_unstable();
+        sorted_individuals.dedup();
         let vehicles = vehicles
             .iter()
             .filter_map(|(_, i2, v)| v.visible.then_some(*i2))
@@ -47,15 +52,21 @@ impl Visibilities {
         #[cfg(not(feature = "debug"))]
         return Self {
             individuals,
+            sorted_individuals,
             vehicles,
         };
 
         #[cfg(feature = "debug")]
         return Self {
             individuals,
+            sorted_individuals,
             vehicles,
             all: visibilities.to_vec(),
         };
+    }
+
+    pub fn individual_visible(&self, i: oc_individual::IndividualIndex) -> bool {
+        self.sorted_individuals.binary_search(&i).is_ok()
     }
 }
 
