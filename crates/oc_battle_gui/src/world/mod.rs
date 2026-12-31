@@ -16,7 +16,7 @@ use oc_root::{
     geo::{WorldVec2, WorldVec3},
 };
 use oc_utils::percent::Percent;
-use oc_utils::{d2::Xy, let_some, true_};
+use oc_utils::{let_some, true_};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     crater::Crater,
@@ -745,21 +745,13 @@ fn on_world_resume(
 
 /// In-world tiles of the 3x3 square centered on `tile`
 fn neighbors(tile: TileXy, w: &WorldConfig) -> impl Iterator<Item = TileXy> + '_ {
-    let Xy(x, y) = tile.0;
-    (-1i64..=1)
-        .flat_map(|dy| (-1i64..=1).map(move |dx| (dx, dy)))
-        .filter_map(move |(dx, dy)| {
-            let x = x.checked_add_signed(dx)?;
-            let y = y.checked_add_signed(dy)?;
-            Some(TileXy(Xy(x, y)))
-        })
-        .filter(move |tile| tile.in_world(w))
+    tile.square_around(1).filter(move |tile| tile.in_world(w))
 }
 
 #[cfg(test)]
 mod tests {
     use oc_root::side::Side;
-    use oc_utils::d2::Direction;
+    use oc_utils::d2::{Direction, Xy};
 
     use super::*;
 

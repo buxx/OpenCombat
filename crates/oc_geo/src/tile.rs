@@ -38,6 +38,20 @@ impl TileXy {
         self.0.0 < w.world_width() && self.0.1 < w.world_height()
     }
 
+    /// Tiles of the square of given `radius` centered on `self`, rows by rows.
+    pub fn square_around(self, radius: u64) -> impl Iterator<Item = Self> {
+        let Xy(x, y) = self.0;
+        let radius = radius as i64;
+        (-radius..=radius)
+            .flat_map(move |dy| (-radius..=radius).map(move |dx| (dx, dy)))
+            .filter_map(move |(dx, dy)| {
+                Some(Self(Xy(
+                    x.checked_add_signed(dx)?,
+                    y.checked_add_signed(dy)?,
+                )))
+            })
+    }
+
     pub fn point(&self, w: &WorldConfig) -> [f32; 2] {
         [
             self.0.0 as f32 * w.geo_pixels_per_tile() as f32,
@@ -276,6 +290,20 @@ impl WcfgFrom<RegionXy> for TileXy {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn square_around_skips_negative_coordinates() {
+        use super::TileXy;
+        use oc_utils::d2::Xy;
+
+        assert_eq!(TileXy(Xy(0, 0)).square_around(1).count(), 4);
+        assert_eq!(TileXy(Xy(5, 5)).square_around(1).count(), 9);
+        assert_eq!(TileXy(Xy(5, 5)).square_around(2).count(), 25);
+        assert_eq!(
+            TileXy(Xy(5, 5)).square_around(0).collect::<Vec<_>>(),
+            [TileXy(Xy(5, 5))]
+        );
+    }
+
     use rstest::rstest;
 
     use super::*;
