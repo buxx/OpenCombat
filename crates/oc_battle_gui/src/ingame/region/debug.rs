@@ -34,14 +34,13 @@ pub fn on_spawn_region_wire_frame_debug(
     let_some!(w = &w.0, return);
 
     // Battle display
-    let width = w.region_width() as f32 * w.geo_pixels_per_tile() as f32;
-    let height = w.region_height() as f32 * w.geo_pixels_per_tile() as f32;
-    let rectangle = Rectangle::new(width, height);
+    // Border regions are smaller when world size isn't a multiple of region size
+    let xy: RegionXy = region.0.into_(w);
+    let size = xy.size_pixels(w);
+    let rectangle = Rectangle::new(size.0 as f32, size.1 as f32);
     let rectangle = rectangle.to_ring(1.0);
     let color = Color::srgba(1., 1., 0., 0.5);
-    let xy: RegionXy = region.0.into_(w);
-    let x = xy.0.0 as f32 * width + width / 2.;
-    let y = xy.0.1 as f32 * height + height / 2.;
+    let (x, y) = xy.center_pixels(w);
     let y = y.to_gui_y(w);
     commands.spawn((
         RegionWireFrame(region.0.into_(w)),
@@ -53,14 +52,15 @@ pub fn on_spawn_region_wire_frame_debug(
 
     // World display
     let display = WorldMapDisplay::from_env(w, window.size(), camera.yaw);
-    let width = w.region_width_pixels() as f32 * display.ratio.x;
-    let height = w.region_height_pixels() as f32 * display.ratio.y;
-    let rectangle = Rectangle::new(width, height);
+    let rectangle = Rectangle::new(
+        size.0 as f32 * display.ratio.x,
+        size.1 as f32 * display.ratio.y,
+    );
     let rectangle = rectangle.to_ring(1.0);
     let color = Color::srgba(1., 1., 0., 0.5);
-    let xy: RegionXy = region.0.into_(w);
-    let x = (xy.0.0 as f32 * width + width / 2.) + display.start.x;
-    let y = xy.0.1 as f32 * height + height / 2. + display.start.y;
+    let (x, y) = xy.center_pixels(w);
+    let x = x * display.ratio.x + display.start.x;
+    let y = y * display.ratio.y + display.start.y;
     commands.spawn((
         RegionWireFrame(region.0.into_(w)),
         RegionWireFrameDebug,

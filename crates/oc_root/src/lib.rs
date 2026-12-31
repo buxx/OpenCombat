@@ -401,9 +401,10 @@ impl WorldConfig {
         let geo_pixels_per_tile: u64 = geo_pixels_per_meters as u64;
 
         let tiles_count = world_width * world_height;
-        let regions_count = tiles_count / (region_width * region_height);
-        let regions_width = world_width / region_width;
-        let regions_height = world_height / region_height;
+        // Rounded up: border regions are smaller when world isn't a multiple of region size
+        let regions_width = world_width.div_ceil(region_width);
+        let regions_height = world_height.div_ceil(region_height);
+        let regions_count = regions_width * regions_height;
         let world_width_pixels = world_width * geo_pixels_per_tile;
         let world_height_pixels = world_height * geo_pixels_per_tile;
         let region_width_pixels = region_width * geo_pixels_per_tile;
@@ -609,18 +610,36 @@ impl WorldConfig {
 
     pub fn with_region_width(mut self, value: u64) -> Self {
         self.region_width = value;
-        self.regions_count = self.tiles_count / (self.region_width * self.region_height);
-        self.regions_width = self.world_width / self.region_width();
+        self.regions_width = self.world_width.div_ceil(self.region_width);
+        self.regions_count = self.regions_width * self.regions_height;
         self.region_width_pixels = self.region_width * self.geo_pixels_per_tile;
         self
     }
 
     pub fn with_region_height(mut self, value: u64) -> Self {
         self.region_height = value;
-        self.regions_count = self.tiles_count / (self.region_width * self.region_height);
-        self.regions_height = self.world_height / self.region_height();
+        self.regions_height = self.world_height.div_ceil(self.region_height);
+        self.regions_count = self.regions_width * self.regions_height;
         self.region_height_pixels = self.region_height * self.geo_pixels_per_tile;
         self
+    }
+
+    pub fn region_size(&self, x: u64, y: u64) -> (u64, u64) {
+        let width = self
+            .region_width
+            .min(self.world_width.saturating_sub(x * self.region_width));
+        let height = self
+            .region_height
+            .min(self.world_height.saturating_sub(y * self.region_height));
+        (width, height)
+    }
+
+    pub fn region_size_pixels(&self, x: u64, y: u64) -> (u64, u64) {
+        let (width, height) = self.region_size(x, y);
+        (
+            width * self.geo_pixels_per_tile,
+            height * self.geo_pixels_per_tile,
+        )
     }
 
     pub fn individual_tick(&self) -> Frequency {
@@ -754,6 +773,76 @@ mod tests {
                 w.world_height_pixels() as f32
             )
         );
+    }
+
+    #[rstest]
+    #[case::multiple(1000, 1000, 100, 100, 10, 10)]
+    #[case::not_multiple(1050, 1001, 100, 100, 11, 11)]
+    #[case::taller_than_wide(694, 844, 1000, 1000, 1, 1)]
+    #[case::wider_than_tall(250, 90, 100, 50, 3, 2)]
+    fn world_config_regions_grid_rounds_up(
+        #[case] world_width: u64,
+        #[case] world_height: u64,
+        #[case] region_width: u64,
+        #[case] region_height: u64,
+        #[case] regions_width: u64,
+        #[case] regions_height: u64,
+    ) {
+        // When
+        let w = WorldConfig::new(world_width, world_height)
+            .with_region_width(region_width)
+            .with_region_height(region_height);
+
+        // Then
+        assert_eq!(w.regions_width(), regions_width);
+        assert_eq!(w.regions_height(), regions_height);
+        assert_eq!(w.regions_count(), regions_width * regions_height);
+    }
+
+    #[test]
+    fn world_config_regions_grid_rounds_up_from_new() {
+        // When
+        let w = WorldConfig::new(2500, 1200);
+
+        // Then
+        assert_eq!((w.regions_width(), w.regions_height()), (3, 2));
+        assert_eq!(w.regions_count(), 6);
+    }
+
+    #[rstest]
+    #[case::inner(0, 0, (100, 50))]
+    #[case::last_column(2, 0, (50, 50))]
+    #[case::last_row(0, 1, (100, 40))]
+    #[case::corner(2, 1, (50, 40))]
+    fn world_config_region_size(#[case] x: u64, #[case] y: u64, #[case] expected: (u64, u64)) {
+        // Given
+        let w = WorldConfig::new(250, 90)
+            .with_geo_pixels_per_tile(5)
+            .with_region_width(100)
+            .with_region_height(50);
+
+        // When
+        let size = w.region_size(x, y);
+        let size_pixels = w.region_size_pixels(x, y);
+
+        // Then
+        assert_eq!(size, expected);
+        assert_eq!(size_pixels, (expected.0 * 5, expected.1 * 5));
+    }
+
+    #[test]
+    fn world_config_region_sizes_cover_world() {
+        // Given
+        let w = WorldConfig::new(1050, 1001)
+            .with_region_width(100)
+            .with_region_height(100);
+
+        // When
+        let width: u64 = (0..w.regions_width()).map(|x| w.region_size(x, 0).0).sum();
+        let height: u64 = (0..w.regions_height()).map(|y| w.region_size(0, y).1).sum();
+
+        // Then
+        assert_eq!((width, height), (w.world_width(), w.world_height()));
     }
 
     #[rstest]

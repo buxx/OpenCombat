@@ -12,8 +12,7 @@ pub fn navmesh(w: &WorldConfig, grid: &[bool]) -> Mesh {
     let width = w.world_width_pixels() as f32;
     let cols = w.world_width();
     let height = w.world_height_pixels() as f32;
-    // FIXME: should be world_height? see simplify index
-    let rows = w.world_width();
+    let rows = w.world_height();
     let tile_size = w.geo_pixels_per_tile() as f32;
 
     let mut triangulation = Triangulation::from_outer_edges(&[
@@ -105,4 +104,75 @@ fn blocked_rectangles(
     }
 
     rectangles
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Grid of `w` with walls at given tiles
+    fn grid(w: &WorldConfig, walls: &[(u64, u64)]) -> Vec<bool> {
+        let mut grid = vec![false; w.tiles_count() as usize];
+        for &(x, y) in walls {
+            let i = WorldTileIndex::from_(TileXy(Xy(x, y)), w);
+            grid[i.0 as usize] = true;
+        }
+        grid
+    }
+
+    #[test]
+    fn blocked_rectangles_taller_than_wide_includes_bottom_rows() {
+        // Given
+        let w = WorldConfig::new(4, 10);
+        let grid = grid(&w, &[(1, 8), (3, 9)]);
+
+        // When
+        let rectangles = blocked_rectangles(&w, &grid, w.world_width(), w.world_height());
+
+        // Then
+        assert_eq!(rectangles, vec![(1, 8, 1, 1), (3, 9, 1, 1)]);
+    }
+
+    #[test]
+    fn blocked_rectangles_wider_than_tall_stays_in_grid() {
+        // Given
+        let w = WorldConfig::new(10, 4);
+        let grid = grid(&w, &[(9, 2), (9, 3)]);
+
+        // When
+        let rectangles = blocked_rectangles(&w, &grid, w.world_width(), w.world_height());
+
+        // Then
+        assert_eq!(rectangles, vec![(9, 2, 1, 2)]);
+    }
+
+    #[test]
+    fn navmesh_taller_than_wide_excludes_bottom_walls() {
+        // Given: 3x3 walls block far below world width
+        let w = WorldConfig::new(10, 30).with_geo_pixels_per_tile(5);
+        let walls: Vec<(u64, u64)> = (20..23).flat_map(|y| (4..7).map(move |x| (x, y))).collect();
+        let grid = grid(&w, &walls);
+
+        // When
+        let mesh = navmesh(&w, &grid);
+
+        // Then: wall center (tile 5,21) out of mesh, free tile (5,5) in mesh
+        assert!(!mesh.point_in_mesh((27.5_f32, 107.5_f32)));
+        assert!(mesh.point_in_mesh((27.5_f32, 27.5_f32)));
+    }
+
+    #[test]
+    fn navmesh_wider_than_tall_excludes_walls() {
+        // Given
+        let w = WorldConfig::new(30, 10).with_geo_pixels_per_tile(5);
+        let walls: Vec<(u64, u64)> = (4..7).flat_map(|y| (24..27).map(move |x| (x, y))).collect();
+        let grid = grid(&w, &walls);
+
+        // When
+        let mesh = navmesh(&w, &grid);
+
+        // Then: wall center (tile 25,5) out of mesh, free tile (5,5) in mesh
+        assert!(!mesh.point_in_mesh((127.5_f32, 27.5_f32)));
+        assert!(mesh.point_in_mesh((27.5_f32, 27.5_f32)));
+    }
 }

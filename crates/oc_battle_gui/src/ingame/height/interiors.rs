@@ -245,14 +245,13 @@ struct RegionBackground {
 
 impl RegionBackground {
     fn new(w: &WorldConfig, region: WorldRegionIndex) -> Self {
-        let RegionXy(Xy(x, y)) = region.into_(w);
-        let size = Vec2::new(
-            w.region_width_pixels() as f32,
-            w.region_height_pixels() as f32,
-        );
+        let region: RegionXy = region.into_(w);
+        let origin = region.origin_pixels(w);
+        // Border regions are smaller when world size isn't a multiple of region size
+        let size = region.size_pixels(w);
         Self {
-            origin: Vec2::new(x as f32, y as f32) * size,
-            size,
+            origin: Vec2::new(origin.0 as f32, origin.1 as f32),
+            size: Vec2::new(size.0 as f32, size.1 as f32),
         }
     }
 

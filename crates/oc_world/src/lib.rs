@@ -180,19 +180,19 @@ impl World {
             .is_some_and(|n| self.mod_.nature(n).explosion_protection)
     }
 
-    // TODO: unit test me
     pub fn region_tiles(&self, region: WorldRegionIndex) -> Vec<(WorldTileIndex, &Tile)> {
         let region_: RegionXy = region.into_(&self.w);
         let start: TileXy = region_.into_(&self.w);
-        let count = self.w.region_width() * self.w.region_height();
-        let mut tiles = Vec::with_capacity(count as usize);
+        // Border regions are smaller when world size isn't a multiple of region size
+        let Xy(width, height) = region_.size(&self.w);
+        let mut tiles = Vec::with_capacity((width * height) as usize);
 
         tracing::debug!("Extract region {} tiles", region.0,);
-        for y in 0..self.w.region_height() {
+        for y in 0..height {
             let line_start = TileXy(Xy(start.0.0, start.0.1 + y));
             let line_start: WorldTileIndex = line_start.into_(&self.w);
             let line_start = line_start.0;
-            let line_end = line_start + self.w.region_width();
+            let line_end = line_start + width;
             let tiles_ = &self.tiles[line_start as usize..line_end as usize];
             let tiles_: Vec<(WorldTileIndex, &Tile)> = tiles_
                 .iter()
@@ -495,6 +495,42 @@ mod tests {
             }
         }
         assert_eq!(tiles, expected);
+    }
+
+    #[test]
+    fn test_region_tiles_border_regions() {
+        // Given: 25x9 world, 10x5 regions -> 3x2 regions, last column 5 wide, last row 4 high
+        let w = WorldConfig::new(25, 9)
+            .with_region_width(10)
+            .with_region_height(5);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/tests1");
+        let mod_ = Mod::load(&root, None).unwrap();
+        let meta = Meta::new("MyWorld".to_string(), 0, w.geo_meters_per_z().0, None);
+        let tiles: Vec<Tile> = (0..w.tiles_count())
+            .map(|i| Tile::new(WorldTileIndex(i), NatureIndex(0), 0, Traversability::all()))
+            .collect();
+        let snapshot = Snapshot::empty(w.clone()).with_tiles(tiles);
+        let world = World::from_snapshot(mod_, meta, &Default::default(), snapshot);
+
+        // When
+        let mut covered: Vec<u64> = (0..w.regions_count())
+            .flat_map(|r| world.region_tiles(WorldRegionIndex(r)))
+            .map(|(i, _)| i.0)
+            .collect();
+        let corner: Vec<u64> = world
+            .region_tiles(WorldRegionIndex(5))
+            .into_iter()
+            .map(|(i, _)| i.0)
+            .collect();
+
+        // Then: every tile exactly once
+        covered.sort();
+        assert_eq!(covered, (0..w.tiles_count()).collect::<Vec<_>>());
+        // Corner region: x 20..25, y 5..9
+        let expected: Vec<u64> = (5..9)
+            .flat_map(|y| (20..25).map(move |x| y * 25 + x))
+            .collect();
+        assert_eq!(corner, expected);
     }
 
     /// Warning: AI generated

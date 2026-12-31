@@ -36,12 +36,8 @@ pub fn on_listening_region(
     let region_width = g.w.region_width();
     let region_height = g.w.region_height();
 
-    let width = g.w.region_width_pixels() as f32;
-    let height = g.w.region_height_pixels() as f32;
-    let x = region.0.0 as f32 * width;
-    let y = region.0.1 as f32 * height;
-    let x = x + width / 2.;
-    let y = y + height / 2.;
+    // Border regions are smaller: center on their real size
+    let (x, y) = region.center_pixels(&g.w);
     let i: WorldRegionIndex = region.into_(&g.w);
     let background = files.asset(oc_root::files::File::Region {
         index: i.0,

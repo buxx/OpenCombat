@@ -100,7 +100,6 @@ pub(super) fn on_spawn(
     let center = center.0;
     tracing::trace!(name="ingame-height-on-spawn-center", center=?center);
     let zones = zones.get();
-    let region_tiles = UVec2::new(g.w.region_width() as u32, g.w.region_height() as u32);
 
     let mut region_materials = FxHashMap::default();
 
@@ -143,11 +142,13 @@ pub(super) fn on_spawn(
         };
         region_materials.insert(region, material.clone());
 
-        let width = g.w.region_width_pixels() as f32;
-        let height = g.w.region_height_pixels() as f32;
+        // Border regions are smaller when world size isn't a multiple of region size
         let region_: RegionXy = region.into_(&g.w);
-        let x = region_.0.0 as f32 * width + width / 2.;
-        let y = region_.0.1 as f32 * height + height / 2.;
+        let Xy(width, height) = region_.size_pixels(&g.w);
+        let (width, height) = (width as f32, height as f32);
+        let (x, y) = region_.center_pixels(&g.w);
+        let Xy(tiles_x, tiles_y) = region_.size(&g.w);
+        let region_tiles = UVec2::new(tiles_x as u32, tiles_y as u32);
 
         let transform = Transform {
             translation: ScreenVec3::from_(WorldVec3::new(x, y, 0.), &g.w).into(),
@@ -219,21 +220,15 @@ fn build_region(
     let texture: Handle<Image> = asset_server.load(files.asset(background));
     tracing::trace!(name = "ingame-height-on-spawn-mesh-generate", region = ?region);
 
-    let grid_size = UVec2::new(g.w.region_width() as u32, g.w.region_height() as u32);
+    // Border regions are smaller when world size isn't a multiple of region size
+    let region_: RegionXy = region.into_(&g.w);
+    let size = region_.size(&g.w);
+    let origin: TileXy = region_.into_(&g.w);
+    let grid_size = UVec2::new(size.0 as u32, size.1 as u32);
     let z_max = tiles.values().map(|tile| tile.z).max().unwrap_or_default();
     let mesh: Handle<Mesh> = meshes.add(
         ValueFunctionHeightMap(|p: Vec2| {
-            // p is given as relative like (top-left) -0.5,-0.5, (center) 0.0,0.0, etc.
-            // So, add 0.5 to have something relative from 0.0 to 1.0,
-            // then, * region_width/height to find point is.
-            let p_ = Vec2::new(
-                (p.x + 0.5) * g.w.region_width() as f32,
-                (p.y + 0.5) * g.w.region_height() as f32,
-            );
-            // Remove region_height to adapt to inverted y
-            let (x, y) = (p_.x as u64, (g.w.region_height() as f32 - p_.y) as u64);
-            let tile = TileXy(Xy(x, y));
-            let tile_i: WorldTileIndex = tile.into_(&g.w);
+            let tile_i = height_map_tile(p, origin, size, &g.w);
 
             tiles
                 .get(&tile_i)
@@ -391,6 +386,17 @@ pub fn setup_light3d(commands: &mut Commands) {
     ));
 }
 
+/// World tile under height map point `p` of a region starting at tile `origin`, of `size`
+/// tiles. `p` is given relative to the mesh like (top-left) -0.5,-0.5, (center) 0.0,0.0.
+fn height_map_tile(p: Vec2, origin: TileXy, size: Xy, w: &WorldConfig) -> WorldTileIndex {
+    // Add 0.5 to have something relative from 0.0 to 1.0, then * region size in tiles
+    let p_ = Vec2::new((p.x + 0.5) * size.0 as f32, (p.y + 0.5) * size.1 as f32);
+    // Mesh y is inverted
+    let x = (p_.x.max(0.) as u64).min(size.0 - 1);
+    let y = ((size.1 as f32 - p_.y).max(0.) as u64).min(size.1 - 1);
+    TileXy(Xy(origin.0.0 + x, origin.0.1 + y)).into_(w)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,5 +432,30 @@ mod tests {
         assert_ne!(key, relief_key(altered.iter().map(|(i, z)| (i, *z))));
         assert_ne!(key, relief_key(swapped.iter().map(|(i, z)| (i, *z))));
         assert_ne!(key, relief_key(tiles[..1].iter().map(|(i, z)| (i, *z))));
+    }
+
+    #[test]
+    fn height_map_tile_in_border_region() {
+        // Given: 25x9 world, 10x5 regions, corner region (2, 1) is 5x4 tiles from (20, 5)
+        let w = WorldConfig::new(25, 9)
+            .with_region_width(10)
+            .with_region_height(5);
+        let region = RegionXy(Xy(2, 1));
+        let origin: TileXy = region.into_(&w);
+        let cases = [
+            // Mesh top-left (-0.5,-0.5) is region bottom-left tile (y inverted)
+            (Vec2::new(-0.5, -0.5), (20, 8)),
+            (Vec2::new(0.5, 0.5), (24, 5)),
+            (Vec2::new(0.0, 0.0), (22, 7)),
+        ];
+
+        for (p, (x, y)) in cases {
+            // When
+            let tile = height_map_tile(p, origin, region.size(&w), &w);
+
+            // Then
+            let expected: WorldTileIndex = TileXy(Xy(x, y)).into_(&w);
+            assert_eq!(tile, expected, "p={p:?}");
+        }
     }
 }
