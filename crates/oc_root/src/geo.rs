@@ -175,6 +175,18 @@ impl From<WorldVec2> for Vec2 {
 }
 
 impl WorldVec3 {
+    pub fn ceil_pixel(&self) -> (isize, isize, isize) {
+        (
+            self.x.ceil() as isize,
+            self.y.ceil() as isize,
+            self.z.ceil() as isize,
+        )
+    }
+
+    pub fn from_pixel((x, y, z): (isize, isize, isize)) -> Self {
+        Self::new(x as f32, y as f32, z as f32)
+    }
+
     #[inline]
     pub fn normalize_or_zero(&self) -> Self {
         let vec = Vec3::new(self.x, self.y, self.z).normalize_or_zero();

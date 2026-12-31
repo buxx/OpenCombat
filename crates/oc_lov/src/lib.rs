@@ -145,10 +145,10 @@ where
         buffer: &mut Vec<Step>,
     ) {
         let exclusion = self.exclusion.pixels(self.w);
-        let start_pixel = ceil_pixel(start);
-        let end_pixel = ceil_pixel(end);
+        let start_pixel = start.ceil_pixel();
+        let end_pixel = end.ceil_pixel();
         let stop_xy = match modifier.ignores_end_opacity() {
-            true => self.tile_at(pixel_vec(end_pixel)),
+            true => self.tile_at(WorldVec3::from_pixel(end_pixel)),
             false => None,
         };
         // Pixels outside of the world end the path (see loop), so the placeholder is never read
@@ -156,7 +156,7 @@ where
         let mut current = self.tile_at(start).unwrap_or(Xy(0, 0));
 
         tracing::trace!(name="lov-path-build-bresenham3d", start_=?start_pixel, end_=?end_pixel);
-        for pixel in Bresenham3d::new(start_pixel, end_pixel).map(pixel_vec) {
+        for pixel in Bresenham3d::new(start_pixel, end_pixel).map(WorldVec3::from_pixel) {
             // Out of world pixel (negative or beyond last tile): nothing to traverse anymore
             let Some(xy) = self.tile_at(pixel) else {
                 tracing::trace!(name="lov-path-build-bresenham3d-outside", pixel=?pixel);
@@ -298,19 +298,6 @@ impl EndArea {
         self.hiding_bonus = self.hiding_bonus.max(step.hiding_opacity_bonus);
         self.opacity = self.opacity.max(step.opacity.0);
     }
-}
-
-/// Ceil pixel coordinates to prevent > 0 been cast to 0
-fn ceil_pixel(position: WorldVec3) -> (isize, isize, isize) {
-    (
-        position.x.ceil() as isize,
-        position.y.ceil() as isize,
-        position.z.ceil() as isize,
-    )
-}
-
-fn pixel_vec((x, y, z): (isize, isize, isize)) -> WorldVec3 {
-    [x as f32, y as f32, z as f32].into()
 }
 
 /// Path sections being built: a section ends each time the cumulated opacity changes

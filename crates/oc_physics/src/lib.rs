@@ -307,8 +307,8 @@ where
             ignore_underground = self.ignore_underground,
         );
 
-        let start = (x.ceil() as isize, y.ceil() as isize, z.ceil() as isize);
-        let end = (x_.ceil() as isize, y_.ceil() as isize, z_.ceil() as isize);
+        let start = WorldVec3::new(x, y, z).ceil_pixel();
+        let end = WorldVec3::new(x_, y_, z_).ceil_pixel();
 
         self.progress_from = WorldVec3::new(x, y, z);
         self.progress_total = pixels;
@@ -323,7 +323,7 @@ where
                 return Translation::Dropped(position);
             }
 
-            let pixel: WorldVec3 = [pixel_x as f32, pixel_y as f32, pixel_z as f32].into();
+            let pixel = WorldVec3::from_pixel((pixel_x, pixel_y, pixel_z));
             let xy = Xy::from_((pixel_x, pixel_y), self.w);
             position = pixel;
 
