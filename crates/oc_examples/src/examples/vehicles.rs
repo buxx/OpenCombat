@@ -8,7 +8,7 @@ use crate::{
     utils::{self, Firing, Loaded},
 };
 use clap::{Parser, ValueEnum};
-use oc_individual::{IndividualIndex, order::Order};
+use oc_individual::order::Order;
 use oc_mod::{Mod, vehicle::CrewRole};
 use oc_network::ToServer;
 use oc_projectile::spawn::SpawnProjectiles;
@@ -20,7 +20,6 @@ use oc_root::{
 use oc_utils::d2::Direction;
 use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::tile::Tile;
-use tests::squad::TestSquad;
 
 const MOD: &str = "mods/tests1";
 const MAP: &str = "maps/meadow1";
@@ -239,12 +238,7 @@ pub fn main() -> Result<(), anyhow::Error> {
     let mod__ = &loaded.mod_;
     let mut tiles = loaded.tiles(w)?;
     if args.case.near_hidden_enemy() {
-        let nature = mod__.nature_index(HN_HIDDEN_NATURE).unwrap();
-        let i: oc_geo::tile::WorldTileIndex =
-            oc_root::WcfgInto::into_(WorldVec2::from(HN_HIDDEN), w);
-        let tile = tiles.iter_mut().find(|tile| tile.i == i).unwrap();
-        tile.nature = nature;
-        tile.allow = mod__.nature(nature).traversability.clone();
+        utils::set_tile_nature(w, mod__, &mut tiles, HN_HIDDEN.into(), HN_HIDDEN_NATURE);
     }
 
     let tanks = tanks(&args);
@@ -534,18 +528,14 @@ fn attacker_tank() -> TankSetup {
 }
 
 fn crews(w: &WorldConfig, tiles: &[Tile], tanks: &[TankSetup]) -> Vec<oc_individual::Individual> {
-    let mut individuals = vec![];
-
-    for (i, tank) in tanks.iter().enumerate() {
-        let position = utils::on_ground(w, tiles, tank.position);
-        for role in &tank.crew {
-            let individual = utils::soldier(w, tank.side, position)
-                .with_embarked(Some((VehicleIndex(i as u64), *role)));
-            individuals.push(individual);
-        }
-    }
-
-    individuals
+    tanks
+        .iter()
+        .enumerate()
+        .flat_map(|(i, tank)| {
+            let position = utils::on_ground(w, tiles, tank.position);
+            utils::crew(w, tank.side, position, VehicleIndex(i as u64), &tank.crew)
+        })
+        .collect()
 }
 
 /// Not embarked individuals, enemies or watchers (each in its own squad, without orders)
@@ -640,36 +630,11 @@ fn crew_squads(
     tanks: &[TankSetup],
     orders: Vec<Order>,
 ) -> Vec<oc_individual::squad::Squad> {
-    let mut squads: Vec<(Option<VehicleIndex>, Vec<IndividualIndex>)> = vec![];
-
-    for (i, individual) in individuals.iter().enumerate() {
-        let vehicle = individual.embarked.map(|(vehicle, _)| vehicle);
-        match squads.last_mut() {
-            Some((vehicle_, members)) if vehicle.is_some() && *vehicle_ == vehicle => {
-                members.push(IndividualIndex(i as u64));
-            }
-            _ => squads.push((vehicle, vec![IndividualIndex(i as u64)])),
-        }
-    }
-
     // Only (ordered) vehicle crews receive `orders`
-    squads
-        .into_iter()
-        .map(|(vehicle, members)| {
-            let leader = &individuals[members[0].0 as usize];
-            let orders = match vehicle {
-                Some(vehicle) if tanks[vehicle.0 as usize].ordered => orders.clone(),
-                _ => vec![],
-            };
-            TestSquad::builder()
-                .side(leader.side)
-                .position(leader.position.into())
-                .members(members)
-                .orders(orders)
-                .build()
-                .make()
-        })
-        .collect()
+    utils::vehicle_squads(individuals, false, |vehicle| match vehicle {
+        Some(vehicle) if tanks[vehicle.0 as usize].ordered => orders.clone(),
+        _ => vec![],
+    })
 }
 
 fn vehicles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) -> Vec<Vehicle> {
@@ -678,13 +643,11 @@ fn vehicles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) ->
     tanks
         .iter()
         .map(|tank| {
-            Vehicle::new(
+            utils::vehicle(
                 mod_,
                 tank.side,
-                mod_.vehicle_from_name(tank.type_).unwrap().index(),
-                oc_mod::illustration::IllustrationIndex(0),
+                tank.type_,
                 utils::on_ground(w, tiles, tank.position),
-                vec![],
                 tank.chassis,
                 tank.turret,
             )
@@ -753,10 +716,7 @@ fn explosions(args: &Args) -> Vec<WorldVec2> {
 
 #[cfg(feature = "test")]
 mod test {
-    use std::{
-        sync::Mutex,
-        time::{Duration, Instant},
-    };
+    use std::{sync::Mutex, time::Duration};
 
     use bevy::prelude::*;
     use oc_battle_gui::{states::Game, world::World};
@@ -770,6 +730,8 @@ mod test {
     use oc_geo::tile::WorldTileIndex;
     use oc_projectile::ProjectileId;
     use oc_world_server::{state::ObjectId, tracker::Tracker_};
+
+    use crate::utils::{self, SuccessHold};
 
     use crate::examples::vehicles::{
         TL_CONTROL_INDEX, TL_HIDDEN_INDEX, TMDT_ENEMY_INDEX, TMR_TARGET,
@@ -824,7 +786,7 @@ mod test {
         )>,
     ) {
         let_some!(w = &w.0, return);
-        static SUCCESS_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+        static SUCCESS_HOLD: Mutex<SuccessHold> = Mutex::new(SuccessHold::new());
 
         let speed = w.speed();
         let timeout = match args.0.case {
@@ -860,7 +822,7 @@ mod test {
             TestCase::TankProjectiles => Duration::from_secs(5),
             _ => Duration::from_secs(30),
         };
-        let timeout = timeout.div_f32(speed).max(min_timeout);
+        let timeout = utils::real(timeout, speed, min_timeout);
 
         let success = match args.0.case {
             TestCase::TankMoveForward => move_accomplished(&world, TMF_TARGET),
@@ -890,11 +852,7 @@ mod test {
             }),
             // Lov path to the enemy behind the chassis is blocked (opacity), not the control one
             TestCase::TankLov => {
-                let visible = |index: u64| {
-                    individuals.iter().find_map(|(i, v)| {
-                        (i.0 == IndividualIndex(index)).then_some(*v == Visibility::Visible)
-                    })
-                };
+                let visible = |index: u64| utils::individual_visible(individuals.iter(), index);
                 if visible(TL_HIDDEN_INDEX) == Some(true) {
                     eprintln!("❌ FAILED ! Enemy behind the tank chassis is visible");
                     commands.write_message(bevy::app::AppExit::from_code(1));
@@ -905,11 +863,7 @@ mod test {
             // Control enemy is visible (watcher sees), hidden one not by tank crew but by soldier.
             // Hidden enemy may be seen before it hides: only the kept state counts.
             TestCase::TankNearHiddenEnemy | TestCase::SoldierNearHiddenEnemy => {
-                let visible = |index: u64| {
-                    individuals.iter().find_map(|(i, v)| {
-                        (i.0 == IndividualIndex(index)).then_some(*v == Visibility::Visible)
-                    })
-                };
+                let visible = |index: u64| utils::individual_visible(individuals.iter(), index);
                 let (hidden, control) = args.0.case.near_hidden_indexes();
                 let expected = matches!(args.0.case, TestCase::SoldierNearHiddenEnemy);
                 visible(control) == Some(true) && visible(hidden) == Some(expected)
@@ -951,14 +905,7 @@ mod test {
             TestCase::TankProjectiles => false,
         };
 
-        let mut since = SUCCESS_SINCE.lock().unwrap();
-        *since = match (success, *since) {
-            (true, None) => Some(Instant::now()),
-            (true, Some(since)) => Some(since),
-            (false, _) => None,
-        };
-
-        if since.is_some_and(|since| since.elapsed().as_secs_f32() > 1. / speed) {
+        if SUCCESS_HOLD.lock().unwrap().held(success, 1. / speed) {
             println!("✅ SUCCESS ! ({:?})", args.0.case);
             commands.write_message(bevy::app::AppExit::from_code(0));
         } else if game.started.elapsed() > timeout

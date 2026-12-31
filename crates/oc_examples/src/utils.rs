@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Context;
@@ -11,14 +11,15 @@ use bevy::{
     app::App,
     ecs::{observer::On, system::Commands},
     math::Vec3,
+    prelude::Visibility,
 };
 use oc_battle_gui::{ingame::FirstIngameEnter, network::output::ToServerEvent};
 use oc_deployment::deployment::{Deployments, place::OrderPolicy};
 use oc_geo::tile::WorldTileIndex;
 use oc_individual::{Individual, IndividualIndex, Weapons, order::Order, squad::Squad};
 use oc_mod::{
-    Mod, ammunition::AmmunitionIndex, armament::ShotModeIndex, magazine::MagazineIndex,
-    weapons::WeaponIndex,
+    Mod, ammunition::AmmunitionIndex, armament::ShotModeIndex, illustration::IllustrationIndex,
+    magazine::MagazineIndex, vehicle::CrewRole, weapons::WeaponIndex,
 };
 use oc_network::ToServer;
 use oc_projectile::spawn::SpawnProjectiles;
@@ -30,7 +31,8 @@ use oc_root::{
     side::{BySide, Side},
     uuids::SquadUuid,
 };
-use oc_utils::index::AtIndex;
+use oc_utils::{d2::Direction, index::AtIndex};
+use oc_vehicle::{Vehicle, VehicleIndex};
 use oc_world::{
     load::WorldPath,
     meta::Meta,
@@ -108,6 +110,33 @@ pub fn on_ground(w: &WorldConfig, tiles: &[Tile], position: WorldVec2) -> WorldV
     position.extend(z)
 }
 
+/// Set the nature (and its traversability) of the tile at given position. Panic if nature is not
+/// found in mod.
+pub fn set_tile_nature(
+    w: &WorldConfig,
+    mod_: &Mod,
+    tiles: &mut [Tile],
+    position: WorldVec2,
+    nature: &str,
+) {
+    let nature = mod_
+        .nature_index(nature)
+        .unwrap_or_else(|| panic!("Nature '{nature}' not found"));
+    let i = WorldTileIndex::from_(position, w);
+    let tile = tiles
+        .iter_mut()
+        .find(|tile| tile.i == i)
+        .unwrap_or_else(|| panic!("No tile at {position:?}"));
+    tile.nature = nature;
+    tile.allow = mod_.nature(nature).traversability.clone();
+}
+
+/// Real duration of given game duration at given speed, at least `min` (network and frames
+/// precision)
+pub fn real(game: Duration, speed: f32, min: Duration) -> Duration {
+    game.div_f32(speed).max(min)
+}
+
 /// Weapons with only given (filled) primary weapon
 pub fn armed(mod_: &Mod, weapon: &str) -> Weapons {
     TestWeapons::builder()
@@ -172,6 +201,90 @@ pub fn side_squad(individuals: &[Individual], members: &[u64], orders: Vec<Order
         .orders(orders)
         .build()
         .make()
+}
+
+/// Unarmed crew of `vehicle`, one member per role, at given position
+pub fn crew<'a>(
+    w: &WorldConfig,
+    side: Side,
+    position: impl Into<WorldVec3>,
+    vehicle: VehicleIndex,
+    roles: impl IntoIterator<Item = &'a CrewRole>,
+) -> Vec<Individual> {
+    let position = position.into();
+    roles
+        .into_iter()
+        .map(|role| soldier(w, side, position).with_embarked(Some((vehicle, *role))))
+        .collect()
+}
+
+/// Unarmed full crew (all roles of vehicle type `type_`) of `vehicle`, at given position. Panic if
+/// vehicle type is not found in mod.
+pub fn full_crew(
+    w: &WorldConfig,
+    mod_: &Mod,
+    type_: &str,
+    side: Side,
+    position: impl Into<WorldVec3>,
+    vehicle: VehicleIndex,
+) -> Vec<Individual> {
+    let type_ = mod_
+        .vehicle_from_name(type_)
+        .unwrap_or_else(|_| panic!("Vehicle '{type_}' not found"));
+    crew(w, side, position, vehicle, &type_.crew)
+}
+
+/// Vehicle of type `type_`, without forces. Panic if vehicle type is not found in mod.
+pub fn vehicle(
+    mod_: &Mod,
+    side: Side,
+    type_: &str,
+    position: impl Into<WorldVec3>,
+    chassis: Direction,
+    turret: Option<Direction>,
+) -> Vehicle {
+    let type_ = mod_
+        .vehicle_from_name(type_)
+        .unwrap_or_else(|_| panic!("Vehicle '{type_}' not found"))
+        .index();
+    Vehicle::new(
+        mod_,
+        side,
+        type_,
+        IllustrationIndex(0),
+        position.into(),
+        vec![],
+        chassis,
+        turret,
+    )
+}
+
+/// One squad per vehicle crew (consecutive individuals embarked in the same vehicle), with
+/// `orders` of the vehicle. Consecutive not embarked individuals are grouped in one squad if
+/// `group_unembarked`, else each one is in its own squad (orders of `None`). Squads are of their
+/// first member side and position.
+pub fn vehicle_squads(
+    individuals: &[Individual],
+    group_unembarked: bool,
+    orders: impl Fn(Option<VehicleIndex>) -> Vec<Order>,
+) -> Vec<Squad> {
+    let mut groups: Vec<(Option<VehicleIndex>, Vec<u64>)> = vec![];
+    for (i, individual) in individuals.iter().enumerate() {
+        let vehicle = individual.embarked.map(|(vehicle, _)| vehicle);
+        match groups.last_mut() {
+            Some((vehicle_, members))
+                if (group_unembarked || vehicle.is_some()) && *vehicle_ == vehicle =>
+            {
+                members.push(i as u64);
+            }
+            _ => groups.push((vehicle, vec![i as u64])),
+        }
+    }
+
+    groups
+        .into_iter()
+        .map(|(vehicle, members)| side_squad(individuals, &members, orders(vehicle)))
+        .collect()
 }
 
 /// Weapon, ammunition and shot mode used to spawn projectiles
@@ -342,6 +455,54 @@ pub fn test_result(success: &AtomicBool) -> anyhow::Result<()> {
     }
     println!("✅ Test success !");
     Ok(())
+}
+
+/// Whether the sprite of individual `index` is visible (first one found among `sprites`), `None`
+/// if not found
+pub fn individual_visible<'a>(
+    sprites: impl IntoIterator<
+        Item = (
+            &'a oc_battle_gui::entity::individual::IndividualIndex,
+            &'a Visibility,
+        ),
+    >,
+    index: u64,
+) -> Option<bool> {
+    sprites.into_iter().find_map(|(i, visibility)| {
+        (i.0 == IndividualIndex(index)).then_some(*visibility == Visibility::Visible)
+    })
+}
+
+/// Test case outcome at a frame
+#[derive(Debug)]
+pub enum Outcome {
+    Pending,
+    Success,
+    Failure(String),
+}
+
+/// Since when a success is continuously observed
+#[derive(Debug, Default)]
+pub struct SuccessHold(Option<Instant>);
+
+impl SuccessHold {
+    pub const fn new() -> Self {
+        Self(None)
+    }
+
+    /// Record whether success is observed now. True if it is continuously observed for more than
+    /// `seconds` (real time).
+    pub fn held(&mut self, success: bool, seconds: f32) -> bool {
+        if !success {
+            self.0 = None;
+            return false;
+        }
+        self.0
+            .get_or_insert_with(Instant::now)
+            .elapsed()
+            .as_secs_f32()
+            > seconds
+    }
 }
 
 /// Server tracker queries, to check expectations after app exit

@@ -38,7 +38,7 @@ use oc_root::{
 #[cfg(feature = "test")]
 use oc_utils::{d2::AlmostEqual, let_some, true_};
 use oc_world::support::{SupportType, Supports};
-use tests::{individual::TestIndividual, squad::TestSquad, weapons::TestWeapons};
+use tests::{individual::TestIndividual, weapons::TestWeapons};
 
 #[cfg(feature = "test")]
 static SUCCESS: AtomicBool = AtomicBool::new(false);
@@ -193,86 +193,79 @@ pub fn main() -> anyhow::Result<()> {
     let from_tile_save =
         |offset: WorldVec2| WorldVec2::new(tile_save.x + offset.x, tile_save.y + offset.y);
     if matches!(args.case, Case::ExplosionTileSave) {
-        let nature = mod_.nature_index(TILE_SAVE_NATURE).unwrap();
         for offset in [TILE_SAVE_SAVED_IN_KILL, TILE_SAVE_SAVED_IN_SHRAPNEL] {
-            let i: oc_geo::tile::WorldTileIndex =
-                oc_root::WcfgInto::into_(from_tile_save(offset), &w);
-            let tile = tiles.iter_mut().find(|tile| tile.i == i).unwrap();
-            tile.nature = nature;
-            tile.allow = mod_.nature(nature).traversability.clone();
+            utils::set_tile_nature(
+                &w,
+                &mod_,
+                &mut tiles,
+                from_tile_save(offset),
+                TILE_SAVE_NATURE,
+            );
         }
     }
     let wreck = utils::on_ground(&w, &tiles, offset_x(center, PERSIST_WRECK_OFFSET));
     let wreck_xy = wreck.to_vec2();
 
     let (phase, supports, individuals, squads) = match args.case {
-        Case::EndTime => (
-            BattlePhase::Deployment,
-            Supports::default(),
-            vec![soldier(&w, Side::A, center.extend(0.))],
-            vec![
-                TestSquad::builder()
-                    .position(center)
-                    .members(vec![oc_individual::IndividualIndex(0)])
-                    .orders(vec![Order::MoveFastTo(WorldVec2::new(
-                        center.x + 200.,
-                        center.y,
-                    ))])
-                    .build()
-                    .make(),
-            ],
-        ),
-        Case::EndMorale => (
-            BattlePhase::Deployment,
-            Supports::default(),
-            vec![
-                tests::individual::TestIndividual::builder()
-                    .side(Side::A)
-                    .position(WorldVec3::new(center.x, center.y + 100., 0.))
-                    .weapons(utils::armed(&mod_, "Weapon3"))
-                    .magazines(vec![
-                        utils::first_magazine(&mod_, "Weapon3");
-                        END_MORALE_MAGAZINES
-                    ])
-                    .build()
-                    .make(&w),
-                soldier(&w, Side::B, center.extend(0.)),
-            ],
-            vec![
-                TestSquad::builder()
-                    .position(WorldVec2::new(center.x, center.y + 100.))
-                    .members(vec![oc_individual::IndividualIndex(0)])
-                    .build()
-                    .make(),
-                TestSquad::builder()
-                    .position(center)
-                    .members(vec![oc_individual::IndividualIndex(1)])
-                    .build()
-                    .make(),
-            ],
-        ),
-        Case::SmokeGrenade => {
-            let smoke = mod_.grenade_from_name("Smoke grenade")?.index();
-            let target = WorldVec2::new(center.x + Meters(10.).pixels(&w), center.y);
+        Case::EndTime => {
+            let individuals = vec![soldier(&w, Side::A, center.extend(0.))];
+            let to = WorldVec2::new(center.x + 200., center.y);
+            let squads = vec![utils::squad(
+                &individuals,
+                &[0],
+                vec![Order::MoveFastTo(to)],
+            )];
             (
                 BattlePhase::Deployment,
                 Supports::default(),
-                vec![
-                    TestIndividual::builder()
-                        .side(Side::A)
-                        .position(WorldVec3::new(center.x, center.y, 0.))
-                        .weapons(TestWeapons::builder().grenades(vec![smoke]).build().make())
-                        .build()
-                        .make(&w),
-                ],
-                vec![
-                    TestSquad::builder()
-                        .position(center)
-                        .members(vec![oc_individual::IndividualIndex(0)])
-                        .orders(vec![Order::Smoke(target)])
-                        .build()
-                        .make(),
-                ],
+                individuals,
+                squads,
+            )
+        }
+        Case::EndMorale => {
+            let individuals = vec![
+                utils::armed_soldier(
+                    &w,
+                    &mod_,
+                    Side::A,
+                    WorldVec3::new(center.x, center.y + 100., 0.),
+                    "Weapon3",
+                )
+                .with_magazines(vec![
+                    utils::first_magazine(&mod_, "Weapon3");
+                    END_MORALE_MAGAZINES
+                ]),
+                soldier(&w, Side::B, center.extend(0.)),
+            ];
+            // Squads are of default side (A), whatever members side
+            let squads = vec![
+                utils::squad(&individuals, &[0], vec![]),
+                utils::squad(&individuals, &[1], vec![]),
+            ];
+            (
+                BattlePhase::Deployment,
+                Supports::default(),
+                individuals,
+                squads,
+            )
+        }
+        Case::SmokeGrenade => {
+            let smoke = mod_.grenade_from_name("Smoke grenade")?.index();
+            let individuals = vec![
+                TestIndividual::builder()
+                    .side(Side::A)
+                    .position(WorldVec3::new(center.x, center.y, 0.))
+                    .weapons(TestWeapons::builder().grenades(vec![smoke]).build().make())
+                    .build()
+                    .make(&w),
+            ];
+            let order = Order::Smoke(smoke_target(&w, center));
+            let squads = vec![utils::squad(&individuals, &[0], vec![order])];
+            (
+                BattlePhase::Deployment,
+                Supports::default(),
+                individuals,
+                squads,
             )
         }
         Case::WreckLov => {
@@ -288,47 +281,31 @@ pub fn main() -> anyhow::Result<()> {
                 soldier(&w, Side::B, at(LOV_HIDDEN_FROM_WRECK)),
                 soldier(&w, Side::B, at(LOV_CONTROL_FROM_WRECK)),
             ];
-            let squads = individuals
-                .iter()
-                .enumerate()
-                .map(|(i, individual)| {
-                    TestSquad::builder()
-                        .position(individual.position.to_vec2())
-                        .members(vec![oc_individual::IndividualIndex(i as u64)])
-                        .build()
-                        .make()
-                })
+            // Squads are of default side (A), whatever members side
+            let squads = (0..individuals.len() as u64)
+                .map(|i| utils::squad(&individuals, &[i], vec![]))
                 .collect();
             (BattlePhase::Fight, Supports::default(), individuals, squads)
         }
         Case::ExplosionTileSave => {
-            let individuals = vec![
-                (Side::A, TILE_SAVE_SAVED_IN_KILL),
-                (Side::A, TILE_SAVE_SAVED_IN_SHRAPNEL),
-                // Same side: no fight before the explosion (at high speed, it could kill or move
-                // the saved individuals)
-                (Side::A, TILE_SAVE_CONTROL),
+            // Same side: no fight before the explosion (at high speed, it could kill or move the
+            // saved individuals)
+            let individuals = [
+                TILE_SAVE_SAVED_IN_KILL,
+                TILE_SAVE_SAVED_IN_SHRAPNEL,
+                TILE_SAVE_CONTROL,
             ]
             .into_iter()
-            .map(|(side, offset)| {
+            .map(|offset| {
                 soldier(
                     &w,
-                    side,
+                    Side::A,
                     utils::on_ground(&w, &tiles, from_tile_save(offset)),
                 )
             })
             .collect::<Vec<_>>();
-            let squads = individuals
-                .iter()
-                .enumerate()
-                .map(|(i, individual)| {
-                    TestSquad::builder()
-                        .side(individual.side)
-                        .position(individual.position.to_vec2())
-                        .members(vec![oc_individual::IndividualIndex(i as u64)])
-                        .build()
-                        .make()
-                })
+            let squads = (0..individuals.len() as u64)
+                .map(|i| utils::side_squad(&individuals, &[i], vec![]))
                 .collect();
             (BattlePhase::Fight, Supports::default(), individuals, squads)
         }
@@ -424,6 +401,25 @@ pub fn main() -> anyhow::Result<()> {
 
 fn offset_x(position: WorldVec2, x: f32) -> WorldVec2 {
     WorldVec2::new(position.x + x, position.y)
+}
+
+/// SmokeGrenade: smoke grenade target, 10m east of map center
+fn smoke_target(w: &oc_root::WorldConfig, center: WorldVec2) -> WorldVec2 {
+    offset_x(center, Meters(10.).pixels(w))
+}
+
+/// Gui world contains an altered tile of given nature at given tile
+#[cfg(feature = "test")]
+fn altered_to(
+    world: &oc_battle_gui::world::World,
+    tile: oc_geo::tile::WorldTileIndex,
+    nature: oc_mod::nature::NatureIndex,
+) -> bool {
+    world
+        .altered_tiles
+        .values()
+        .filter_map(|tiles| tiles.get(&tile))
+        .any(|t| t.nature == nature)
 }
 
 /// Generate (on the fly) a persisted map (as saved at the end of a previous battle) containing an
@@ -548,8 +544,8 @@ fn setup(
     {
         // Success is detected as soon as it happens: a large minimal timeout does not slow down
         // tests, and let time to (maybe slow) app start and rendering
-        let timeout = Duration::from_secs(30).div_f32(speed);
-        app.insert_resource(Timeout(timeout.max(MIN_TIMEOUT)))
+        let timeout = utils::real(Duration::from_secs(30), speed, MIN_TIMEOUT);
+        app.insert_resource(Timeout(timeout))
             .add_observer(on_fx)
             .add_systems(Update, timeout_exit);
     }
@@ -571,9 +567,7 @@ fn bullet_exit(
 ) {
     let_some!(g = &g.0, return);
     // Minimal duration to let time to app start and server exchanges
-    let duration = BULLET_DURATION
-        .div_f32(g.w.speed())
-        .max(Duration::from_secs(1));
+    let duration = utils::real(BULLET_DURATION, g.w.speed(), Duration::from_secs(1));
     if game.started.elapsed() > duration {
         commands.write_message(AppExit::from_code(0));
     }
@@ -603,11 +597,7 @@ fn wreck_lov_test(
 ) {
     let_some!(g = &g.0, return);
     true_!(!wrecks.is_empty(), return);
-    let visible = |index: u64| {
-        individuals.iter().find_map(|(i, v)| {
-            (i.0 == oc_individual::IndividualIndex(index)).then_some(*v == Visibility::Visible)
-        })
-    };
+    let visible = |index: u64| utils::individual_visible(individuals.iter(), index);
     let_some!(hidden = visible(1), return);
     let_some!(control = visible(2), return);
 
@@ -625,7 +615,7 @@ fn wreck_lov_test(
     }
 
     let since = *watch.0.get_or_insert_with(std::time::Instant::now);
-    if since.elapsed() >= LOV_HOLD.div_f32(g.w.speed()).max(LOV_MIN_HOLD) {
+    if since.elapsed() >= utils::real(LOV_HOLD, g.w.speed(), LOV_MIN_HOLD) {
         SUCCESS.store(true, Ordering::Relaxed);
         commands.write_message(AppExit::from_code(0));
     }
@@ -653,12 +643,7 @@ fn world_persist_test(
     let_some!(nature = g.mod_.nature_index(PERSIST_ALTERED_NATURE), return);
 
     let tile: WorldTileIndex = center.0.into_(w);
-    let altered = world
-        .altered_tiles
-        .values()
-        .filter_map(|tiles| tiles.get(&tile))
-        .any(|t| t.nature == nature);
-    true_!(altered, return);
+    true_!(altered_to(&world, tile, nature), return);
 
     let near = |transform: &Transform, position: WorldVec2| {
         let screen = ScreenVec2::from_(position.extend(0.), w);
@@ -724,11 +709,7 @@ fn tile_save_test(
     true_!(dead(2) == Some(true), return);
 
     let since = *control_dead_at.get_or_insert_with(std::time::Instant::now);
-    if since.elapsed()
-        >= TILE_SAVE_HOLD
-            .div_f32(g.w.speed())
-            .max(Duration::from_secs(1))
-    {
+    if since.elapsed() >= utils::real(TILE_SAVE_HOLD, g.w.speed(), Duration::from_secs(1)) {
         SUCCESS.store(true, Ordering::Relaxed);
         commands.write_message(AppExit::from_code(0));
     }
@@ -752,12 +733,7 @@ fn alter_wall_test(
         brick_debris = g.mod_.nature_index("BrickWallDebris"),
         return
     );
-    let altered = world
-        .altered_tiles
-        .values()
-        .filter_map(|tiles| tiles.get(&tile))
-        .any(|t| t.nature == brick_debris);
-    true_!(altered, return);
+    true_!(altered_to(&world, tile, brick_debris), return);
 
     // Only some sprites are displayed (minimum distance between them)
     let mixed_debris = 1; // See sprites/altered.png
@@ -808,7 +784,7 @@ fn on_smoke_update(
     mut watch: ResMut<SmokeWatch>,
 ) {
     let_some!(g = &g.0, return);
-    let target = WorldVec2::new(center.0.x + Meters(10.).pixels(&g.w), center.0.y);
+    let target = smoke_target(&g.w, center.0);
     let tile = oc_geo::tile::TileXy::from_([target.x, target.y], &g.w);
     let tile = oc_geo::tile::WorldTileIndex::from_(tile, &g.w);
     let Some((_, opacity)) = update.1.iter().find(|(i, _)| *i == tile) else {
@@ -847,9 +823,9 @@ fn smoke_test(
     let hold = (grenade.smoke_duration / speed).duration();
     let fade = (grenade.smoke_fade_duration / speed).duration();
     // Frames can be slow (software rendering, parallel tests): updates are received at frame time
-    let tolerance = SMOKE_TOLERANCE.div_f32(speed).max(SMOKE_MIN_TOLERANCE) + time.delta() * 2;
+    let tolerance = utils::real(SMOKE_TOLERANCE, speed, SMOKE_MIN_TOLERANCE) + time.delta() * 2;
 
-    let target = WorldVec2::new(center.0.x + Meters(10.).pixels(&g.w), center.0.y);
+    let target = smoke_target(&g.w, center.0);
     let tile = oc_geo::tile::TileXy::from_([target.x, target.y], &g.w);
     let opacity = world.smoke_at(tile, &g.w);
     let displayed = !smokes.is_empty();
@@ -1019,9 +995,11 @@ fn watch_individual_after_end(
 
     if time.elapsed()
         >= end_time
-            + Duration::from_secs(2)
-                .div_f32(g.w.speed())
-                .max(Duration::from_millis(500))
+            + utils::real(
+                Duration::from_secs(2),
+                g.w.speed(),
+                Duration::from_millis(500),
+            )
     {
         // Compare with spawn position (individual is spawned at center): with high speed, individual
         // can already have moved when first seen by gui

@@ -29,8 +29,8 @@ pub struct Tracker_ {
     pub individuals: Vec<(IndividualIndex, oc_individual::Update)>,
     pub individual_positions: Vec<(IndividualIndex, WorldVec3)>,
     pub explosions: Vec<(WorldVec2, ExplosionOrigin)>,
-    /// Explosions positions, with the (real) instant they spawned
-    pub explosions_at: Vec<(Instant, WorldVec2)>,
+    /// (Real) instants explosions spawned, in the same order as `explosions`
+    pub explosions_at: Vec<Instant>,
     /// Individuals status changes, with the (real) instant they were applied
     pub statuses: Vec<(Instant, IndividualIndex, oc_individual::Status)>,
     /// Individuals weapons changes, with the (real) instant they were applied
@@ -41,7 +41,7 @@ pub struct Tracker_ {
 
 impl Tracker_ {
     pub fn push_explosion(&mut self, position: WorldVec2, origin: ExplosionOrigin) {
-        self.explosions_at.push((Instant::now(), position));
+        self.explosions_at.push(Instant::now());
         self.explosions.push((position, origin));
     }
 

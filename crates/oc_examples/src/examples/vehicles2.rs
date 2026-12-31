@@ -8,13 +8,12 @@ use std::path::PathBuf;
 use bevy::prelude::{Commands, On, Vec2};
 use clap::{Parser, ValueEnum};
 use oc_battle_gui::ingame::{GameConfigReceived, camera::move_::CenterCameraOn};
-use oc_individual::{Individual, IndividualIndex, order::Order, squad::Squad};
+use oc_individual::{Individual, order::Order, squad::Squad};
 use oc_mod::{Mod, shell::ShellIndex, vehicle::CrewRole};
 use oc_root::{WorldConfig, geo::WorldVec2, side::Side};
 use oc_utils::d2::Direction;
 use oc_vehicle::{Ammo, Vehicle, VehicleIndex};
 use oc_world::tile::Tile;
-use tests::squad::TestSquad;
 
 use crate::{
     logging, run,
@@ -368,18 +367,21 @@ fn center(tanks: &[TankSetup], individuals: &[Individual]) -> WorldVec2 {
 
 /// Full crew (all roles of the vehicle type) of each tank
 fn crews(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) -> Vec<Individual> {
-    let mut individuals = vec![];
-
-    for (i, tank) in tanks.iter().enumerate() {
-        let position = utils::on_ground(w, tiles, tank.position);
-        for role in &mod_.vehicle_from_name(tank.type_).unwrap().crew {
-            let individual = utils::soldier(w, tank.side, position)
-                .with_embarked(Some((VehicleIndex(i as u64), *role)));
-            individuals.push(individual);
-        }
-    }
-
-    individuals
+    tanks
+        .iter()
+        .enumerate()
+        .flat_map(|(i, tank)| {
+            let position = utils::on_ground(w, tiles, tank.position);
+            utils::full_crew(
+                w,
+                mod_,
+                tank.type_,
+                tank.side,
+                position,
+                VehicleIndex(i as u64),
+            )
+        })
+        .collect()
 }
 
 /// Enemy (side B) infantry members (unarmed), spread along a west-east line centered on the case
@@ -412,41 +414,17 @@ fn infantry(w: &WorldConfig, tiles: &[Tile], args: &Args) -> Vec<Individual> {
 
 /// One squad per tank crew (with the tank orders) and one squad for the infantry
 fn squads(individuals: &[Individual], tanks: &[TankSetup]) -> Vec<Squad> {
-    let mut squads: Vec<(Option<VehicleIndex>, Vec<IndividualIndex>)> = vec![];
-
-    for (i, individual) in individuals.iter().enumerate() {
-        let vehicle = individual.embarked.map(|(vehicle, _)| vehicle);
-        match squads.last_mut() {
-            Some((vehicle_, members)) if *vehicle_ == vehicle => {
-                members.push(IndividualIndex(i as u64));
-            }
-            _ => squads.push((vehicle, vec![IndividualIndex(i as u64)])),
-        }
-    }
-
-    squads
-        .into_iter()
-        .map(|(vehicle, members)| {
-            let leader = &individuals[members[0].0 as usize];
-            let orders = vehicle
-                .map(|vehicle| tanks[vehicle.0 as usize].orders.clone())
-                .unwrap_or_default();
-            TestSquad::builder()
-                .side(leader.side)
-                .position(leader.position.into())
-                .members(members)
-                .orders(orders)
-                .build()
-                .make()
-        })
-        .collect()
+    utils::vehicle_squads(individuals, true, |vehicle| {
+        vehicle
+            .map(|vehicle| tanks[vehicle.0 as usize].orders.clone())
+            .unwrap_or_default()
+    })
 }
 
 fn vehicles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) -> Vec<Vehicle> {
     tanks
         .iter()
         .map(|tank| {
-            let type_ = mod_.vehicle_from_name(tank.type_).unwrap();
             let mut shells: Vec<(ShellIndex, u32)> = vec![];
             if tank.shells > 0 {
                 shells.push((penetrating_shell(mod_, tank.type_, true), tank.shells));
@@ -454,13 +432,11 @@ fn vehicles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, tanks: &[TankSetup]) ->
             if tank.he_shells > 0 {
                 shells.push((penetrating_shell(mod_, tank.type_, false), tank.he_shells));
             }
-            let mut vehicle = Vehicle::new(
+            let mut vehicle = utils::vehicle(
                 mod_,
                 tank.side,
-                type_.index(),
-                oc_mod::illustration::IllustrationIndex(0),
+                tank.type_,
                 utils::on_ground(w, tiles, tank.position),
-                vec![],
                 tank.direction,
                 Some(tank.direction),
             )
@@ -527,7 +503,7 @@ mod test {
             Mutex,
             atomic::{AtomicBool, Ordering},
         },
-        time::{Duration, Instant},
+        time::Duration,
     };
 
     use bevy::prelude::*;
@@ -542,6 +518,8 @@ mod test {
     use oc_utils::let_some;
     use oc_vehicle::{Vehicle, VehicleIndex, VehicleStructure};
     use oc_world_server::runner::update::ExplosionOrigin;
+
+    use crate::utils::{self, Outcome, SuccessHold};
 
     use super::{
         Args, TM_START, TM_TARGET, TVI_INFANTRY_POSITION, TVTI_ENEMY_TANK_POSITION, TankSetup,
@@ -607,6 +585,7 @@ mod test {
         ) -> Self {
             let type_ = mod_.vehicle_from_name(tanks[0].type_).unwrap();
             let gun = |role| type_.gun_of(role).map(|(i, _)| i);
+            let ap = penetrating_shell(mod_, tanks[0].type_, true);
             Self {
                 infantry: individuals
                     .iter()
@@ -614,13 +593,10 @@ mod test {
                     .filter(|(_, individual)| !individual.is_embarked())
                     .map(|(i, _)| IndividualIndex(i as u64))
                     .collect(),
-                ap: penetrating_shell(mod_, tanks[0].type_, true),
-                ap_shells: shells_count(
-                    &vehicles[0],
-                    penetrating_shell(mod_, tanks[0].type_, true),
-                ),
+                ap,
+                ap_shells: shells_count(&vehicles[0], ap),
                 he: penetrating_shell(mod_, tanks[0].type_, false),
-                shells: vehicles[0].shells().iter().map(|(_, count)| *count).sum(),
+                shells: vehicles[0].shells_count(),
                 gunner_gun: gun(CrewRole::Gunner),
                 crew_guns: [CrewRole::Operator, CrewRole::Commander]
                     .into_iter()
@@ -651,7 +627,7 @@ mod test {
         /// tracked explosions, it is read from the client world: so it is never seen before the
         /// gun updates the server sent earlier (ex. gunner gun emptied)
         fn cannon_fired(&self, tank: &Vehicle) -> bool {
-            tank.shells().iter().map(|(_, count)| *count).sum::<u32>() < self.shells
+            tank.shells_count() < self.shells
         }
 
         /// True if the tested tank gunner gun fired
@@ -674,13 +650,6 @@ mod test {
         }
     }
 
-    /// Case outcome at a frame
-    enum Outcome {
-        Pending,
-        Success,
-        Failure(String),
-    }
-
     /// Exit with success code when case expectation is reached (and kept during one second), with
     /// error code on failure or when timeout is reached.
     pub fn end_when_success_or_failure(
@@ -692,7 +661,7 @@ mod test {
         tracker: Res<crate::run::TrackerRes>,
     ) {
         let_some!(w = &w.0, return);
-        static SUCCESS_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+        static SUCCESS_HOLD: Mutex<SuccessHold> = Mutex::new(SuccessHold::new());
         let (args, expect) = (&args.0, &args.1);
 
         let speed = w.speed();
@@ -716,7 +685,7 @@ mod test {
             }
         };
         // Real time floor: client startup and update latency don't scale with speed
-        let timeout = timeout.div_f32(speed).max(Duration::from_secs(30));
+        let timeout = utils::real(timeout, speed, Duration::from_secs(30));
 
         let_some!(tank = world.vehicle(TANK), return);
         let explosions = tracker.0.take().explosions.clone();
@@ -731,12 +700,12 @@ mod test {
         let near = |position: WorldVec2, target: [f32; 2]| {
             Vec2::from(position).distance(target.into()) <= EXPLOSION_TOLERANCE
         };
-        // Whether the first shell explosion of interest is an HE near the infantry (`true`) or an AP
-        // (`false`). Explosions are tracked in order: at high speed, the client can check for the
+        // Success if the first shell explosion of interest is an HE near the infantry, failure if
+        // it is an AP. Explosions are tracked in order: at high speed, the client can check for the
         // first time after all HE shells are fired, the gunner then rightly falls back on AP
         // shells.
         let he_on_infantry_before_ap = || {
-            explosions
+            let he = explosions
                 .iter()
                 .find_map(|(position, origin)| match origin {
                     ExplosionOrigin::Shell(shell) if *shell == expect.ap => Some(false),
@@ -746,7 +715,12 @@ mod test {
                         Some(true)
                     }
                     _ => None,
-                })
+                });
+            match he {
+                Some(false) => Outcome::Failure("AP shell fired on infantry".into()),
+                Some(true) => Outcome::Success,
+                None => Outcome::Pending,
+            }
         };
         let infantry_dead = || {
             expect.infantry.iter().all(|i| {
@@ -780,11 +754,7 @@ mod test {
                     Outcome::Pending
                 }
             }
-            TestCase::TankHeOnInfantry => match he_on_infantry_before_ap() {
-                Some(false) => Outcome::Failure("AP shell fired on infantry".into()),
-                Some(true) => Outcome::Success,
-                None => Outcome::Pending,
-            },
+            TestCase::TankHeOnInfantry => he_on_infantry_before_ap(),
             TestCase::TankGunEmptiesThenCannon => {
                 // Compare client states only: server explosions are tracked before the client
                 // receives the gun last rounds update (at high speed, the cannon aim and the
@@ -792,11 +762,7 @@ mod test {
                 if expect.cannon_fired(tank) && !expect.gunner_gun_empty(tank) {
                     Outcome::Failure("cannon fired while gunner gun has rounds".into())
                 } else {
-                    match he_on_infantry_before_ap() {
-                        Some(false) => Outcome::Failure("AP shell fired on infantry".into()),
-                        Some(true) => Outcome::Success,
-                        None => Outcome::Pending,
-                    }
+                    he_on_infantry_before_ap()
                 }
             }
             TestCase::TankVsTankAndInfantry => {
@@ -866,14 +832,7 @@ mod test {
             Outcome::Pending => false,
         };
 
-        let mut since = SUCCESS_SINCE.lock().unwrap();
-        *since = match (success, *since) {
-            (true, None) => Some(Instant::now()),
-            (true, Some(since)) => Some(since),
-            (false, _) => None,
-        };
-
-        if since.is_some_and(|since| since.elapsed().as_secs_f32() > 1. / speed) {
+        if SUCCESS_HOLD.lock().unwrap().held(success, 1. / speed) {
             println!("✅ SUCCESS ! ({:?})", args.case);
             commands.write_message(bevy::app::AppExit::from_code(0));
         } else if game.started.elapsed() > timeout {

@@ -187,7 +187,7 @@ fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
                 let speed = w.speed();
 
                 // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
-                let timeout = timeout.div_f32(speed).max(Duration::from_secs(5));
+                let timeout = utils::real(timeout, speed, Duration::from_secs(5));
 
                 if individuals.iter().any(|status| status.0 == expected_status) {
                     status_as_expected_since.get_or_insert_with(Instant::now);

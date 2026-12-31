@@ -16,12 +16,14 @@ pub fn main() -> anyhow::Result<()> {
 
     let world = PathBuf::from("maps/world1");
     let mod_ = PathBuf::from("mods/tests1");
+    let loaded = Loaded::new(&mod_, &world)?;
+    let tiles = loaded.tiles(&loaded.w)?;
     let Loaded {
         mod_: mod__,
         map,
         w,
         ..
-    } = Loaded::new(&mod_, &world)?;
+    } = loaded;
     let roots = oc_root::files::Roots::in_place(
         &PathBuf::from("mods"),
         &PathBuf::from("examples"),
@@ -29,8 +31,7 @@ pub fn main() -> anyhow::Result<()> {
     )?;
     roots.ensure_server_dirs()?;
     let static_ = StaticSource::Remote(32000);
-    let snapshot =
-        SnapshotBuilder::fight(map.tiles(&w, &mod__)?, vec![], vec![]).build(w.clone(), &mod__)?;
+    let snapshot = SnapshotBuilder::fight(tiles, vec![], vec![]).build(w.clone(), &mod__)?;
     let config = ServerConfig::builder()
         .world(world.clone())
         .mod_(mod_.clone())

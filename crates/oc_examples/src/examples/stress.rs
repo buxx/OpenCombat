@@ -18,7 +18,7 @@ use oc_root::{
     side::Side,
 };
 use oc_world::support::SupportType;
-use tests::{individual::TestIndividual, squad::TestSquad};
+use tests::squad::TestSquad;
 // WARNING: AI generated module
 
 const MOD: &str = "mods/std1";
@@ -103,17 +103,14 @@ fn battalions(w: &WorldConfig, mod_: &Mod, squads_by_side: usize) -> (Vec<Indivi
             let first = individuals.len();
             for k in 0..INDIVIDUALS_BY_SQUAD {
                 individuals.push(
-                    TestIndividual::builder()
-                        .side(side)
-                        .position(WorldVec3::new(
-                            position.x + k as f32 * MEMBERS_GAP,
-                            position.y,
-                            0.,
-                        ))
-                        .weapons(utils::armed(mod_, WEAPON))
-                        .magazines(spare_magazines.clone())
-                        .build()
-                        .make(w),
+                    utils::armed_soldier(
+                        w,
+                        mod_,
+                        side,
+                        WorldVec3::new(position.x + k as f32 * MEMBERS_GAP, position.y, 0.),
+                        WEAPON,
+                    )
+                    .with_magazines(spare_magazines.clone()),
                 );
             }
 

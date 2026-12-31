@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use clap::Parser;
 use oc_ai::AiKind;
 use oc_individual::{Individual, squad::Squad};
-use oc_mod::{Mod, illustration::IllustrationIndex};
+use oc_mod::Mod;
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
 use oc_root::{WorldConfig, geo::WorldVec2, side::Side};
@@ -88,7 +88,10 @@ pub fn main() -> Result<(), anyhow::Error> {
         .mute(args.test);
 
     #[cfg(feature = "test")]
-    let example = example.install(Box::new(install));
+    let example = {
+        let test = args.test;
+        example.install(Box::new(move |app| install(app, test)))
+    };
 
     example.build().run()?;
 
@@ -118,15 +121,7 @@ fn individuals(w: &WorldConfig, mod_: &Mod, tiles: &[Tile]) -> Vec<Individual> {
         .make(w);
     let rifleman =
         |position: [f32; 2]| utils::armed_soldier(w, mod_, Side::A, ground(position), RIFLE);
-    let crew = &mod_.vehicle_from_name(TANK_TYPE).unwrap().crew;
-    let crew = crew.iter().map(|role| {
-        TestIndividual::builder()
-            .side(Side::B)
-            .position(ground(TANK))
-            .build()
-            .make(w)
-            .with_embarked(Some((VehicleIndex(0), *role)))
-    });
+    let crew = utils::full_crew(w, mod_, TANK_TYPE, Side::B, ground(TANK), VehicleIndex(0));
 
     [gunner, rifleman(ASSISTANT), rifleman(SPOTTER)]
         .into_iter()
@@ -143,22 +138,19 @@ fn squads(individuals: &[Individual]) -> Vec<Squad> {
 }
 
 fn tank(w: &WorldConfig, mod_: &Mod, tiles: &[Tile]) -> Vehicle {
-    Vehicle::new(
+    utils::vehicle(
         mod_,
         Side::B,
-        mod_.vehicle_from_name(TANK_TYPE).unwrap().index(),
-        IllustrationIndex(0),
+        TANK_TYPE,
         utils::on_ground(w, tiles, WorldVec2::from(TANK)),
-        vec![],
         Direction::WEST,
         Some(Direction::WEST),
     )
 }
 
 #[cfg(feature = "test")]
-fn install(app: &mut bevy::app::App) {
-    let args = Args::parse_from(crate::args());
-    if args.test {
+fn install(app: &mut bevy::app::App, test: bool) {
+    if test {
         app.add_systems(Update, check);
     }
 }

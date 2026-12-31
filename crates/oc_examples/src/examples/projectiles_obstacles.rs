@@ -8,7 +8,7 @@ use std::{
 use crate::{
     logging, run,
     snapshot::SnapshotBuilder,
-    utils::{self, Firing, Loaded, armed_soldier, direction, soldier},
+    utils::{self, Firing, Loaded, armed_soldier, direction, side_squad, soldier},
 };
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
@@ -177,40 +177,30 @@ fn individuals_and_squads(
     weapons: &Weapons,
 ) -> (Vec<Individual>, Vec<Squad>) {
     match args.case {
-        TestCase::IndividualShotTraverseVolume => (
-            vec![
+        TestCase::IndividualShotTraverseVolume => {
+            let individuals = vec![
                 armed_soldier(w, mod_, Side::A, [123., 127., 0.], weapons.burst),
                 soldier(w, Side::B, [180., 125., 0.]),
-            ],
-            vec![
-                TestSquad::builder()
-                    .side(Side::A)
-                    .position([123., 127.].into())
-                    .members(vec![IndividualIndex(0)])
-                    // Wall hides soldier B: suppress his position (engage needs visibility)
-                    .orders(vec![Order::Suppress([180., 125.].into())])
-                    .build()
-                    .make(),
-                TestSquad::builder()
-                    .side(Side::B)
-                    .position([180., 125.].into())
-                    .members(vec![IndividualIndex(1)])
-                    .build()
-                    .make(),
-            ],
-        ),
-        TestCase::IndividualShotBlockedByVolume => (
-            vec![
+            ];
+            let squads = vec![
+                // Wall hides soldier B: suppress his position (engage needs visibility)
+                side_squad(
+                    &individuals,
+                    &[0],
+                    vec![Order::Suppress([180., 125.].into())],
+                ),
+                side_squad(&individuals, &[1], vec![]),
+            ];
+            (individuals, squads)
+        }
+        TestCase::IndividualShotBlockedByVolume => {
+            let individuals = vec![
                 soldier(w, Side::A, [123., 127., 0.]),
                 armed_soldier(w, mod_, Side::B, [245., 125., 19.5], weapons.burst),
-            ],
-            vec![
-                TestSquad::builder()
-                    .side(Side::A)
-                    .position([123., 127.].into())
-                    .members(vec![IndividualIndex(0)])
-                    .build()
-                    .make(),
+            ];
+            let squads = vec![
+                side_squad(&individuals, &[0], vec![]),
+                // Squad is not on its member position
                 TestSquad::builder()
                     .side(Side::B)
                     .position([195., 125.].into())
@@ -219,8 +209,9 @@ fn individuals_and_squads(
                     .orders(vec![Order::Suppress([123., 127.].into())])
                     .build()
                     .make(),
-            ],
-        ),
+            ];
+            (individuals, squads)
+        }
         _ => (vec![], vec![]),
     }
 }
@@ -233,10 +224,11 @@ fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
     if args.test {
         let case = args.case;
         // Timeout counts from projectiles firing, not app start (loading duration varies)
-        app.init_resource::<IngameStart>()
-            .add_observer(|_: On<FirstIngameEnter>, mut start: ResMut<IngameStart>| {
+        app.init_resource::<IngameStart>().add_observer(
+            |_: On<FirstIngameEnter>, mut start: ResMut<IngameStart>| {
                 start.0 = Some(Instant::now());
-            });
+            },
+        );
         app.add_systems(
             Update,
             move |mut commands: Commands, start: Res<IngameStart>, g: Res<GameConfig>| {
@@ -248,7 +240,7 @@ fn install(app: &mut bevy::app::App, args: &Args, projectiles: Vec<ToServer>) {
                     _ => Duration::from_secs(5),
                 };
                 // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
-                let timeout = timeout.div_f32(g.w.speed()).max(Duration::from_secs(1));
+                let timeout = utils::real(timeout, g.w.speed(), Duration::from_secs(1));
                 if start.elapsed() > timeout {
                     commands.write_message(bevy::app::AppExit::from_code(0));
                 }

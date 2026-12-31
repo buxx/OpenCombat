@@ -23,7 +23,6 @@ use oc_utils::let_some;
 #[cfg(feature = "test")]
 use oc_world::interior::Interior;
 use oc_world::tile::Tile;
-use tests::squad::TestSquad;
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
@@ -218,7 +217,7 @@ impl Case {
             .last()
             .map(|e| e.0)
             .unwrap_or_default();
-        last + Duration::from_secs(5).div_f32(speed).max(MIN_TEST_DURATION)
+        last + utils::real(Duration::from_secs(5), speed, MIN_TEST_DURATION)
     }
 
     fn expect_dead(&self) -> bool {
@@ -347,17 +346,10 @@ fn squads(
         | Case::OutsideExplosionNotProtected
         | Case::NearExplosionProtectedInBunker
         | Case::TrenchOutsideExplosionProtected
-        | Case::TrenchInsideExplosionNotProtected => vec![
-            TestSquad::builder()
-                .position(individuals.first().unwrap().position.into())
-                .members(
-                    (0..individuals.len() as u64)
-                        .map(oc_individual::IndividualIndex)
-                        .collect(),
-                )
-                .build()
-                .make(),
-        ],
+        | Case::TrenchInsideExplosionNotProtected => {
+            let members: Vec<_> = (0..individuals.len() as u64).collect();
+            vec![utils::squad(individuals, &members, vec![])]
+        }
         _ => unreachable!(),
     }
 }
@@ -509,11 +501,10 @@ fn test_interior_visibility(
     let timeout = match *case {
         Case::Enter | Case::Out => Duration::from_secs(10),
         _ => return,
-    }
-    .div_f32(speed)
+    };
     // Success is detected as soon as it happens: a large minimal timeout does not slow down the
     // test, and let time to (maybe slow) app start and rendering
-    .max(Duration::from_secs(15));
+    let timeout = utils::real(timeout, speed, Duration::from_secs(15));
 
     if match *case {
         Case::Enter => query.iter().any(|(_, v)| matches!(v, Visibility::Visible)),
@@ -552,7 +543,7 @@ mod floors {
     use oc_root::{WorldConfig, geo::WorldVec2, physics::Meters, side::Side, utils::Frequency};
     use oc_utils::d2::Direction;
     use oc_world::tile::Tile;
-    use tests::{individual::TestIndividual, squad::TestSquad};
+    use tests::individual::TestIndividual;
 
     use super::Case;
     use crate::utils;
@@ -624,13 +615,8 @@ mod floors {
                 .find(|m| m.name() == MAGAZINE)
                 .unwrap()
                 .index();
-            TestIndividual::builder()
-                .side(Side::A)
-                .position(at(position))
-                .weapons(utils::armed(mod_, WEAPON))
-                .magazines(vec![magazine; MAGAZINES])
-                .build()
-                .make(w)
+            utils::armed_soldier(w, mod_, Side::A, at(position), WEAPON)
+                .with_magazines(vec![magazine; MAGAZINES])
         };
 
         match case {
@@ -679,13 +665,7 @@ mod floors {
                     (_, Behavior::Hide(direction)) => vec![Order::Hide(*direction)],
                     _ => vec![],
                 };
-                TestSquad::builder()
-                    .side(individual.side)
-                    .position(individual.position.into())
-                    .members(vec![IndividualIndex(i as u64)])
-                    .orders(orders)
-                    .build()
-                    .make()
+                utils::side_squad(individuals, &[i as u64], orders)
             })
             .collect()
     }
@@ -718,9 +698,7 @@ mod floors {
 
     /// Delay after which collapse explosion is fired, then after which the move order is given
     fn collapse_delay(speed: f32) -> Duration {
-        Duration::from_secs(2)
-            .div_f32(speed)
-            .max(Duration::from_millis(500))
+        utils::real(Duration::from_secs(2), speed, Duration::from_millis(500))
     }
 
     /// Destroy the floor under individual 0, then order it to move a bit
@@ -828,13 +806,10 @@ mod floors {
         let timeout = match case {
             Case::UpperFloorOccupantCanBeShot => Duration::from_secs(120),
             _ => Duration::from_secs(30),
-        }
-        .div_f32(speed)
-        .max(Duration::from_secs(30));
+        };
+        let timeout = utils::real(timeout, speed, Duration::from_secs(30));
         // Time to observe an expected invisibility (or a stable height)
-        let observe = Duration::from_secs(3)
-            .div_f32(speed)
-            .max(Duration::from_secs(2));
+        let observe = utils::real(Duration::from_secs(3), speed, Duration::from_secs(2));
 
         let position = individual.position;
         let ground = world

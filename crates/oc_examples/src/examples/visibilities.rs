@@ -29,12 +29,7 @@ use oc_individual::order::Order;
 use oc_mod::shell::ShellIndex;
 #[cfg(feature = "test")]
 use oc_root::Wcfg;
-use oc_root::{
-    WorldConfig,
-    geo::{WorldVec2, WorldVec3},
-    side::Side,
-    utils::Frequency,
-};
+use oc_root::{WorldConfig, geo::WorldVec2, side::Side, utils::Frequency};
 use oc_utils::d2::Direction;
 #[cfg(any(feature = "test", feature = "debug"))]
 use oc_utils::let_some;
@@ -201,13 +196,8 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
         TestCase::EnnemyVisibleAfterShot => {
             return vec![
                 utils::armed_soldier(w, mod_, Side::A, [120., 224., 0.], WEAPON),
-                tests::individual::TestIndividual::builder()
-                    .side(Side::B)
-                    .position(WorldVec3::new(387., 198., 0.))
-                    .weapons(utils::armed(mod_, WEAPON))
-                    .magazines(vec![magazine(mod_); ENNEMY_MAGAZINES])
-                    .build()
-                    .make(w),
+                utils::armed_soldier(w, mod_, Side::B, [387., 198., 0.], WEAPON)
+                    .with_magazines(vec![magazine(mod_); ENNEMY_MAGAZINES]),
             ];
         }
     };
@@ -389,9 +379,7 @@ fn order_suppress(
 }
 
 fn explosion_delay(speed: f32) -> Duration {
-    Duration::from_secs(2)
-        .div_f32(speed)
-        .max(MIN_EXPLOSION_DELAY)
+    utils::real(Duration::from_secs(2), speed, MIN_EXPLOSION_DELAY)
 }
 
 /// Destroy the walls
@@ -448,7 +436,7 @@ fn test_tracker(
     let_some!(w = &w.0, return);
     let speed = w.speed();
     // Ensure a minimal timeout to let time to bevy to make "network" exchange with server
-    let mut timeout = args.timeout().div_f32(speed).max(MIN_TIMEOUT);
+    let mut timeout = utils::real(args.timeout(), speed, MIN_TIMEOUT);
     if matches!(args.case, TestCase::AlteredWall) {
         // Let time to see the effect of the explosion
         timeout = timeout.max(explosion_delay(speed) + Duration::from_secs(2));

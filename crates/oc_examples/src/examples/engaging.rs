@@ -47,7 +47,6 @@ use oc_utils::{let_some, true_};
 use oc_vehicle::{Vehicle, VehicleIndex};
 use tests::{
     individual::TestIndividual,
-    squad::TestSquad,
     weapons::{TestWeapon, TestWeapons},
 };
 
@@ -276,13 +275,8 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, args: &Args) -> Vec<oc_indiv
         TestCase::SuppressFire => {
             let magazine = mod_.magazine_from_name("Magazine1").unwrap().index();
             vec![
-                TestIndividual::builder()
-                    .side(Side::A)
-                    .position(WorldVec3::new(104., 311., 0.))
-                    .weapons(utils::armed(mod_, "Weapon3"))
-                    .magazines(vec![magazine; SUPPRESS_FIRE_MAGAZINES])
-                    .build()
-                    .make(w),
+                armed(Side::A, [104., 311., 0.], "Weapon3")
+                    .with_magazines(vec![magazine; SUPPRESS_FIRE_MAGAZINES]),
             ]
         }
         TestCase::Hedge => vec![
@@ -401,15 +395,8 @@ fn tank_crew(
     mod_: &oc_mod::Mod,
     position: [f32; 2],
 ) -> Vec<oc_individual::Individual> {
-    mod_.vehicle_from_name(AT_TANK_TYPE)
-        .unwrap()
-        .crew
-        .iter()
-        .map(|role| {
-            soldier(w, Side::B, [position[0], position[1], 0.])
-                .with_embarked(Some((VehicleIndex(0), *role)))
-        })
-        .collect()
+    let position = [position[0], position[1], 0.];
+    utils::full_crew(w, mod_, AT_TANK_TYPE, Side::B, position, VehicleIndex(0))
 }
 
 fn vehicles(
@@ -427,14 +414,11 @@ fn vehicles(
                 TestCase::EngageLostTankWithBazookaTeam => (BT_LOST_TANK, Direction::NORTH),
                 _ => (AT_TANK, Direction::SOUTH),
             };
-            let type_ = mod_.vehicle_from_name(AT_TANK_TYPE).unwrap();
-            vec![Vehicle::new(
+            vec![utils::vehicle(
                 mod_,
                 Side::B,
-                type_.index(),
-                oc_mod::illustration::IllustrationIndex(0),
+                AT_TANK_TYPE,
                 utils::on_ground(w, tiles, WorldVec2::from(position)),
-                vec![],
                 direction,
                 Some(direction),
             )]
@@ -497,34 +481,18 @@ fn squads(
             squad(individuals, &[2], vec![]),
         ],
         TestCase::EngageTankWithAntiTank => {
-            let crew: Vec<_> = (1..individuals.len() as u64)
-                .map(oc_individual::IndividualIndex)
-                .collect();
+            let crew: Vec<_> = (1..individuals.len() as u64).collect();
             vec![
                 squad(individuals, &[0], vec![]),
-                TestSquad::builder()
-                    .side(Side::B)
-                    .position(WorldVec2::from(AT_TANK))
-                    .members(crew)
-                    .orders(vec![])
-                    .build()
-                    .make(),
+                utils::side_squad(individuals, &crew, vec![]),
             ]
         }
         TestCase::EngageTankOrderWithBazookaTeam => {
-            let crew: Vec<_> = (2..individuals.len() as u64)
-                .map(oc_individual::IndividualIndex)
-                .collect();
+            let crew: Vec<_> = (2..individuals.len() as u64).collect();
             vec![
                 // Engage order is given during the game (see `give_engage_order`)
                 squad(individuals, &[0, 1], vec![]),
-                TestSquad::builder()
-                    .side(Side::B)
-                    .position(WorldVec2::from(BT_TANK))
-                    .members(crew)
-                    .orders(vec![])
-                    .build()
-                    .make(),
+                utils::side_squad(individuals, &crew, vec![]),
             ]
         }
         TestCase::MortarTeam => vec![
@@ -532,20 +500,15 @@ fn squads(
             squad(individuals, &[2], vec![]),
         ],
         TestCase::EngageLostTankWithBazookaTeam => {
-            let crew: Vec<_> = (2..individuals.len() as u64)
-                .map(oc_individual::IndividualIndex)
-                .collect();
+            let crew: Vec<_> = (2..individuals.len() as u64).collect();
+            let destination = WorldVec2::from(BT_LOST_TANK_DESTINATION);
             vec![
-                squad(individuals, &[0, 1], vec![Order::Engage(crew[0])]),
-                TestSquad::builder()
-                    .side(Side::B)
-                    .position(WorldVec2::from(BT_LOST_TANK))
-                    .members(crew)
-                    .orders(vec![Order::MoveTo(WorldVec2::from(
-                        BT_LOST_TANK_DESTINATION,
-                    ))])
-                    .build()
-                    .make(),
+                squad(
+                    individuals,
+                    &[0, 1],
+                    vec![Order::Engage(oc_individual::IndividualIndex(crew[0]))],
+                ),
+                utils::side_squad(individuals, &crew, vec![Order::MoveTo(destination)]),
             ]
         }
     }
@@ -705,7 +668,7 @@ fn test_tracker(
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
     // Success is detected as soon as it happens: a large minimal timeout does not slow down tests,
     // and let time to (maybe slow) rendering and "network" exchange with server
-    let timeout = args.timeout().div_f32(speed).max(Duration::from_secs(30));
+    let timeout = utils::real(args.timeout(), speed, Duration::from_secs(30));
     if game.started.elapsed() > timeout
         || state
             .success

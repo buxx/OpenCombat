@@ -335,7 +335,7 @@ fn end_when_success_or_timeout(
         | TestCase::ThrowGrenadeWhenEnnemyNear => Duration::from_secs(10),
         _ => Duration::from_secs(2),
     };
-    let timeout = timeout.div_f32(speed).max(min_timeout);
+    let timeout = utils::real(timeout, speed, min_timeout);
 
     let timeout = game.started.elapsed() > timeout;
     let mut move_done = MOVE_DONE.lock().unwrap();
@@ -528,9 +528,7 @@ fn stunned_test(mut commands: Commands, test: Res<StunnedTest>, game: Res<Game>,
         None => {}
     }
 
-    let timeout = Duration::from_secs(20)
-        .div_f32(w.speed())
-        .max(Duration::from_secs(5));
+    let timeout = utils::real(Duration::from_secs(20), w.speed(), Duration::from_secs(5));
     if game.started.elapsed() > timeout {
         eprintln!("❌ Timeout reached ! Step {:?} not reached", test.step);
         commands.write_message(bevy::app::AppExit::from_code(1));

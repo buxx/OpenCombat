@@ -112,7 +112,7 @@ fn check(
         println!("✅ A fighter was killed in hand to hand combat");
         SUCCESS.store(true, Ordering::Relaxed);
     }
-    if dead || game.started.elapsed() > TIMEOUT.div_f32(speed).max(Duration::from_secs(10)) {
+    if dead || game.started.elapsed() > utils::real(TIMEOUT, speed, Duration::from_secs(10)) {
         *exiting = true;
         commands.write_message(bevy::app::AppExit::from_code(0));
     }

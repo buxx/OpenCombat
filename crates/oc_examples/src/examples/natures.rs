@@ -97,13 +97,9 @@ fn individuals(w: &WorldConfig, mod_: &Mod, args: &Args) -> Vec<Individual> {
                         .make(w)
                 })
                 .chain(B_X_OFFSETS.into_iter().map(|offset| {
-                    TestIndividual::builder()
-                        .side(Side::B)
-                        .position([A_POSITIONS[0][0] + offset, b_y, 0.].into())
-                        .weapons(utils::armed(mod_, WEAPON))
-                        .magazines(vec![magazine; B_SPARE_MAGAZINES])
-                        .build()
-                        .make(w)
+                    let position = [A_POSITIONS[0][0] + offset, b_y, 0.];
+                    utils::armed_soldier(w, mod_, Side::B, position, WEAPON)
+                        .with_magazines(vec![magazine; B_SPARE_MAGAZINES])
                 }))
                 .collect()
         }

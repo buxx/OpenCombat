@@ -16,6 +16,8 @@ use std::{path::PathBuf, sync::atomic::AtomicBool};
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
 
+#[cfg(feature = "test")]
+use crate::utils::Outcome;
 use crate::{
     logging, run,
     snapshot::SnapshotBuilder,
@@ -280,13 +282,8 @@ fn individuals(w: &WorldConfig, mod_: &oc_mod::Mod, case: TestCase) -> Vec<Indiv
         _ => primary,
     };
     let bearer = |position: [f32; 3], bombs: usize| {
-        TestIndividual::builder()
-            .side(Side::A)
-            .position(WorldVec3::from(position))
-            .weapons(utils::armed(mod_, assistant_primary))
-            .magazines(vec![bomb; bombs])
-            .build()
-            .make(w)
+        utils::armed_soldier(w, mod_, Side::A, position, assistant_primary)
+            .with_magazines(vec![bomb; bombs])
     };
     let enemy = |position: [f32; 3]| utils::soldier(w, Side::B, position);
     let friend = |position: [f32; 3]| utils::soldier(w, Side::A, position);
@@ -407,15 +404,14 @@ struct State {
     magazines: HashMap<IndividualIndex, Vec<(Instant, usize)>>,
     /// Case step (see `tracking`)
     step: u8,
-    /// Instant when the current step began
-    step_at: Option<Instant>,
+    /// Gunner bombs leaving the mortar and explosions, as tracked by the server
+    server: ServerEvents,
 }
 
 #[cfg(feature = "test")]
 impl State {
     fn next_step(&mut self) {
         self.step += 1;
-        self.step_at = Some(Instant::now());
         tracing::debug!(name = "mortars-step", step = self.step);
     }
 
@@ -454,12 +450,8 @@ fn setup(mut state: ResMut<State>) {
 fn on_set_weapons(event: On<SetWeaponsEvent>, mut state: ResMut<State>) {
     oc_utils::true_!(event.0 == I_GUNNER, return);
     let_some!(mortar = event.1.support.clone(), return);
-    let was_filled = state
-        .mortar
-        .last()
-        .map(|(_, w)| w.filled.is_some())
-        .unwrap_or(true);
-    if was_filled && mortar.filled.is_none() && mortar.deployed {
+    let was_filled = state.mortar.last().map(|(_, w)| w.filled.is_some());
+    if bomb_fired(was_filled, &mortar) {
         tracing::debug!(name = "mortars-fire", count = state.fires.len() + 1);
         state.fires.push(Instant::now());
     }
@@ -512,11 +504,7 @@ fn test_tracker(
     oc_utils::true_!(!*exiting, return);
     let speed = w.0.as_ref().map(|w| w.speed()).unwrap_or(1.0);
     // Large minimal timeout: success is detected as soon as it happens
-    let timeout = args
-        .case
-        .timeout()
-        .div_f32(speed)
-        .max(Duration::from_secs(30));
+    let timeout = utils::real(args.case.timeout(), speed, Duration::from_secs(30));
     let timed_out = game.started.elapsed() > timeout;
     let succeeded = state
         .success
@@ -561,31 +549,45 @@ impl From<&State> for Summary {
     }
 }
 
-/// Server (real) instants of the gunner bombs leaving the mortar (mortar emptied while deployed)
-/// and of explosions
+/// A gunner bomb left the mortar: mortar emptied while deployed. `was_filled` is whether the mortar
+/// was filled at its previous update (`None` if no previous update).
 #[cfg(feature = "test")]
-fn server_fires_and_explosions(
-    tracker: &oc_world_server::tracker::Tracker,
-) -> (Vec<Instant>, Vec<Instant>) {
-    let tracker = tracker.take();
-    let mut was_filled = true;
-    let mut fires = vec![];
-    for (at, _, weapons) in tracker.weapons.iter().filter(|(_, i, _)| *i == I_GUNNER) {
-        let_some!(mortar = &weapons.support, continue);
-        if was_filled && mortar.filled.is_none() && mortar.deployed {
-            fires.push(*at);
-        }
-        was_filled = mortar.filled.is_some();
-    }
-    let explosions = tracker.explosions_at.iter().map(|(at, _)| *at).collect();
-    (fires, explosions)
+fn bomb_fired(was_filled: Option<bool>, mortar: &oc_individual::Weapon) -> bool {
+    was_filled.unwrap_or(true) && mortar.filled.is_none() && mortar.deployed
+}
+
+/// Server (real) instants of the gunner bombs leaving the mortar and of explosions, read from the
+/// server tracker
+#[cfg(feature = "test")]
+#[derive(Debug, Default)]
+struct ServerEvents {
+    fires: Vec<Instant>,
+    explosions: Vec<Instant>,
+    /// Whether the gunner mortar was filled at its last read update
+    was_filled: Option<bool>,
+    /// Count of tracker weapons and explosions entries already read
+    weapons_read: usize,
+    explosions_read: usize,
 }
 
 #[cfg(feature = "test")]
-enum Verdict {
-    Pending,
-    Success,
-    Failure(String),
+impl ServerEvents {
+    /// Read tracker entries added since the previous read
+    fn update(&mut self, tracker: &oc_world_server::tracker::Tracker) {
+        let tracker = tracker.take();
+        for (at, i, weapons) in &tracker.weapons[self.weapons_read..] {
+            oc_utils::true_!(*i == I_GUNNER, continue);
+            let_some!(mortar = &weapons.support, continue);
+            if bomb_fired(self.was_filled, mortar) {
+                self.fires.push(*at);
+            }
+            self.was_filled = Some(mortar.filled.is_some());
+        }
+        self.weapons_read = tracker.weapons.len();
+        self.explosions
+            .extend_from_slice(&tracker.explosions_at[self.explosions_read..]);
+        self.explosions_read = tracker.explosions_at.len();
+    }
 }
 
 /// Values needed by cases checks
@@ -601,7 +603,11 @@ struct Context<'a> {
 impl Context<'_> {
     /// Real duration of `seconds` of game time
     fn game(&self, seconds: f32) -> Duration {
-        Duration::from_secs_f32(seconds / self.w.speed())
+        utils::real(
+            Duration::from_secs_f32(seconds),
+            self.w.speed(),
+            Duration::ZERO,
+        )
     }
 
     fn mortar(&self) -> &oc_mod::weapons::IndexedWeapon {
@@ -665,23 +671,23 @@ fn tracking(
     let elapsed =
         |at: Option<Instant>, seconds: f32| at.is_some_and(|at| at.elapsed() >= ctx.game(seconds));
 
-    let verdict = match args.case {
+    let outcome = match args.case {
         TestCase::ReloadFromAssistant => {
             let taken = ASSISTANT_BOMBS - state.min_magazines(I_ASSISTANT, ASSISTANT_BOMBS);
             match state.explosions.len() >= 3 && taken >= 3 {
-                true => Verdict::Success,
-                false => Verdict::Pending,
+                true => Outcome::Success,
+                false => Outcome::Pending,
             }
         }
         TestCase::NoAssistantNoReload => {
             if state.fires.len() > 1 {
-                Verdict::Failure(format!("{} bombs fired", state.fires.len()))
+                Outcome::Failure(format!("{} bombs fired", state.fires.len()))
             } else if state.explosions.len() == 1
                 && elapsed(state.explosions.first().map(|e| e.0), 10.)
             {
-                Verdict::Success
+                Outcome::Success
             } else {
-                Verdict::Pending
+                Outcome::Pending
             }
         }
         TestCase::AssistantDiesMidFire => {
@@ -691,7 +697,7 @@ fn tracking(
                 state.next_step();
             }
             match state.deaths.get(&I_ASSISTANT).copied() {
-                None => Verdict::Pending,
+                None => Outcome::Pending,
                 Some(death) => {
                     let after = state.fires.iter().filter(|f| **f > death).count();
                     let given = state
@@ -700,15 +706,15 @@ fn tracking(
                         .is_some_and(|c| c.iter().any(|(at, _)| *at > death));
                     let last = state.fires.last().copied().unwrap_or(death).max(death);
                     if after > 1 {
-                        Verdict::Failure(format!("{after} bombs fired after assistant death"))
+                        Outcome::Failure(format!("{after} bombs fired after assistant death"))
                     } else if given {
-                        Verdict::Failure("bomb taken from the dead assistant".to_string())
+                        Outcome::Failure("bomb taken from the dead assistant".to_string())
                     } else if state.deaths.contains_key(&I_GUNNER) {
-                        Verdict::Failure("gunner is dead".to_string())
+                        Outcome::Failure("gunner is dead".to_string())
                     } else if elapsed(Some(last), 10.) {
-                        Verdict::Success
+                        Outcome::Success
                     } else {
-                        Verdict::Pending
+                        Outcome::Pending
                     }
                 }
             }
@@ -719,11 +725,11 @@ fn tracking(
                 .iter()
                 .any(|(_, m)| m.deployed || m.setup.0 > 0.0);
             if !state.explosions.is_empty() || mortar_used {
-                Verdict::Failure("mortar used under its minimum range".to_string())
+                Outcome::Failure("mortar used under its minimum range".to_string())
             } else if state.bullet_shooters.contains(&I_GUNNER) && elapsed(state.start, 15.) {
-                Verdict::Success
+                Outcome::Success
             } else {
-                Verdict::Pending
+                Outcome::Pending
             }
         }
         TestCase::ImpactDelay => {
@@ -738,7 +744,8 @@ fn tracking(
             let margin = ctx.game(0.25);
             let min = expected.saturating_sub(w.individual_tick().interval() + margin);
             let max = expected + margin;
-            let (fires, explosions) = server_fires_and_explosions(&tracker.0);
+            state.server.update(&tracker.0);
+            let (fires, explosions) = (&state.server.fires, &state.server.explosions);
             let failure = fires.iter().zip(explosions.iter()).find_map(|(fire, explosion)| {
                 let measured = explosion.saturating_duration_since(*fire);
                 tracing::debug!(name = "mortars-flight", measured = ?measured, expected = ?expected);
@@ -747,9 +754,9 @@ fn tracking(
                 })
             });
             match failure {
-                Some(failure) => Verdict::Failure(failure),
-                None if explosions.len() >= 3 => Verdict::Success,
-                None => Verdict::Pending,
+                Some(failure) => Outcome::Failure(failure),
+                None if explosions.len() >= 3 => Outcome::Success,
+                None => Outcome::Pending,
             }
         }
         TestCase::SuppressOrderOnPosition | TestCase::SuppressIgnoresFriendGuard => {
@@ -758,9 +765,9 @@ fn tracking(
                 _ => WorldVec3::from(NEAR_ENEMY).to_vec2(),
             };
             match ctx.explosions_around(&state, target) {
-                Some(failure) => Verdict::Failure(failure),
-                None if state.explosions.len() >= 3 => Verdict::Success,
-                None => Verdict::Pending,
+                Some(failure) => Outcome::Failure(failure),
+                None if state.explosions.len() >= 3 => Outcome::Success,
+                None => Outcome::Pending,
             }
         }
         TestCase::EngageHiddenTarget => {
@@ -773,17 +780,17 @@ fn tracking(
                 .iter()
                 .any(|(_, p)| p.distance(target) > clear);
             match ctx.explosions_around(&state, target) {
-                Some(failure) => Verdict::Failure(failure),
-                None if state.explosions.len() >= 5 && scattered => Verdict::Success,
-                None => Verdict::Pending,
+                Some(failure) => Outcome::Failure(failure),
+                None if state.explosions.len() >= 5 && scattered => Outcome::Success,
+                None => Outcome::Pending,
             }
         }
         TestCase::AutoRefusedNearFriend => {
             let target = ctx.position(IndividualIndex(4), FAR_ENEMY);
             match ctx.explosions_around(&state, target) {
-                Some(failure) => Verdict::Failure(failure),
-                None if state.explosions.len() >= 3 => Verdict::Success,
-                None => Verdict::Pending,
+                Some(failure) => Outcome::Failure(failure),
+                None if state.explosions.len() >= 3 => Outcome::Success,
+                None => Outcome::Pending,
             }
         }
         TestCase::MoveUndeploysAndResetsSetup => move_undeploys(&state, &ctx),
@@ -800,28 +807,28 @@ fn tracking(
                 _ => false,
             };
             match state.explosions.len() >= 3 && followed {
-                true => Verdict::Success,
-                false => Verdict::Pending,
+                true => Outcome::Success,
+                false => Outcome::Pending,
             }
         }
         TestCase::Grw34ReserveAssistant => {
             let first = state.min_magazines(I_ASSISTANT, GRW_FIRST_BEARER_BOMBS);
             let reserve = state.min_magazines(I_RESERVE, ASSISTANT_BOMBS);
             match first == 0 && reserve < ASSISTANT_BOMBS && state.explosions.len() >= 4 {
-                true => Verdict::Success,
-                false => Verdict::Pending,
+                true => Outcome::Success,
+                false => Outcome::Pending,
             }
         }
     };
 
-    match verdict {
-        Verdict::Pending => {}
-        Verdict::Success => {
+    match outcome {
+        Outcome::Pending => {}
+        Outcome::Success => {
             tracing::info!(name = "mortars-success", state = ?Summary::from(&*state));
             state.success = Some(Instant::now());
             SUCCESS.store(true, Ordering::Relaxed);
         }
-        Verdict::Failure(failure) => {
+        Outcome::Failure(failure) => {
             tracing::error!(name = "mortars-failure", failure, state = ?Summary::from(&*state));
             state.failure = Some(failure);
             SUCCESS.store(false, Ordering::Relaxed);
@@ -834,7 +841,7 @@ fn tracking(
 /// when its progress is seen under the initial one. Bombs must not be fired before the mortar is
 /// set up again. Gunner position (on client) can be late of these events.
 #[cfg(feature = "test")]
-fn move_undeploys(state: &State, ctx: &Context) -> Verdict {
+fn move_undeploys(state: &State, ctx: &Context) -> Outcome {
     let deployed = state.mortar.iter().position(|(_, m)| m.deployed);
     let restarted = state
         .mortar
@@ -843,8 +850,8 @@ fn move_undeploys(state: &State, ctx: &Context) -> Verdict {
         .any(|(_, m)| m.setup.0 > 0.0 && m.setup.0 < MOVE_INITIAL_SETUP);
     let Some(deployed) = deployed else {
         return match state.fires.is_empty() {
-            true => Verdict::Pending,
-            false => Verdict::Failure("bomb fired before the mortar is deployed".to_string()),
+            true => Outcome::Pending,
+            false => Outcome::Failure("bomb fired before the mortar is deployed".to_string()),
         };
     };
     let deployed_at = state.mortar[deployed].0;
@@ -852,12 +859,12 @@ fn move_undeploys(state: &State, ctx: &Context) -> Verdict {
     let arrived =
         gunner.distance(WorldVec2::from(MOVE_DESTINATION)) <= 3. * ctx.w.geo_pixels_per_meters();
     if state.fires.iter().any(|f| *f < deployed_at) {
-        Verdict::Failure("bomb fired before the mortar is set up again".to_string())
+        Outcome::Failure("bomb fired before the mortar is set up again".to_string())
     } else if !restarted {
-        Verdict::Failure("mortar deployed without a new setup".to_string())
+        Outcome::Failure("mortar deployed without a new setup".to_string())
     } else if arrived && state.fires.iter().any(|f| *f >= deployed_at) {
-        Verdict::Success
+        Outcome::Success
     } else {
-        Verdict::Pending
+        Outcome::Pending
     }
 }
