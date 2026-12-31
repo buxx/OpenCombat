@@ -43,6 +43,7 @@ pub mod uuids;
 pub mod y;
 
 pub const HUD_MINIMAP_SIZE: u32 = 400;
+pub const REGION_SIZE: u64 = 1000;
 #[cfg(feature = "debug")]
 static SPEED_RAW: AtomicU32 = AtomicU32::new(10); // Will be divided by ten
 
@@ -378,8 +379,8 @@ pub struct DebugOverrides {
 
 impl WorldConfig {
     pub fn new(world_width: u64, world_height: u64) -> Self {
-        let region_width = 1000.min(world_width);
-        let region_height = 1000.min(world_height);
+        let region_width = REGION_SIZE.min(world_width);
+        let region_height = REGION_SIZE.min(world_height);
 
         let speed = 1.0;
 
@@ -608,6 +609,8 @@ impl WorldConfig {
         self.speed
     }
 
+    // FIXME BS NOW: fixed region size no ? Maybe keep for tests ?
+    /// Override [`REGION_SIZE`] (tests). A map chunk must hold a whole number of regions.
     pub fn with_region_width(mut self, value: u64) -> Self {
         self.region_width = value;
         self.regions_width = self.world_width.div_ceil(self.region_width);
@@ -616,6 +619,8 @@ impl WorldConfig {
         self
     }
 
+    // FIXME BS NOW: fixed region size no ? Maybe keep for tests ?
+    /// Override [`REGION_SIZE`] (tests). A map chunk must hold a whole number of regions.
     pub fn with_region_height(mut self, value: u64) -> Self {
         self.region_height = value;
         self.regions_height = self.world_height.div_ceil(self.region_height);

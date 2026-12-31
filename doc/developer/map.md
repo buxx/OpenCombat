@@ -30,6 +30,25 @@ A map is composed by:
 - An objet layer "spawn_zones", to indicate map split and enable/disable zones in deployment phase
 - An objet layer "flags", tu indicate placement of flags to capture
 
+## Big maps (chunks)
+
+The world is split in regions of `REGION_SIZE` (1000) tiles, border regions are smaller. A single
+`world.tmx` map must fit in one region. A bigger map is cut in chunks, one per region, laid out
+by a [Tiled world](https://doc.mapeditor.org/en/stable/manual/worlds/) file:
+
+- `world.world`: Tiled world, listing chunks and `objects.tmx` (open it in Tiled to edit the map)
+- `chunks/<x>_<y>.tmx`: tile layers of region `x`,`y`, with its background and interiors images
+- `chunks/<x>_<y>_background_image.png`, `chunks/<x>_<y>_interiors_image.png`: images of the region
+- `objects.tmx`: object layers (spawn zones, flags, places, interiors zones) of the whole map
+- other files (tilesets, `meta.toml`, minimaps) as for a single file map
+
+The server never decodes the whole background: region images are the chunks ones. To cut a single
+file map (for example made with Tiled or a map generator):
+
+```
+cargo run --release --bin world_split -- <map folder> <new map folder>
+```
+
 ## CLI helpers
 
 To help to initialize or update with recent tileset a map, you can use the `world` command:

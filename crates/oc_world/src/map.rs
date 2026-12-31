@@ -10,8 +10,6 @@ use crate::{
 
 #[derive(Clone)]
 pub struct Map {
-    background_image_path: PathBuf,
-    interiors_image_path: PathBuf,
     terrain_image_path: PathBuf,
     interiors: Vec<Interior>,
     spawn_zones: Vec<SpawnZone>,
@@ -25,8 +23,6 @@ pub struct Map {
 impl Map {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        background_image_path: PathBuf,
-        interiors_image_path: PathBuf,
         terrain_image_path: PathBuf,
         interiors: Vec<Interior>,
         spawn_zones: Vec<SpawnZone>,
@@ -37,8 +33,6 @@ impl Map {
         places: Vec<Place>,
     ) -> Self {
         Self {
-            background_image_path,
-            interiors_image_path,
             terrain_image_path,
             interiors,
             spawn_zones,
@@ -48,14 +42,6 @@ impl Map {
             flags,
             places,
         }
-    }
-
-    pub fn background_image_path(&self) -> &PathBuf {
-        &self.background_image_path
-    }
-
-    pub fn interiors_image_path(&self) -> &PathBuf {
-        &self.interiors_image_path
     }
 
     pub fn terrain_image_path(&self) -> &PathBuf {
