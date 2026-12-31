@@ -41,7 +41,6 @@ use oc_root::utils::Progress;
 use oc_root::y::V;
 use oc_utils::collections::WithIds;
 use oc_utils::d2::Direction;
-use oc_utils::d2::Xy;
 use oc_vehicle::VehicleIndex;
 
 use crate::behavior::Behavior;
@@ -212,10 +211,7 @@ impl Individual {
     }
 
     pub fn fresh(w: &WorldConfig, side: Side, position: WorldVec3) -> Self {
-        let tile_xy = TileXy(Xy(
-            position.x as u64 / w.geo_pixels_per_tile(),
-            position.y as u64 / w.geo_pixels_per_tile(),
-        ));
+        let tile_xy: TileXy = position.into_(w);
         let tile = WorldTileIndex::from_(tile_xy, w);
         let region = WorldRegionIndex::from_(tile, w);
         Self::new(

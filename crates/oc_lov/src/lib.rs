@@ -98,6 +98,7 @@ where
         self
     }
 
+    // FIXME BS NOW: simplify and split
     pub fn build(&self, start: WorldVec3, end: WorldVec3, modifier: Modifier) -> Path {
         tracing::trace!(name="lov-path-build", start=?start, end=?end, exclusion=?self.exclusion, modifier=?modifier);
         let mut opacity = CumulatedOpacity(0.);
@@ -171,8 +172,13 @@ where
 
                 // Diagonal pixel step must consider jumped tile
                 if let Some([a, b]) = xy.diagonal_corners(previous) {
-                    let (a, b) = (tile_opacity(a), tile_opacity(b));
-                    let corner = a.min(b);
+                    // `entered.max(a.min(b))` is `entered` when `a <= entered`: skip `b` lookup
+                    let a = tile_opacity(a);
+                    let corner = if a <= entered {
+                        entered
+                    } else {
+                        a.min(tile_opacity(b))
+                    };
                     tracing::trace!(name="lov-path-build-bresenham3d-corner", pixel=?pixel, xy=?xy, previous=?previous, corner=corner);
                     entered = entered.max(corner);
                 }
@@ -227,7 +233,7 @@ where
         if matches!(modifier, Modifier::Point | Modifier::LikeStanding) {
             return;
         }
-        let distance = start.distance(end) / self.w.geo_pixels_per_meters();
+        let distance = Meters::from_pixels(start.distance(end), self.w).0;
         // Bonus is not applicable when watcher is too close (except for some watchers)
         if !self.bonus_near_watcher && distance < self.w.hide_opacity_bonus_ends().0 {
             return;

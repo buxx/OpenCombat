@@ -607,6 +607,7 @@ where
         let i = &self.i;
 
         volumes.iter().any(|(volume1, _, direction1)| {
+            let quat1 = direction1.quat(V::Server);
             volumes2.iter().any(|(volume2, traversability2, direction2)| {
                 // Test volumes collision only if object own a kind and other own too, and prohibe it on its tile
                 if self.kind.is_none_or(|kind| traversability2.allow(kind)) {
@@ -616,7 +617,7 @@ where
 
                 tracing::trace!(name="physics-step-translation-collision-test-collide-with", i=?i, o=?o, volume1=?volume1, volume2=?volume2);
                 let collide = volume1.collide(
-                    direction1.quat(V::Server),
+                    quat1,
                     volume2,
                     direction2.quat(V::Server),
                 );
