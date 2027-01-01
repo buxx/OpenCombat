@@ -36,7 +36,7 @@ use crate::{
         physics::ObjectId, spawn::ShowSpawnZones,
     },
     states::GameConfig,
-    world::{path::navmesh, visibilities::Visibilities},
+    world::visibilities::Visibilities,
 };
 
 pub mod individual;
@@ -93,6 +93,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<World>()
+            .add_systems(Update, path::rebuild_navmesh)
             .add_observer(on_world_resume)
             .add_observer(tile::on_insert_tiles)
             .add_observer(tile::on_insert_altered_tiles)
@@ -148,9 +149,9 @@ pub struct World {
     pub squads_refs: FxHashMap<SquadIndex, WorldRegionIndex>, // TODO: remove pub and ensure x_ref
     pub individual_squad: FxHashMap<IndividualIndex, SquadIndex>,
     pub supports: Vec<(SupportType, u8)>,
-    // TODO: is that too much blocking to recompute it when world change ?
-    // do it asynchronously ? Or compute paths server side ?
+    /// Rebuilt in background when tiles change (see [`path::rebuild_navmesh`])
     navmesh: polyanya::Mesh,
+    navmesh_outdated: bool,
     // FIXME: something with index ? See usage
     pub visibilities: Visibilities,
     /// Traces of opposite individuals seen then lost
@@ -240,10 +241,9 @@ impl World {
             .unwrap_or_default()
     }
 
-    pub fn update_navmesh(&mut self, w: &WorldConfig, mod_: &Mod) {
-        let tiles: Vec<(&WorldTileIndex, &Tile)> =
-            self.tiles.values().flat_map(|inner| inner.iter()).collect();
-        self.navmesh = navmesh(w, mod_, tiles);
+    /// Navmesh must be rebuilt from tiles (it is done in background)
+    pub fn invalidate_navmesh(&mut self) {
+        self.navmesh_outdated = true;
     }
 
     pub fn remove_tiles(&mut self, region: WorldRegionIndex) {

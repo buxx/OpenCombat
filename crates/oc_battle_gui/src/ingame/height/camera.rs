@@ -27,7 +27,7 @@ pub struct OrbitCamera {
 }
 
 impl OrbitCamera {
-    fn new(target: Vec3, distance: f32) -> Self {
+    pub(super) fn new(target: Vec3, distance: f32) -> Self {
         Self {
             target,
             yaw: 0.,

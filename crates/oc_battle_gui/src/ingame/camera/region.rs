@@ -76,11 +76,16 @@ pub fn on_update_regions(
     state.regions = Some(now);
 }
 
+/// Region containing given point (same coordinates as [`UpdateRegions`])
+pub fn region_at(w: &WorldConfig, point: Vec2) -> RegionXy {
+    let point = point.to_gui_y(w);
+    let point: TileXy = [point.x, point.y].into_(w);
+    point.into_(w)
+}
+
 /// List regions to consider around given point
 pub fn regions(w: &WorldConfig, c: &Config_, center: Vec2) -> Vec<WorldRegionIndex> {
-    let center = center.to_gui_y(w);
-    let center: TileXy = [center.x, center.y].into_(w);
-    let center: RegionXy = center.into_(w);
+    let center = region_at(w, center);
 
     let from_x_minus = c.regions_width / 2;
     let from_x = center.0.0 - from_x_minus.min(center.0.0);
