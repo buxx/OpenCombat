@@ -63,11 +63,21 @@ fn unreachable() -> Input {
     (world(|x, _| x == 50), at(10, 50), at(90, 50))
 }
 
+/// Target in a closed yard (rocks ring): unreachable, detected around the target
+fn pocket() -> Input {
+    let world = world(|x, y| {
+        let ring = |v: u64| v == 70 || v == 90;
+        (ring(x) && (70..=90).contains(&y)) || (ring(y) && (70..=90).contains(&x))
+    });
+    (world, at(10, 10), at(80, 80))
+}
+
 #[library_benchmark]
 #[bench::open(setup = open)]
 #[bench::wall_gap(setup = wall_gap)]
 #[bench::blocks(setup = blocks)]
 #[bench::unreachable(setup = unreachable)]
+#[bench::pocket(setup = pocket)]
 fn bench_vehicle_route((world, from, to): Input) -> (World, Option<MovePath>) {
     let path = world.vehicle_route(black_box(from), black_box(to), black_box(CHASSIS));
     (world, black_box(path))
