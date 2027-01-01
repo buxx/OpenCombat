@@ -5,7 +5,9 @@
 //! module refines it according to a [`RouteProfile`] (time, cover, order direction):
 //!
 //! 1. Skeleton: the navmesh path. It guarantees reachability and gives the order axis.
-//! 2. Corridor: tiles at most [`RouteProfile::corridor`] tiles away from the skeleton.
+//! 2. Corridor: tiles at most [`RouteProfile::corridor`] tiles away from the skeleton. Long
+//!    skeletons are routed by pieces of at most [`ROUTE_PIECE_TILES`] (corridor window cost grows
+//!    with the square of the piece length).
 //! 3. Weighted A* on corridor tiles (8-connectivity, no wall corner cutting).
 //! 4. Smoothing: grid path points are removed when the straight segment is not (significantly)
 //!    more expensive and keeps clear of walls.
@@ -47,6 +49,8 @@ const SMOOTHING_CLEARANCE_PX: f32 = 2.0;
 const COST_SAMPLING: f32 = 0.5;
 /// Under this distance (tiles), no route is computed: skeleton is used
 const MIN_ROUTE_TILES: f32 = 2.0;
+/// Max skeleton length (tiles) routed at once, longer skeletons are cut in equal pieces
+pub const ROUTE_PIECE_TILES: f32 = 250.0;
 
 /// Movement pace (individual behavior used for the move)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +163,16 @@ impl World {
         to: WorldVec2,
         profile: &RouteProfile,
     ) -> Option<MovePath> {
+        self.route_by_pieces(from, to, profile, ROUTE_PIECE_TILES)
+    }
+
+    fn route_by_pieces(
+        &self,
+        from: WorldVec2,
+        to: WorldVec2,
+        profile: &RouteProfile,
+        piece_tiles: f32,
+    ) -> Option<MovePath> {
         let navmesh = self.navmesh.path((from.x, from.y), (to.x, to.y))?;
         let path: Vec<WorldVec2> = navmesh
             .path
@@ -172,7 +186,17 @@ impl World {
             .map(|p| Vec2::from(p) / tile_px)
             .collect();
 
-        match Router::new(self, profile, &skeleton).and_then(|router| router.route()) {
+        let routed = skeleton_pieces(&skeleton, piece_tiles).iter().try_fold(
+            vec![],
+            |mut points: Vec<Vec2>, piece| {
+                let piece_points = Router::new(self, profile, piece)?.route()?;
+                // Piece start is previous piece end
+                let skip = usize::from(!points.is_empty());
+                points.extend(piece_points.into_iter().skip(skip));
+                Some(points)
+            },
+        );
+        match routed {
             Some(mut points) => {
                 points.remove(0); // start position
                 let mut points: Vec<WorldVec2> = points
@@ -207,6 +231,38 @@ impl World {
         self.tile_xy(x, y)
             .is_some_and(|(_, tile)| !tile.allow.deny(MaterialKind::Individual))
     }
+}
+
+/// `skeleton` cut in pieces of equal length, at most `max` long (each piece starts where the
+/// previous one ends)
+fn skeleton_pieces(skeleton: &[Vec2], max: f32) -> Vec<Vec<Vec2>> {
+    let length: f32 = skeleton.windows(2).map(|s| s[0].distance(s[1])).sum();
+    let count = (length / max).ceil().max(1.0);
+    if count <= 1.0 {
+        return vec![skeleton.to_vec()];
+    }
+    let piece_length = length / count;
+
+    let mut pieces = vec![];
+    let mut piece = vec![skeleton[0]];
+    // Length still to walk before cutting current piece
+    let mut remaining = piece_length;
+    for segment in skeleton.windows(2) {
+        let (mut a, b) = (segment[0], segment[1]);
+        let mut segment_length = a.distance(b);
+        while segment_length >= remaining && pieces.len() + 1 < count as usize {
+            let cut = a + (b - a).normalize_or_zero() * remaining;
+            piece.push(cut);
+            pieces.push(std::mem::replace(&mut piece, vec![cut]));
+            segment_length -= remaining;
+            a = cut;
+            remaining = piece_length;
+        }
+        remaining -= segment_length;
+        piece.push(b);
+    }
+    pieces.push(piece);
+    pieces
 }
 
 /// Corridor tile data
@@ -588,6 +644,34 @@ mod tests {
     }
 
     #[test]
+    fn test_skeleton_pieces_have_equal_length() {
+        let skeleton = [Vec2::new(0., 0.), Vec2::new(6., 0.), Vec2::new(6., 4.)];
+
+        let pieces = skeleton_pieces(&skeleton, 4.);
+
+        let expected = [
+            vec![(0., 0.), (3.333, 0.)],
+            vec![(3.333, 0.), (6., 0.), (6., 0.667)],
+            vec![(6., 0.667), (6., 4.)],
+        ];
+        assert_eq!(pieces.len(), expected.len(), "pieces: {pieces:?}");
+        for (piece, expected) in pieces.iter().zip(expected) {
+            let expected: Vec<Vec2> = expected.iter().map(|(x, y)| Vec2::new(*x, *y)).collect();
+            assert_eq!(piece.len(), expected.len(), "pieces: {pieces:?}");
+            for (point, expected) in piece.iter().zip(expected) {
+                assert!(point.distance(expected) < 0.001, "pieces: {pieces:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_short_skeleton_is_one_piece() {
+        let skeleton = [Vec2::new(0., 0.), Vec2::new(3., 0.)];
+
+        assert_eq!(skeleton_pieces(&skeleton, 4.), vec![skeleton.to_vec()]);
+    }
+
+    #[test]
     fn test_short_move_uses_navmesh() {
         let world = world(&[]);
         let (from, to) = (at(5, 20), at(6, 20));
@@ -674,10 +758,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case(RouteProfile::RUN)]
-    #[case(RouteProfile::WALK)]
-    #[case(RouteProfile::CRAWL)]
-    fn test_route_never_crosses_walls(#[case] profile: RouteProfile) {
+    #[case(RouteProfile::RUN, ROUTE_PIECE_TILES)]
+    #[case(RouteProfile::WALK, ROUTE_PIECE_TILES)]
+    #[case(RouteProfile::CRAWL, ROUTE_PIECE_TILES)]
+    // Routed by pieces
+    #[case(RouteProfile::RUN, 8.)]
+    #[case(RouteProfile::WALK, 8.)]
+    #[case(RouteProfile::CRAWL, 8.)]
+    fn test_route_never_crosses_walls(#[case] profile: RouteProfile, #[case] piece_tiles: f32) {
         // Rock block in the middle, hedge along it
         let mut rocks = vec![];
         for y in 14..27 {
@@ -686,7 +774,9 @@ mod tests {
         let world = world(&[("BigRock", &rocks), ("Hedge", &tiles(10..30, 27))]);
         let (from, to) = (at(5, 20), at(35, 20));
 
-        let path = world.route(from, to, &profile).unwrap();
+        let path = world
+            .route_by_pieces(from, to, &profile, piece_tiles)
+            .unwrap();
 
         let crossed = crossed(from, &path);
         assert!(!crossed.iter().any(|t| rocks.contains(t)), "path: {path:?}");

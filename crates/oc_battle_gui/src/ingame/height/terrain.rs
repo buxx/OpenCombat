@@ -6,18 +6,21 @@ use oc_geo::region::{RegionXy, WorldRegionIndex};
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_root::files::File;
 use oc_root::geo::{ScreenVec3, WorldVec2, WorldVec3};
-use oc_root::{WcfgFrom, WcfgInto, WorldConfig};
+use oc_root::{Wcfg, WcfgFrom, WcfgInto, WorldConfig};
 use oc_utils::d2::Xy;
 use oc_utils::let_some;
 use oc_world::interior::Interior;
 use rustc_hash::FxHashMap;
 
+use super::camera::OrbitCamera;
 use super::cursor::spawn_cursor_circle;
 use super::interiors::{self, InteriorVolume};
 use super::spawn_zones;
 use super::{Height, Spawn};
+use crate::ingame::camera::region::{UpdateRegions, region_at};
+use crate::ingame::region::ForgottenRegion;
 use crate::states::{GameConfig, GuiFiles};
-use crate::world::World;
+use crate::world::{InsertedTiles, World};
 
 /// A region terrain mesh. `z_pixels` is the real (not exaggerated) relief height of the region.
 #[derive(Component)]
@@ -39,9 +42,6 @@ const DEFAULT_Z_SCALE: f32 = 1.5;
 pub(super) const MIN_Z_SCALE: f32 = 1.;
 pub(super) const MAX_Z_SCALE: f32 = 20.;
 
-/// Height map meshes and materials kept between visits: entering the height map again doesn't
-/// generate the meshes nor load the textures again. A region is rebuilt when its relief changed
-/// (see `relief_key`), an interior when its shape changed.
 #[derive(Resource, Default)]
 pub(super) struct TerrainCache {
     regions: FxHashMap<WorldRegionIndex, CachedRegion>,
@@ -77,11 +77,70 @@ fn splitmix64(x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
+#[derive(Component)]
+pub(super) struct TerrainPart;
+
+#[derive(Event)]
+pub(super) struct SpawnTerrain;
+
+#[derive(Resource, Default)]
+pub(super) struct TerrainOutdated(bool);
+
+pub(super) fn on_spawn(
+    center: On<Spawn>,
+    mut outdated: ResMut<TerrainOutdated>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut commands: Commands,
+) {
+    tracing::debug!("Spawn height map");
+    tracing::trace!(name="ingame-height-on-spawn-center", center=?center.0);
+    outdated.0 = false;
+    commands.trigger(SpawnTerrain);
+    spawn_cursor_circle(&mut meshes, &mut materials, &mut commands);
+}
+
+pub(super) fn on_inserted_tiles(_: On<InsertedTiles>, mut outdated: ResMut<TerrainOutdated>) {
+    outdated.0 = true;
+}
+
+pub(super) fn on_forgotten_region(_: On<ForgottenRegion>, mut outdated: ResMut<TerrainOutdated>) {
+    outdated.0 = true;
+}
+
+/// Spawn terrain again once per frame at most, whatever count of regions changed
+pub(super) fn refresh_terrain(mut outdated: ResMut<TerrainOutdated>, mut commands: Commands) {
+    if outdated.0 {
+        outdated.0 = false;
+        commands.trigger(SpawnTerrain);
+    }
+}
+
+/// Listen regions around the height map center when it moves to another region (like the battle
+/// map does when its camera moves)
+pub(super) fn follow_regions(
+    mut commands: Commands,
+    w: Res<Wcfg>,
+    cameras: Query<&OrbitCamera, With<Camera3d>>,
+    mut last: Local<Option<RegionXy>>,
+) {
+    let_some!(w = &w.0, return);
+    for orbit in &cameras {
+        let center = orbit.target.truncate();
+        let region = region_at(w, center);
+        if *last != Some(region) {
+            *last = Some(region);
+            commands.trigger(UpdateRegions(center));
+        }
+    }
+}
+
 // FIXME: avoid blocking way of background + mesh generation by doing it in background and before real need
 // (meshes are cached: only the first visit, and changed regions, are blocking)
 #[allow(clippy::too_many_arguments)]
-pub(super) fn on_spawn(
-    center: On<Spawn>,
+pub(super) fn on_spawn_terrain(
+    _: On<SpawnTerrain>,
+    parts: Query<Entity, With<TerrainPart>>,
     g: Res<GameConfig>,
     files: Res<GuiFiles>,
     world: Res<World>,
@@ -94,11 +153,12 @@ pub(super) fn on_spawn(
     zones: spawn_zones::ShadedZones,
     mut images: ResMut<Assets<Image>>,
 ) {
-    tracing::debug!("Spawn height map");
     let_some!(g = &g.0, return);
     let_some!(files = &files.0, return);
-    let center = center.0;
-    tracing::trace!(name="ingame-height-on-spawn-center", center=?center);
+    tracing::debug!("Spawn height map terrain ({} regions)", world.tiles.len());
+    for entity in &parts {
+        commands.entity(entity).despawn();
+    }
     let zones = zones.get();
 
     let mut region_materials = FxHashMap::default();
@@ -167,11 +227,12 @@ pub(super) fn on_spawn(
             &mut images,
             &mut materials,
         ) {
-            commands.spawn((Height, Terrain { z_pixels }, overlay));
+            commands.spawn((Height, TerrainPart, Terrain { z_pixels }, overlay));
         }
 
         commands.spawn((
             Height,
+            TerrainPart,
             Terrain { z_pixels },
             Mesh3d(mesh),
             MeshMaterial3d(material),
@@ -189,9 +250,6 @@ pub(super) fn on_spawn(
         &mut meshes,
         &mut commands,
     );
-
-    //
-    spawn_cursor_circle(&mut meshes, &mut materials, &mut commands);
 }
 
 /// Region terrain mesh, its material (textured with region background) and real relief height.
@@ -308,6 +366,7 @@ fn spawn_interiors(
             };
             commands.spawn((
                 Height,
+                TerrainPart,
                 volume,
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material),
@@ -399,7 +458,81 @@ fn height_map_tile(p: Vec2, origin: TileXy, size: Xy, w: &WorldConfig) -> WorldT
 
 #[cfg(test)]
 mod tests {
+    use oc_root::physics::Meters;
+
     use super::*;
+
+    /// 20x20 tiles world of 5 pixels tiles, 10x10 tiles regions (50x50 pixels)
+    fn world() -> WorldConfig {
+        WorldConfig::new(20, 20)
+            .with_geo_pixels_per_meters(5.)
+            .with_geo_pixels_per_tile(5)
+            .with_geo_meters_per_z(Meters(0.1))
+            .with_region_width(10)
+            .with_region_height(10)
+    }
+
+    #[derive(Resource, Default)]
+    struct Received(Vec<Vec2>, u32);
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.insert_resource(Wcfg(Some(world())))
+            .init_resource::<Received>()
+            .init_resource::<TerrainOutdated>()
+            .add_observer(|e: On<UpdateRegions>, mut r: ResMut<Received>| r.0.push(e.0))
+            .add_observer(|_: On<SpawnTerrain>, mut r: ResMut<Received>| r.1 += 1)
+            .add_observer(on_inserted_tiles)
+            .add_observer(on_forgotten_region)
+            .add_systems(Update, (follow_regions, refresh_terrain));
+        app
+    }
+
+    fn move_camera(app: &mut App, target: Vec2) {
+        let mut query = app.world_mut().query::<&mut OrbitCamera>();
+        query.single_mut(app.world_mut()).unwrap().target = target.extend(0.);
+    }
+
+    #[test]
+    fn regions_follow_height_map_center_when_it_changes_of_region() {
+        // Given: camera in region (0, 1)
+        let mut app = app();
+        let camera = OrbitCamera::new(Vec3::new(10., 10., 0.), 1.);
+        app.world_mut().spawn((Camera3d::default(), camera));
+
+        // When / Then: first frame listens regions around center
+        app.update();
+        assert_eq!(app.world().resource::<Received>().0, [Vec2::new(10., 10.)]);
+
+        // When / Then: move in the same region, nothing to do
+        move_camera(&mut app, Vec2::new(40., 10.));
+        app.update();
+        assert_eq!(app.world().resource::<Received>().0.len(), 1);
+
+        // When / Then: move to region (1, 1)
+        move_camera(&mut app, Vec2::new(60., 10.));
+        app.update();
+        assert_eq!(app.world().resource::<Received>().0[1], Vec2::new(60., 10.));
+    }
+
+    #[test]
+    fn terrain_is_spawned_again_once_when_regions_change() {
+        // Given
+        let mut app = app();
+        app.update();
+        assert_eq!(app.world().resource::<Received>().1, 0);
+
+        // When: tiles of two regions received and one region forgotten in the same frame
+        app.world_mut().trigger(InsertedTiles(WorldRegionIndex(1)));
+        app.world_mut().trigger(InsertedTiles(WorldRegionIndex(3)));
+        app.world_mut()
+            .trigger(ForgottenRegion(WorldRegionIndex(0)));
+        app.update();
+        app.update();
+
+        // Then
+        assert_eq!(app.world().resource::<Received>().1, 1);
+    }
 
     #[test]
     fn relief_key_ignores_tiles_order() {

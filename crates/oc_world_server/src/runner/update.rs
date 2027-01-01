@@ -242,13 +242,23 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             );
             let walls = state.world_mut().alter_tiles(altered);
 
-            // Navmesh triangulation is slow: don't hold the world lock meanwhile
+            // Navmesh in separated thread
             if let Some(walls) = walls {
-                let w = state.world().w.clone();
-                let started = Instant::now();
-                let navmesh = walls.navmesh(&w);
-                let applied = state.world_mut().set_navmesh(walls.generation, navmesh);
-                tracing::debug!(name="navmesh-rebuilt", elapsed=?started.elapsed(), applied=applied);
+                let world = state.world.clone();
+                let w = state.w.clone();
+                std::thread::spawn(move || {
+                    // Walls changed again since: the newer rebuild will do it
+                    if world.read().expect("Assume lock").navmesh_generation != walls.generation {
+                        return;
+                    }
+                    let started = Instant::now();
+                    let navmesh = walls.navmesh(&w);
+                    let applied = world
+                        .write()
+                        .expect("Assume lock")
+                        .set_navmesh(walls.generation, navmesh);
+                    tracing::debug!(name="navmesh-rebuilt", elapsed=?started.elapsed(), applied=applied);
+                });
             }
 
             messages

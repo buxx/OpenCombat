@@ -22,8 +22,7 @@ pub fn on_insert_tiles(
     world.apply_altered_tiles(insert.0, &g_.mod_);
     commands.trigger(InsertedTiles(insert.0));
 
-    // FIXME: maybe its too much cpu blocking. Delay it ? Async it ?
-    world.update_navmesh(&g_.w, &g_.mod_);
+    world.invalidate_navmesh();
 }
 
 pub fn on_insert_altered_tiles(
@@ -34,8 +33,7 @@ pub fn on_insert_altered_tiles(
     tracing::debug!("Insert altered tiles for region {:?}", insert.0);
     let_some!(g = &g.0, return);
     world.insert_altered_tiles(insert.0, insert.1.clone(), &g.mod_);
-    // TODO: maybe perormance problem ? (ui freeze)
-    world.update_navmesh(&g.w, &g.mod_);
+    world.invalidate_navmesh();
 }
 
 pub fn on_insert_decor(insert: On<InsertDecor>, mut world: ResMut<super::World>) {

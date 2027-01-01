@@ -1,62 +1,77 @@
-use oc_geo::tile::{TileXy, WorldTileIndex};
+use std::{
+    sync::{
+        Mutex,
+        mpsc::{Receiver, TryRecvError, channel},
+    },
+    time::Instant,
+};
+
+use bevy::prelude::*;
+use oc_geo::tile::WorldTileIndex;
 use oc_mod::Mod;
-use oc_root::{WcfgFrom, WorldConfig, material::MaterialKind};
+use oc_root::{WorldConfig, material::MaterialKind};
+use oc_utils::let_some;
 use oc_world::tile::Tile;
-use polyanya::*;
 
-// FIXME: maybe merge these two functions ?
-// function inspired from crates/oc_world/src/navmesh.rs which is built by AI
-pub fn navmesh(w: &WorldConfig, mod_: &Mod, tiles: Vec<(&WorldTileIndex, &Tile)>) -> Mesh {
-    // 1. Define the outer boundary (the full walkable world)
-    //    Points go counter-clockwise around the perimeter.
-    let width = w.world_width_pixels() as f32;
-    let height = w.world_height_pixels() as f32;
-    let tile_size = w.geo_pixels_per_tile() as f32;
+use crate::states::GameConfig;
 
-    let mut triangulation = Triangulation::from_outer_edges(&[
-        [0.0, 0.0].into(),
-        [width, 0.0].into(),
-        [width, height].into(),
-        [0.0, height].into(),
-    ]);
-
-    // FIXME: values in config (copied from crates/oc_world/src/navmesh.rs)
-    // Keeps the path center at least 2.5px away from any wall edge
-    triangulation.set_agent_radius(2.5);
-    // For tile walls, rounded corners aren't needed — fewer segments = faster
-    triangulation.set_agent_radius_segments(1);
-    // merge nearly-collinear points, epsilon in pixels²
-    triangulation.simplify(0.1);
-
-    // 2. Add each blocked tile as a rectangular obstacle.
-    //    Points must be in clockwise order for obstacles.
+fn walls<'a>(
+    w: &WorldConfig,
+    mod_: &Mod,
+    tiles: impl Iterator<Item = (&'a WorldTileIndex, &'a Tile)>,
+) -> Vec<bool> {
+    let mut walls = vec![false; (w.world_width() * w.world_height()) as usize];
     for (i, tile) in tiles {
         // FIXME: wrote for individual only for now
         let wall = mod_
             .nature(tile.nature)
             .traversability
             .deny(MaterialKind::Individual);
-
-        if !wall {
-            continue;
+        if let Some(wall_) = walls.get_mut(i.0 as usize) {
+            *wall_ = wall;
         }
+    }
+    walls
+}
 
-        let xy = TileXy::from_(*i, w);
-        let x = xy.0.0 as f32 * tile_size;
-        let y = xy.0.1 as f32 * tile_size;
-
-        triangulation.add_obstacle([
-            [x, y].into(),
-            [x, y + tile_size].into(),
-            [x + tile_size, y + tile_size].into(),
-            [x + tile_size, y].into(),
-        ]);
+pub fn rebuild_navmesh(
+    mut world: ResMut<super::World>,
+    g: Res<GameConfig>,
+    mut pending: Local<Option<Mutex<Receiver<polyanya::Mesh>>>>,
+) {
+    if let Some(rx) = &*pending {
+        let received = rx.lock().ok().map(|rx| rx.try_recv());
+        match received {
+            Some(Ok(navmesh)) => {
+                world.navmesh = navmesh;
+                *pending = None;
+            }
+            Some(Err(TryRecvError::Empty)) => return,
+            _ => *pending = None,
+        }
     }
 
-    // 3. Convert triangulation → Mesh, merge + bake for efficiency
-    let mut mesh = triangulation.as_navmesh();
-    mesh.merge_polygons(); // collapses triangles into bigger convex polygons
-    mesh.bake(); // builds internal spatial index for fast queries
+    if !world.navmesh_outdated {
+        return;
+    }
+    let_some!(g = &g.0, return);
+    world.navmesh_outdated = false;
 
-    mesh
+    let started = Instant::now();
+    let walls = walls(
+        &g.w,
+        &g.mod_,
+        world.tiles.values().flat_map(|tiles| tiles.iter()),
+    );
+    tracing::debug!(name="navmesh-walls", elapsed=?started.elapsed());
+
+    let w = g.w.clone();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let navmesh = oc_world::navmesh::navmesh(&w, &walls);
+        tracing::debug!(name="navmesh-rebuilt", elapsed=?started.elapsed());
+        let _ = tx.send(navmesh);
+    });
+    *pending = Some(Mutex::new(rx));
 }

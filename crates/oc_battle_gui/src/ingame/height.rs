@@ -16,7 +16,10 @@ use camera::animate_camera3d;
 pub use camera::{OrbitCamera, setup_camera3d};
 use controls::{click_to_move, control_camera3d, on_move_to};
 use cursor::{update_cursor_circle_transform, update_cursor_world_pos};
-use terrain::{TerrainCache, apply_z_scale, on_spawn};
+use terrain::{
+    TerrainCache, TerrainOutdated, apply_z_scale, follow_regions, on_forgotten_region,
+    on_inserted_tiles, on_spawn, on_spawn_terrain, refresh_terrain,
+};
 pub use terrain::{ZScale, sample_terrain_z, setup_light3d};
 
 pub struct HeightPlugin;
@@ -36,7 +39,11 @@ impl Plugin for HeightPlugin {
         app.add_plugins(HeightMapPlugin)
             .init_resource::<ZScale>()
             .init_resource::<TerrainCache>()
+            .init_resource::<TerrainOutdated>()
             .add_observer(on_spawn)
+            .add_observer(on_spawn_terrain)
+            .add_observer(on_inserted_tiles)
+            .add_observer(on_forgotten_region)
             .add_observer(on_quit)
             .add_observer(on_move_to)
             .add_observer(spawn_zones::on_hide_spawn_zones)
@@ -46,6 +53,8 @@ impl Plugin for HeightPlugin {
                     // Enter move is seen from its start
                     animate_camera3d.run_if(crate::ingame::fade::revealing),
                     control_camera3d,
+                    follow_regions,
+                    refresh_terrain,
                     apply_z_scale,
                     update_cursor_world_pos,
                     click_to_move,
