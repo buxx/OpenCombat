@@ -122,6 +122,7 @@ impl<E: Client> Runner<E> {
     ) {
         self.listen_input(input);
         self.listen_stop(stop);
+        self.fight_if_no_player();
 
         let mut threads = vec![];
         threads.extend(self.start_physics());
@@ -310,6 +311,18 @@ impl<E: Client> Runner<E> {
                 update::update(ctx, update);
             }
         })
+    }
+
+    fn fight_if_no_player(&self) {
+        if !ais_play_both_sides(&self.ais) {
+            return;
+        }
+        let updates = crate::world::Processor::new(&self.state.world())
+            .fight(None, crate::world::Opponent::Absent);
+        let ctx = self.context();
+        for update in updates {
+            update::update(&ctx, update);
+        }
     }
 
     fn start_ais(&self) -> Vec<JoinHandle<()>> {
@@ -638,4 +651,34 @@ fn spawn_chunked<E: Client>(
             })
         })
         .collect()
+}
+
+/// True if `ais` play side A and side B
+fn ais_play_both_sides(ais: &[crate::ai::AiConfig]) -> bool {
+    [Side::A, Side::B]
+        .iter()
+        .all(|side| ais.iter().any(|ai| ai.side == *side))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::AiConfig;
+    use oc_ai::AiKind;
+
+    fn ai(side: Side) -> AiConfig {
+        AiConfig {
+            side,
+            kind: AiKind::Offensive,
+            placed: vec![],
+        }
+    }
+
+    #[test]
+    fn ais_play_both_sides_needs_one_ai_by_side() {
+        assert!(!ais_play_both_sides(&[]));
+        assert!(!ais_play_both_sides(&[ai(Side::A)]));
+        assert!(!ais_play_both_sides(&[ai(Side::B), ai(Side::B)]));
+        assert!(ais_play_both_sides(&[ai(Side::B), ai(Side::A)]));
+    }
 }
