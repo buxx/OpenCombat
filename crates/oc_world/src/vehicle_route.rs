@@ -1,3 +1,5 @@
+use std::collections::{HashSet, VecDeque};
+
 use crate::{World, utils::oriented_rectangle_covered_tiles};
 use glam::Vec2;
 use oc_geo::tile::{TileXy, WorldTileIndex};
@@ -18,6 +20,8 @@ const WINDOW_MIN_MARGIN: f32 = 30.0;
 const WINDOW_MARGIN_FACTOR: f32 = 0.5;
 /// Chassis footprint is tested along segments with this step (tiles)
 const FOOTPRINT_SAMPLING: f32 = 0.5;
+/// Tiles explored from the target to find it is in a closed pocket (like a walled yard)
+const POCKET_LIMIT: usize = 10_000;
 
 impl World {
     /// Path for a vehicle of chassis `size` (width, length in pixels) from `from` to `to`,
@@ -35,7 +39,15 @@ impl World {
         let route = self
             .search_windows(from_, to_)
             .into_iter()
-            .find_map(|window| VehicleRouter::new(self, window, size, from_, to_).route());
+            .enumerate()
+            .find_map(|(i, window)| {
+                // Move window failed: before searching the whole world, check target is not in
+                // a closed pocket (not done first because it costs more than an easy route)
+                let pocket_check = i > 0;
+                VehicleRouter::new(self, window, size, from_, to_)
+                    .with_pocket_check(pocket_check)
+                    .route()
+            });
         let Some(route) = route else {
             tracing::trace!(name = "world-vehicle-route-none", from = ?from, to = ?to);
             return None;
@@ -111,6 +123,8 @@ struct VehicleRouter<'a> {
     /// Distance (tiles) from window tiles centers to the nearest blocking tile, capped to
     /// `reach`, lazily computed
     obstacle: Vec<Option<f32>>,
+    /// Give up early when the target is in a closed pocket (see [`Self::in_pocket`])
+    pocket_check: bool,
 }
 
 impl<'a> VehicleRouter<'a> {
@@ -124,7 +138,13 @@ impl<'a> VehicleRouter<'a> {
             clearance: size.0 / 2. + CLEARANCE_MARGIN,
             reach: Vec2::new(size.0, size.1).length() / 2. + 1.0,
             obstacle: vec![None; window.len()],
+            pocket_check: false,
         }
+    }
+
+    fn with_pocket_check(mut self, pocket_check: bool) -> Self {
+        self.pocket_check = pocket_check;
+        self
     }
 
     /// Route points (tiles coordinates), from the start position to the target
@@ -145,6 +165,10 @@ impl<'a> VehicleRouter<'a> {
         if !self.passable(goal) {
             return None;
         }
+        // Target in a closed pocket: known without exploring all the window from the start
+        if self.pocket_check && self.in_pocket(goal, start) {
+            return None;
+        }
 
         let window = self.window;
         let goal_center = self.center(goal);
@@ -159,6 +183,30 @@ impl<'a> VehicleRouter<'a> {
             |local, out| self.neighbors(local, out),
             heuristic,
         )
+    }
+
+    /// True if tiles reachable from `goal` are less than [`POCKET_LIMIT`] and don't include
+    /// `start` (steps are symmetric: `start` can't reach `goal` either)
+    fn in_pocket(&mut self, goal: usize, start: usize) -> bool {
+        let mut seen = HashSet::from([goal]);
+        let mut queue = VecDeque::from([goal]);
+        let mut neighbors = vec![];
+        while let Some(local) = queue.pop_front() {
+            if seen.len() > POCKET_LIMIT {
+                return false;
+            }
+            neighbors.clear();
+            self.neighbors(local, &mut neighbors);
+            for (neighbor, _) in neighbors.drain(..) {
+                if neighbor == start {
+                    return false;
+                }
+                if seen.insert(neighbor) {
+                    queue.push_back(neighbor);
+                }
+            }
+        }
+        true
     }
 
     /// Tiles centers, except first and last replaced by exact start and target positions
@@ -426,5 +474,47 @@ mod tests {
         let world = world(&rocks);
 
         assert_eq!(world.vehicle_route(at(10, 30), at(30, 30), CHASSIS), None);
+    }
+
+    /// Rocks ring from (min, min) to (max, max): its inside is a closed yard
+    fn ring(min: u64, max: u64) -> Vec<(u64, u64)> {
+        let mut rocks = vec![];
+        for i in min..=max {
+            rocks.extend([(i, min), (i, max), (min, i), (max, i)]);
+        }
+        rocks
+    }
+
+    fn router(world: &World, from: WorldVec2, to: WorldVec2) -> VehicleRouter<'_> {
+        let tile_px = world.w.geo_pixels_per_tile() as f32;
+        let (from, to) = (Vec2::from(from) / tile_px, Vec2::from(to) / tile_px);
+        let size = (CHASSIS.0 / tile_px, CHASSIS.1 / tile_px);
+        let window = world.search_windows(from, to)[0];
+        VehicleRouter::new(world, window, size, from, to)
+    }
+
+    #[test]
+    fn test_target_in_closed_yard_is_in_pocket() {
+        let world = world(&ring(20, 40));
+        let (from, to) = (at(5, 30), at(30, 30));
+        let mut router = router(&world, from, to);
+        let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
+
+        assert!(router.in_pocket(goal.unwrap(), start.unwrap()));
+        assert_eq!(world.vehicle_route(from, to, CHASSIS), None);
+    }
+
+    #[test]
+    fn test_reachable_target_is_not_in_pocket() {
+        let mut rocks = ring(20, 40);
+        // Yard entrance, wide enough for the chassis
+        rocks.retain(|(x, y)| !(*x == 20 && (26..=34).contains(y)));
+        let world = world(&rocks);
+        let (from, to) = (at(5, 30), at(30, 30));
+        let mut router = router(&world, from, to);
+        let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
+
+        assert!(!router.in_pocket(goal.unwrap(), start.unwrap()));
+        assert!(world.vehicle_route(from, to, CHASSIS).is_some());
     }
 }
