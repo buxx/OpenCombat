@@ -468,7 +468,11 @@ impl Processor<'_> {
         profile: &RouteProfile,
     ) -> Option<MovePath> {
         if let Some((current_target, current_path)) = individual.intent.path()
-            && current_target == target
+            && oc_utils::d2::AlmostEqual::almost_equal(
+                &current_target,
+                target,
+                crate::individual::ROUTE_TARGET_TOLERANCE,
+            )
             && current_path.iter().next().is_some()
         {
             return Some(current_path.clone());

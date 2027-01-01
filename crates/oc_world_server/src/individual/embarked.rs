@@ -218,7 +218,15 @@ impl Processor<'_> {
 
         let position = WorldVec2::from(vehicle.position);
         let mut path = match individual.intent.path() {
-            Some((current, path)) if current == target && !path.is_empty() => path.clone(),
+            Some((current, path))
+                if oc_utils::d2::AlmostEqual::almost_equal(
+                    &current,
+                    target,
+                    crate::individual::ROUTE_TARGET_TOLERANCE,
+                ) && !path.is_empty() =>
+            {
+                path.clone()
+            }
             _ => self.vehicle_path(vehicle, position, target),
         };
 
