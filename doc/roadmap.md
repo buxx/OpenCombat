@@ -206,3 +206,6 @@
 - [ ] Exhausted courent trop vite encore
 - [ ] M1 trop précis ?
 - [ ] spawn zone noir height/world
+- [ ] world map : no health bar under symbol
+- [ ] huge map : lags on height map
+- [ ] huge map : minimap : all must be visible (now, limited to loaded region)
