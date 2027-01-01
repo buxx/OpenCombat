@@ -167,7 +167,9 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             let updates = {
                 let world = state.world();
                 let indexes = state.indexes();
-                crate::individual::Processor::new(&world, &indexes, i).step()
+                crate::individual::Processor::new(&world, &indexes, i)
+                    .with_routes(&state.routes)
+                    .step()
             };
             update_all(ctx, updates);
             vec![]

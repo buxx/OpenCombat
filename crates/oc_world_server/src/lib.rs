@@ -34,6 +34,7 @@ pub mod perf;
 pub mod physics;
 pub mod projectile;
 pub mod relay;
+pub mod route_pool;
 pub mod routing;
 pub mod runner;
 pub mod schedule;

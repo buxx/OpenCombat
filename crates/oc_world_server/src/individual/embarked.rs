@@ -1,3 +1,4 @@
+use crate::route_pool::Routed;
 use oc_projectile::fire::fire_directions;
 use oc_root::inaccuracy::Inaccuracy;
 use std::time::Duration;
@@ -227,7 +228,11 @@ impl Processor<'_> {
             {
                 path.clone()
             }
-            _ => self.vehicle_path(vehicle, position, target),
+            _ => match self.vehicle_path(vehicle, position, target) {
+                Some(path) => path,
+                // Keep doing the current intent until the route pool computed the path
+                None => return individual.intent.clone(),
+            },
         };
 
         // Vehicle stops on each step before going to the next one
@@ -239,15 +244,27 @@ impl Processor<'_> {
     }
 
     /// Vehicle path from `from` to `target` bypassing obstacles. Straight line if there is no
-    /// such path (vehicle will be stopped by obstacles).
-    fn vehicle_path(&self, vehicle: &Vehicle, from: WorldVec2, target: WorldVec2) -> MovePath {
+    /// such path (vehicle will be stopped by obstacles). `None` while the route pool computes it.
+    fn vehicle_path(
+        &self,
+        vehicle: &Vehicle,
+        from: WorldVec2,
+        target: WorldVec2,
+    ) -> Option<MovePath> {
         let w = &self.world.w;
         let (width, length) = self.world.mod_.vehicle(vehicle.type_).size;
         let size = (width.pixels(w), length.pixels(w));
-        perf_measure!(VehicleRoute, self.world.vehicle_route(from, target, size)).unwrap_or_else(|| {
-                tracing::debug!(name="individual-driver-no-vehicle-route", i=?self.i, from=?from, target=?target);
-                MovePath(vec![target])
-            })
+        let path = match self.routes {
+            Some(routes) => match routes.vehicle(self.i, from, target, size) {
+                Routed::Ready(path) => path,
+                Routed::Pending => return None,
+            },
+            None => perf_measure!(VehicleRoute, self.world.vehicle_route(from, target, size)),
+        };
+        Some(path.unwrap_or_else(|| {
+            tracing::debug!(name="individual-driver-no-vehicle-route", i=?self.i, from=?from, target=?target);
+            MovePath(vec![target])
+        }))
     }
 
     fn drive(&self, individual: &Individual, vehicle: &Vehicle, intent: &Intent) -> VehicleUpdates {

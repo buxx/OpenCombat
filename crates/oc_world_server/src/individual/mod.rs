@@ -1,4 +1,3 @@
-use derive_more::Constructor;
 use oc_individual::{
     BodyGesture, Gesture, Individual, IndividualIndex, Status, Update, behavior::Behavior,
 };
@@ -10,6 +9,7 @@ use oc_world::World;
 use crate::{
     index::Indexes,
     individual::situation::{Situation, Visible},
+    route_pool::RoutePool,
     runner,
 };
 
@@ -60,14 +60,31 @@ const POSITION_TOLERANCE: f32 = 3.0;
 // individuals cut corners and enter walls.
 const PATH_STEP_TOLERANCE: f32 = 1.5;
 
-#[derive(Constructor)]
 pub struct Processor<'a> {
     world: &'a World,
     index: &'a Indexes,
     i: IndividualIndex,
+    /// Routes are asked to this pool when set, computed in place otherwise
+    routes: Option<&'a RoutePool>,
 }
 
 impl<'a> Processor<'a> {
+    pub fn new(world: &'a World, index: &'a Indexes, i: IndividualIndex) -> Self {
+        Self {
+            world,
+            index,
+            i,
+            routes: None,
+        }
+    }
+
+    /// Ask routes to `routes` (see [`RoutePool`]): a step needing a route keeps the current
+    /// intent until the pool computed it
+    pub fn with_routes(mut self, routes: &'a RoutePool) -> Self {
+        self.routes = Some(routes);
+        self
+    }
+
     /// Squad of the processed individual
     pub fn own_squad(&self) -> &'a oc_individual::squad::Squad {
         self.world.squad(self.index.individual_squad(self.i))

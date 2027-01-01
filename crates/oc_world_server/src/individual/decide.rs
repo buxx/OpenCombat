@@ -8,9 +8,10 @@ use oc_individual::{
 use oc_mod::grenade::GrenadeNature;
 use oc_root::geo::WorldVec2;
 use oc_utils::d2::Direction;
-use oc_world::{route::RouteProfile, trace::TargetIndividual};
+use oc_world::{World, route::RouteProfile, trace::TargetIndividual};
 
 use super::{Processor, situation::Situation};
+use crate::route_pool::Routed;
 
 // AI generated
 // When individual has no path from its position (see `resolve_path`), look for path from points
@@ -284,8 +285,10 @@ impl Processor<'_> {
         }
 
         match self.resolve_path(individual, position, profile) {
-            Some(path) => make(position, path),
-            None => {
+            // Keep doing the current intent until the route pool computed the path
+            Err(Pending) => individual.intent.clone(),
+            Ok(Some(path)) => make(position, path),
+            Ok(None) => {
                 tracing::trace!(name="individual-processor-resolve-move-order-no-path", i=?self.i);
                 let reference = individual.position.into();
                 let target: Vec2 = position.into();
@@ -453,20 +456,13 @@ impl Processor<'_> {
         intent(target)
     }
 
-    /// [`World::route`] (counted in tests)
-    fn route(&self, from: WorldVec2, to: WorldVec2, profile: &RouteProfile) -> Option<MovePath> {
-        #[cfg(test)]
-        ROUTE_SEARCHES.with(|c| c.set(c.get() + 1));
-        perf_measure!(InfantryRoute, self.world.route(from, to, profile))
-    }
-
     /// Compute path to target (see [`oc_world::route`]), or reuse current if already known path
     fn resolve_path(
         &self,
         individual: &Individual,
         target: WorldVec2,
         profile: &RouteProfile,
-    ) -> Option<MovePath> {
+    ) -> Result<Option<MovePath>, Pending> {
         if let Some((current_target, current_path)) = individual.intent.path()
             && oc_utils::d2::AlmostEqual::almost_equal(
                 &current_target,
@@ -475,7 +471,7 @@ impl Processor<'_> {
             )
             && current_path.iter().next().is_some()
         {
-            return Some(current_path.clone());
+            return Ok(Some(current_path.clone()));
         }
 
         // Target recently found unreachable: don't search again yet
@@ -484,49 +480,71 @@ impl Processor<'_> {
         if let Some(tile) = target_tile
             && unreachable.get(&self.i, &tile).is_some()
         {
-            return None;
+            return Ok(None);
         }
 
-        let path = self.route_or_unstuck(individual, target, profile);
+        let from = individual.position.into();
+        let path = match self.routes {
+            Some(routes) => match routes.infantry(self.i, from, target, *profile, route_or_unstuck)
+            {
+                Routed::Ready(path) => path,
+                Routed::Pending => return Err(Pending),
+            },
+            None => route_or_unstuck(self.world, from, target, profile),
+        };
         if let (None, Some(tile)) = (&path, target_tile) {
             unreachable.insert(self.i, tile, ());
         }
-        path
+        Ok(path)
+    }
+}
+
+/// Route is being computed by the route pool (see [`crate::route_pool`])
+struct Pending;
+
+/// [`World::route`] (counted in tests)
+fn route(
+    world: &World,
+    from: WorldVec2,
+    to: WorldVec2,
+    profile: &RouteProfile,
+) -> Option<MovePath> {
+    #[cfg(test)]
+    ROUTE_SEARCHES.with(|c| c.set(c.get() + 1));
+    perf_measure!(InfantryRoute, world.route(from, to, profile))
+}
+
+/// Path to target from `from`, or from a nearby point when individual is stuck
+fn route_or_unstuck(
+    world: &World,
+    from: WorldVec2,
+    target: WorldVec2,
+    profile: &RouteProfile,
+) -> Option<MovePath> {
+    if let Some(path) = route(world, from, target, profile) {
+        return Some(path);
     }
 
-    /// Path to target from individual position, or from a nearby point when individual is stuck
-    fn route_or_unstuck(
-        &self,
-        individual: &Individual,
-        target: WorldVec2,
-        profile: &RouteProfile,
-    ) -> Option<MovePath> {
-        let from = (individual.position.x, individual.position.y);
-        if let Some(path) = self.route(individual.position.into(), target, profile) {
-            return Some(path);
-        }
+    // Target out of navmesh: no path from anywhere
+    if !world.navmesh.point_in_mesh((target.x, target.y)) {
+        return None;
+    }
 
-        // Target out of navmesh: no path from anywhere
-        if !self.world.navmesh.point_in_mesh((target.x, target.y)) {
-            return None;
-        }
-
-        // AI generated (maybe found another solution)
-        // Individual can be stuck against a wall (physics stops it on the wall edge, which is out
-        // of the navmesh because of the agent radius): look for a path from a nearby free point
-        // to let it go out.
-        for radius in 1..=PATH_UNSTUCK_MAX_RADIUS {
-            for (dx, dy) in PATH_UNSTUCK_DIRECTIONS {
-                let from = (from.0 + dx * radius as f32, from.1 + dy * radius as f32);
-                if let Some(path) = self.route(from.into(), target, profile) {
-                    tracing::trace!(name="individual-resolve-path-unstuck", i=?self.i, from=?from);
-                    return Some(path);
-                }
+    // AI generated (maybe found another solution)
+    // Individual can be stuck against a wall (physics stops it on the wall edge, which is out
+    // of the navmesh because of the agent radius): look for a path from a nearby free point
+    // to let it go out.
+    for radius in 1..=PATH_UNSTUCK_MAX_RADIUS {
+        for (dx, dy) in PATH_UNSTUCK_DIRECTIONS {
+            let from = WorldVec2::new(from.x + dx * radius as f32, from.y + dy * radius as f32);
+            if let Some(path) = route(world, from, target, profile) {
+                tracing::trace!(name="individual-resolve-path-unstuck", from=?from);
+                return Some(path);
             }
         }
-
-        None
     }
+
+    None
 }
 
 /// True if suppress fire (on the last known position of `target`) can be used against it.
