@@ -90,6 +90,10 @@ impl<'a> Processor<'a> {
 
             let p1 = individual1.weapon_point(w);
             let p2 = individual2.aim_point(w);
+            if beyond_max_distance(w, p1, p2) {
+                tracing::trace!(name="visibility-processor-compute-too-far", i1=?i1, i2=?i2);
+                return Some((*i1, *i2, Visibility::default()));
+            }
 
             let modifier = target_modifier(individual2);
 
@@ -183,6 +187,7 @@ impl<'a> Processor<'a> {
         let at = path_objects(self.world, self.index, ignore);
         points
             .iter()
+            .filter(|to| !beyond_max_distance(w, from, **to))
             .map(|to| visibility(w, &at, from, *to, Modifier::LikeStanding))
             .min_by(|a, b| a.opacity.0.total_cmp(&b.opacity.0))
             .unwrap_or_default()
@@ -276,6 +281,18 @@ pub fn visibility_with_bonus(
             .map(|s| (s.start, s.stop, s.opacity))
             .collect::<Vec<_>>(),
     );
+}
+
+/// True if `target` (individual or vehicle sight point) is farther than
+/// `visibility_max_distance` from `watcher` (height ignored)
+pub fn beyond_max_distance(
+    w: &WorldConfig,
+    watcher: oc_root::geo::WorldVec3,
+    target: oc_root::geo::WorldVec3,
+) -> bool {
+    let max = w.visibility_max_distance().pixels(w);
+    let (dx, dy) = (target.x - watcher.x, target.y - watcher.y);
+    dx * dx + dy * dy > max * max
 }
 
 /// Lov modifier to look at `target` individual (hiding or crawling individuals are harder to see)
@@ -651,6 +668,94 @@ mod tests {
     fn test_embarked_watcher_own_vehicle_does_not_hide_target() {
         let watcher = WorldVec3::new(30., 30., 0.);
         assert!(target_visible_with_vehicle(watcher, true, watcher));
+    }
+
+    /// Visibility of a side B target at (50, 50) by a side A watcher at (10, 10)
+    fn target_visible_with(w: &WorldConfig) -> bool {
+        let individuals = [(Side::A, (10., 10.)), (Side::B, (50., 50.))]
+            .map(|(side, (x, y))| {
+                TestIndividual::builder()
+                    .side(side)
+                    .position(WorldVec3::new(x, y, 0.))
+                    .build()
+                    .make(w)
+            })
+            .to_vec();
+        let world = TestWorld::builder()
+            .individuals(individuals)
+            .build()
+            .make(w);
+        let indexes = Indexes::new(&world, w);
+
+        let visibilities = watcher_on_target(&world, &indexes);
+
+        visibilities
+            .into_iter()
+            .find(|(i1, i2, _)| *i1 == WATCHER && *i2 == TARGET)
+            .map(|(_, _, visibility)| visibility.visible)
+            .expect("Pair must be computed")
+    }
+
+    #[test]
+    fn test_target_beyond_visibility_max_distance_is_not_visible() {
+        // Given: watcher and target are about 57 pixels away
+        let w = world_config();
+        let distance = WorldVec2::new(10., 10.).distance(WorldVec2::new(50., 50.));
+        let pixels_per_meter = w.geo_pixels_per_meters();
+        let meters = |pixels: f32| oc_root::physics::Meters(pixels / pixels_per_meter);
+        let near = w
+            .clone()
+            .with_visibility_max_distance(meters(distance + 5.));
+        let far = w.with_visibility_max_distance(meters(distance - 5.));
+
+        // Then
+        assert!(target_visible_with(&near));
+        assert!(!target_visible_with(&far));
+    }
+
+    /// Visibility of a side B vehicle at (50, 50) by a side A watcher at (10, 10)
+    fn vehicle_visible_with(w: &WorldConfig) -> bool {
+        let watcher = TestIndividual::builder()
+            .side(Side::A)
+            .position(WorldVec3::new(10., 10., 0.))
+            .build()
+            .make(w);
+        let vehicle = oc_vehicle::Vehicle::new(
+            &::tests::world::mod_(),
+            Side::B,
+            oc_mod::vehicle::VehicleIndex(0),
+            oc_mod::illustration::IllustrationIndex(0),
+            WorldVec3::new(50., 50., 0.),
+            vec![],
+            oc_utils::d2::Direction::new(1., -1.),
+            None,
+        );
+        let world = TestWorld::builder()
+            .individuals(vec![watcher])
+            .vehicles(vec![vehicle])
+            .build()
+            .make(w);
+        let indexes = Indexes::new(&world, w);
+        let processor = Processor::new(&world, &indexes);
+
+        let visibilities = processor.compute_vehicles_for(&[WATCHER], &processor.tick_cache());
+
+        let (_, _, visibility) = visibilities.into_iter().next().expect("Pair computed");
+        visibility.visible
+    }
+
+    #[test]
+    fn test_vehicle_beyond_visibility_max_distance_is_not_visible() {
+        // Given: watcher is about 57 pixels from vehicle center, chassis is a few meters long
+        let w = world_config();
+        let pixels_per_meter = w.geo_pixels_per_meters();
+        let meters = |pixels: f32| oc_root::physics::Meters(pixels / pixels_per_meter);
+        let near = w.clone().with_visibility_max_distance(meters(200.));
+        let far = w.with_visibility_max_distance(meters(20.));
+
+        // Then
+        assert!(vehicle_visible_with(&near));
+        assert!(!vehicle_visible_with(&far));
     }
 
     #[test]
