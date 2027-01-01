@@ -24,8 +24,12 @@ pub fn targets(perception: &Perception, squads: &[&SquadView]) -> Vec<Option<Wor
     squads
         .iter()
         .map(|squad| {
-            let cost = |i: usize| cost(perception, &flags, squad, i, sent[i]);
-            let best = (0..flags.len()).min_by(|a, b| cost(*a).total_cmp(&cost(*b)))?;
+            // Computed once by squad: cost is evaluated for each flag
+            let going = going_to(perception, &flags, squad);
+            let best = (0..flags.len())
+                .map(|i| (i, cost(perception, &flags, squad, going, i, sent[i])))
+                .min_by(|(_, a), (_, b)| a.total_cmp(b))
+                .map(|(i, _)| i)?;
             let rank = sent[best];
             sent[best] += 1;
             let destination = destination(perception, squad, flags[best]);
@@ -76,16 +80,18 @@ fn destination(perception: &Perception, squad: &SquadView, flag: &FlagView) -> W
 
 /// Cost for squad to capture `flags[i]`, already targeted by `sent` squads: distance,
 /// plus [`SPREAD_PENALTY`] by sent squad, minus [`KEEP_BONUS`] if squad already goes there
+/// (`going`, see [`going_to`])
 fn cost(
     perception: &Perception,
     flags: &[&FlagView],
     squad: &SquadView,
+    going: Option<usize>,
     i: usize,
     sent: usize,
 ) -> Meters {
     let mut cost =
         perception.meters(squad.position, flags[i].center) + SPREAD_PENALTY * sent as f32;
-    if going_to(perception, flags, squad) == Some(i) {
+    if going == Some(i) {
         cost -= KEEP_BONUS;
     }
     cost

@@ -299,6 +299,18 @@ mod tests {
     }
 
     #[test]
+    fn keep_flag_already_going_to_when_another_is_a_bit_nearer() {
+        // Given: squad goes to a flag 30m farther than another not owned one (less than keep bonus)
+        let mut perception = perception(BattlePhase::Fight);
+        perception.flags[1].ownership = Ownership::A;
+        perception.flags[1].center = WorldVec2::new(1030.0, 0.0);
+        perception.squads[0].orders = vec![Order::MoveTo(WorldVec2::new(1030.0, 0.0))];
+
+        // Then: order is kept (no command)
+        assert_eq!(Offensive::default().tick(&perception), vec![]);
+    }
+
+    #[test]
     fn go_to_contested_flag() {
         let mut perception = perception(BattlePhase::Fight);
         perception.flags[0].ownership = Ownership::Nobody;
