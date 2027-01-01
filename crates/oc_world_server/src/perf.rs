@@ -10,6 +10,8 @@ pub struct Load {
     given_us: AtomicU64,
     /// Last percent (f32 bits), kept when no tick happened since last report
     last: AtomicU32,
+    /// Longest tick duration since last report
+    longest_us: AtomicU64,
 }
 
 impl Load {
@@ -19,6 +21,12 @@ impl Load {
             .fetch_add(wait.as_micros() as u64, Ordering::Relaxed);
         self.given_us
             .fetch_add(interval.as_micros() as u64, Ordering::Relaxed);
+    }
+
+    /// A thread tick lasted `duration`
+    pub fn record_tick(&self, duration: Duration) {
+        self.longest_us
+            .fetch_max(duration.as_micros() as u64, Ordering::Relaxed);
     }
 
     /// Percent of load since last call: sleeping all the time is 0%, never sleeping is 100%
@@ -40,17 +48,23 @@ pub struct Perf {
     pub visibilities: Load,
     pub physics: Load,
     pub world: Load,
+    pub ai: Load,
 }
 
 impl Perf {
-    /// Load percents by runner since last call
-    pub fn take(&self) -> [(&'static str, f32); 5] {
+    /// Load percents and longest tick by runner since last call
+    pub fn take(&self) -> [(&'static str, f32, Duration); 6] {
         [
-            ("individuals", self.individuals.take()),
-            ("squads", self.squads.take()),
-            ("visibilities", self.visibilities.take()),
-            ("physics", self.physics.take()),
-            ("world", self.world.take()),
+            ("individuals", &self.individuals),
+            ("squads", &self.squads),
+            ("visibilities", &self.visibilities),
+            ("physics", &self.physics),
+            ("world", &self.world),
+            ("ai", &self.ai),
         ]
+        .map(|(name, load)| {
+            let longest = Duration::from_micros(load.longest_us.swap(0, Ordering::Relaxed));
+            (name, load.take(), longest)
+        })
     }
 }
