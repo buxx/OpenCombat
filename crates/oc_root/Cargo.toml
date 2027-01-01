@@ -10,6 +10,7 @@ workspace = true
 [features]
 bevy = ["dep:bevy"]
 debug = []
+tests = []
 clap = ["dep:clap"]
 
 [dependencies]

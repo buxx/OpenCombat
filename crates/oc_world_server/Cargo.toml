@@ -57,6 +57,7 @@ polyanya.workspace = true
 fastrand.workspace = true
 
 [dev-dependencies]
+oc_root = { path = "../oc_root", features = ["tests"] }
 tests = { path = "../tests" }
 oc_world = { path = "../oc_world", features = ["tests"] }
 rstest.workspace = true

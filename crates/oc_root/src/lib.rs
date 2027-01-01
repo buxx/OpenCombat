@@ -614,8 +614,9 @@ impl WorldConfig {
         self.speed
     }
 
-    // FIXME BS NOW: fixed region size no ? Maybe keep for tests ?
-    /// Override [`REGION_SIZE`] (tests). A map chunk must hold a whole number of regions.
+    /// Override [`REGION_SIZE`], for tests on small fake maps only: maps chunks are
+    /// [`REGION_SIZE`] regions
+    #[cfg(any(test, feature = "tests"))]
     pub fn with_region_width(mut self, value: u64) -> Self {
         self.region_width = value;
         self.regions_width = self.world_width.div_ceil(self.region_width);
@@ -624,8 +625,9 @@ impl WorldConfig {
         self
     }
 
-    // FIXME BS NOW: fixed region size no ? Maybe keep for tests ?
-    /// Override [`REGION_SIZE`] (tests). A map chunk must hold a whole number of regions.
+    /// Override [`REGION_SIZE`], for tests on small fake maps only: maps chunks are
+    /// [`REGION_SIZE`] regions
+    #[cfg(any(test, feature = "tests"))]
     pub fn with_region_height(mut self, value: u64) -> Self {
         self.region_height = value;
         self.regions_height = self.world_height.div_ceil(self.region_height);

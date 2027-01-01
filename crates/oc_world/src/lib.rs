@@ -44,7 +44,6 @@ use crate::{
     wreck::Wreck,
 };
 
-pub mod cache;
 pub mod check;
 pub mod crater;
 pub mod decor;
@@ -55,7 +54,6 @@ pub mod load;
 pub mod map;
 pub mod meta;
 pub mod morale;
-pub mod mosaic;
 pub mod navmesh;
 pub mod place;
 pub mod reader;

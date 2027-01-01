@@ -8,7 +8,7 @@ use crate::{
     spawn::{SpawnZoneName, duplicated_spawn_zone},
     tile::Tile,
 };
-use oc_geo::tile::WorldTileIndex;
+use oc_geo::{region::WorldRegionIndex, tile::WorldTileIndex};
 use oc_mod::Mod;
 use oc_mod::nature::NatureIndex;
 use oc_root::{
@@ -103,16 +103,10 @@ struct Chunk {
     map: TiledMap,
 }
 
-// FIXME BS NOW: do we need a struct as regions is "logical" as now const ?
-/// Images of a map chunk (a region in game), paths are relative to the map folder parent
+/// Images of a map chunk, paths are relative to the map folder parent
 #[derive(Debug, Clone)]
 pub struct ChunkImages {
-    /// Position in tiles
-    pub x: u32,
-    pub y: u32,
-    /// Size in tiles
-    pub width: u32,
-    pub height: u32,
+    pub region: WorldRegionIndex,
     pub background: PathBuf,
     pub interiors: PathBuf,
 }
@@ -270,16 +264,14 @@ impl MapReader {
         }
     }
 
-    /// Background and interiors images of each chunk
+    /// Background and interiors images of each chunk, in regions order
     pub fn chunks_images(&self) -> Result<Vec<ChunkImages>, MapReaderError> {
         self.chunks
             .iter()
-            .map(|chunk| {
+            .enumerate()
+            .map(|(i, chunk)| {
                 Ok(ChunkImages {
-                    x: chunk.x,
-                    y: chunk.y,
-                    width: chunk.map.width,
-                    height: chunk.map.height,
+                    region: WorldRegionIndex(i as u64),
                     background: layer_image(&chunk.map, BACKGROUND_IMAGE_LAYER_NAME)?.source,
                     interiors: layer_image(&chunk.map, INTERIORS_IMAGE_LAYER_NAME)?.source,
                 })

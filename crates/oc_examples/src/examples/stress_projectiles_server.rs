@@ -38,8 +38,6 @@ pub fn main() -> anyhow::Result<()> {
         .roots(roots)
         .static_(static_)
         .snapshot(snapshot.clone())
-        .region_width(100)
-        .region_height(100)
         .build();
     let to_server_tx = run::start_server(config, &map, vec![], None)?.to_server;
 

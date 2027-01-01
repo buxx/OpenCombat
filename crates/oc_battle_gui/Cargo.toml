@@ -61,4 +61,5 @@ polyanya.workspace = true
 derive_is_enum_variant.workspace = true
 
 [dev-dependencies]
+oc_root = { path = "../oc_root", features = ["tests"] }
 tests = { path = "../tests" }

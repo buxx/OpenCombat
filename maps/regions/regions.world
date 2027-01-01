@@ -1,0 +1,41 @@
+{
+  "maps": [
+    {
+      "fileName": "chunks/0_0.tmx",
+      "height": 500,
+      "width": 5000,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "fileName": "chunks/1_0.tmx",
+      "height": 500,
+      "width": 5000,
+      "x": 5000,
+      "y": 0
+    },
+    {
+      "fileName": "chunks/2_0.tmx",
+      "height": 500,
+      "width": 5000,
+      "x": 10000,
+      "y": 0
+    },
+    {
+      "fileName": "chunks/3_0.tmx",
+      "height": 500,
+      "width": 50,
+      "x": 15000,
+      "y": 0
+    },
+    {
+      "fileName": "objects.tmx",
+      "height": 500,
+      "width": 15050,
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "onlyShowAdjacentMaps": false,
+  "type": "world"
+}

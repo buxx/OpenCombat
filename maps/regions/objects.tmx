@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="3010" height="100" tilewidth="5" tileheight="5" infinite="0" nextlayerid="7" nextobjectid="1">
+ <tileset firstgid="1" source="terrain.tsx"/>
+ <tileset firstgid="2001" source="decor.tsx"/>
+ <tileset firstgid="2021" source="height.tsx"/>
+ <objectgroup id="5" name="flags"/>
+ <objectgroup id="4" name="spawn_zones"/>
+ <objectgroup id="3" name="interiors_zones"/>
+</map>

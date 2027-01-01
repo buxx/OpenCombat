@@ -46,6 +46,7 @@ polyanya.workspace = true
 geo = { workspace = true, optional = true }
 
 [dev-dependencies]
+oc_root = { path = "../oc_root", features = ["tests"] }
 rstest.workspace = true
 gungraun = "0.19"
 tempfile.workspace = true

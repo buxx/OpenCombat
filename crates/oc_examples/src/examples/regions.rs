@@ -32,6 +32,11 @@ use oc_root::{Wcfg, WorldConfig, geo::WorldVec2, side::Side};
 
 const AFTER_SUCCESS_WAIT: Duration = Duration::from_secs(1);
 const MOD: &str = "mods/tests1";
+/// Map of 4 regions in a row. Camera is in region 0, so listened regions are 0 and 1: tests happen
+/// at the border of regions 1 and 2
+const MAP: &str = "maps/regions";
+/// Border of listened (left) and not listened (right) regions, in pixels (map tiles are 5 pixels)
+const BORDER: f32 = 2. * oc_root::REGION_SIZE as f32 * 5.;
 
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
@@ -68,7 +73,7 @@ pub fn main() -> Result<(), anyhow::Error> {
 
     let args = Args::parse_from(crate::args());
     let mod_ = PathBuf::from(MOD);
-    let map = PathBuf::from("maps/meadow1");
+    let map = PathBuf::from(MAP);
     let Loaded {
         mod_: mod__,
         map: map_,
@@ -86,8 +91,6 @@ pub fn main() -> Result<(), anyhow::Error> {
         .mod_(mod_)
         .regions_width(2)
         .regions_height(2)
-        .region_width(10)
-        .region_height(10)
         .install(Box::new({
             let args = args.clone();
             move |app| install(app, &args, projectiles.clone())
@@ -108,9 +111,9 @@ pub fn main() -> Result<(), anyhow::Error> {
 fn individuals(w: &WorldConfig, args: &Args) -> Vec<oc_individual::Individual> {
     let position = match args.case {
         TestCase::ProjectileMoveIn | TestCase::ProjectileMoveOut => return vec![],
-        TestCase::IndividualMoveIn => [375., 248., 0.],
-        TestCase::IndividualMoveOut => [210., 248., 0.],
-        TestCase::IndividualAtCross => [250., 250., 0.],
+        TestCase::IndividualMoveIn => [BORDER + 125., 248., 0.],
+        TestCase::IndividualMoveOut => [BORDER - 40., 248., 0.],
+        TestCase::IndividualAtCross => [BORDER, 250., 0.],
     };
     vec![utils::soldier(w, Side::A, position)]
 }
@@ -121,8 +124,8 @@ fn squads(
 ) -> Vec<oc_individual::squad::Squad> {
     let orders = match args.case {
         TestCase::ProjectileMoveIn | TestCase::ProjectileMoveOut => return vec![],
-        TestCase::IndividualMoveIn => vec![Order::MoveTo(WorldVec2::new(250., 250.))],
-        TestCase::IndividualMoveOut => vec![Order::MoveTo(WorldVec2::new(10., 250.))],
+        TestCase::IndividualMoveIn => vec![Order::MoveTo(WorldVec2::new(BORDER - 50., 250.))],
+        TestCase::IndividualMoveOut => vec![Order::MoveTo(WorldVec2::new(BORDER + 150., 250.))],
         TestCase::IndividualAtCross => vec![],
     };
     vec![utils::squad(individuals, &[0], orders)]
@@ -184,19 +187,17 @@ fn test_tracker(mut commands: Commands, game: Res<Game>, state: ResMut<State>, w
 
 /// Projectile fired at game start
 fn projectiles(case: TestCase, mod_: &Mod) -> Vec<ToServer> {
-    let from = match case {
-        TestCase::ProjectileMoveIn => Some([450., 248., 8.5]),
-        TestCase::ProjectileMoveOut => Some([250., 248., 8.5]),
+    let (from, to) = match case {
+        TestCase::ProjectileMoveIn => ([BORDER + 250., 248., 8.5], [BORDER - 350., 248., 8.5]),
+        TestCase::ProjectileMoveOut => ([BORDER - 50., 248., 8.5], [BORDER + 300., 248., 8.5]),
         TestCase::IndividualMoveIn | TestCase::IndividualMoveOut | TestCase::IndividualAtCross => {
-            None
+            return vec![];
         }
     };
-    from.map(|from| {
-        let directions = vec![direction(from, [100., 248., 8.5])];
-        ToServer::ExplodeProjectile(Firing::weapon1(mod_).spawn(1, from, directions, Side::A))
-    })
-    .into_iter()
-    .collect()
+    let directions = vec![direction(from, to)];
+    vec![ToServer::ExplodeProjectile(
+        Firing::weapon1(mod_).spawn(1, from, directions, Side::A),
+    )]
 }
 
 fn on_insert_projectile(event: On<InsertProjectileEvent>, mut state: ResMut<State>) {

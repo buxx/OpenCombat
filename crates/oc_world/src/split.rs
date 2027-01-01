@@ -1,4 +1,5 @@
-// FIXME BS NOW: do we need split code ? As we will not have "map to split" as all map built splitted ?
+// WARNING: AI generated module
+//! Cut a single file map (`world.tmx`, as written by Tiled or map generators) into region chunks
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
@@ -12,7 +13,7 @@ use quick_xml::{
     events::{BytesStart, Event},
 };
 
-use crate::reader::{world_file, OBJECTS_FILE, SINGLE_MAP_FILE};
+use crate::reader::{OBJECTS_FILE, SINGLE_MAP_FILE, world_file};
 
 /// Folder of chunks files, in the map folder
 pub const CHUNKS_DIR: &str = "chunks";
@@ -628,11 +629,8 @@ mod tests {
             (width, height)
         );
         let chunks = split.chunks_images().unwrap();
-        let chunks: Vec<_> = chunks
-            .iter()
-            .map(|c| (c.x, c.y, c.width, c.height))
-            .collect();
-        assert_eq!(chunks, vec![(0, 0, 1000, 3), (1000, 0, 200, 3)]);
+        let chunks: Vec<_> = chunks.iter().map(|c| c.region.0).collect();
+        assert_eq!(chunks, vec![0, 1]);
 
         let tiles = split.tiles(&w, &mod_).unwrap();
         assert_eq!(tiles.len(), (width * height) as usize);

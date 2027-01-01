@@ -1,7 +1,7 @@
 use std::{io, path::PathBuf};
 
 use derive_more::Constructor;
-use oc_geo::region::{RegionXy, WorldRegionIndex};
+use oc_geo::region::RegionXy;
 use oc_mod::Mod;
 use oc_root::{WcfgInto, WorldConfig, files, ids::Ids, side::BySide};
 use oc_utils::d2::Xy;
@@ -10,7 +10,6 @@ use thiserror::Error;
 
 use crate::{
     World,
-    cache::{self, CacheRegionBackgroundError},
     flag::Flags,
     meta::Meta,
     reader::{ChunkImages, MapReader, MapReaderError},
@@ -91,14 +90,15 @@ impl WorldLoader {
             return Err(BackgroundError::NotAFile);
         }
 
-        let ppt = self.w.geo_pixels_per_tile() as u32;
         let (width, height) = image::image_dimensions(image)?;
-        if width != chunk.width * ppt || height != chunk.height * ppt {
+        let region: RegionXy = chunk.region.into_(&self.w);
+        let Xy(expected_width, expected_height) = region.size_pixels(&self.w);
+        if (width as u64, height as u64) != (expected_width, expected_height) {
             return Err(BackgroundError::Dimensions(
                 width,
                 height,
-                chunk.width * ppt,
-                chunk.height * ppt,
+                expected_width as u32,
+                expected_height as u32,
             ));
         }
 
@@ -196,45 +196,37 @@ impl WorldLoader {
         Ok(())
     }
 
-    // FIXME BS NOW: do we need it as region size is now const ?
-    /// Region backgrounds, from map chunks backgrounds (never decode the whole map background)
+    /// Region backgrounds: copies of map chunks backgrounds, as a chunk is a region (never decode
+    /// the whole map background)
     fn cache_regions(&self, map: &MapReader, files: &files::Files) -> Result<(), CacheError> {
         tracing::info!("Prepare cache for regions");
-        let ppt = self.w.geo_pixels_per_tile();
         let chunks = map.chunks_images()?;
-        let missing: Vec<(ChunkImages, Vec<(WorldRegionIndex, PathBuf)>)> = chunks
-            .into_iter()
-            .map(|chunk| {
-                let (x0, y0) = (chunk.x as u64 * ppt, chunk.y as u64 * ppt);
-                let (x1, y1) = (
-                    x0 + chunk.width as u64 * ppt,
-                    y0 + chunk.height as u64 * ppt,
-                );
-                let regions = (0..self.w.regions_count())
-                    .map(WorldRegionIndex)
-                    .filter(|i| {
-                        let xy: RegionXy = (*i).into_(&self.w);
-                        let Xy(x, y) = xy.origin_pixels(&self.w);
-                        (x0..x1).contains(&x) && (y0..y1).contains(&y)
-                    })
-                    .map(|i| {
-                        let path = files.fs(files::File::Region {
-                            index: i.0,
-                            width: self.w.region_width(),
-                            height: self.w.region_height(),
-                        });
-                        (i, path)
-                    })
-                    .filter(|(_, path)| !path.exists())
-                    .collect();
-                (chunk, regions)
-            })
-            .collect();
+        if chunks.len() as u64 != self.w.regions_count() {
+            return Err(CacheError::Regions(chunks.len(), self.w.regions_count()));
+        }
 
+        let (width, height) = (self.w.region_width(), self.w.region_height());
+        let missing: Vec<(&ChunkImages, PathBuf)> = chunks
+            .iter()
+            .map(|chunk| {
+                let region = files::File::Region {
+                    index: chunk.region.0,
+                    width,
+                    height,
+                };
+                (chunk, files.fs(region))
+            })
+            .filter(|(_, path)| !path.exists())
+            .collect();
         missing
             .par_iter()
-            .map(|(chunk, regions)| cache::cache_chunk_regions(&self.w, chunk, regions))
-            .collect::<Result<Vec<()>, CacheRegionBackgroundError>>()?;
+            .map(|(chunk, path)| {
+                oc_utils::image::save_atomic(path, |partial, _| {
+                    std::fs::copy(&chunk.background, partial)?;
+                    Ok(())
+                })
+            })
+            .collect::<Result<Vec<()>, image::ImageError>>()?;
 
         // Sepia versions (height view)
         (0..self.w.regions_count())
@@ -255,14 +247,14 @@ impl WorldLoader {
                 crate::sepia::ensure(&files.fs(region), &files.fs(sepia))
             })
             .collect::<Result<Vec<()>, image::ImageError>>()?;
-        let cached: usize = missing.iter().map(|(_, regions)| regions.len()).sum();
+        let cached = missing.len();
         let already = self.w.regions_count() - cached as u64;
         tracing::info!("{} cached, {} already cached", cached, already);
         Ok(())
     }
 
-    // FIXME BS NOW: do we need it as region size is now const ?
-    /// Interiors images, cropped from map chunks interiors images (decoded one by one)
+    /// Interiors images, cropped from map chunks interiors images (decoded one by one): an interior
+    /// can overlap several chunks
     fn cache_interiors(&self, map: &MapReader, files: &files::Files) -> Result<(), CacheError> {
         let interiors = map.interiors()?;
         tracing::info!("Prepare cache for interiors");
@@ -290,10 +282,11 @@ impl WorldLoader {
         }
 
         if !canvases.is_empty() {
-            let ppt = self.w.geo_pixels_per_tile() as u32;
             for chunk in map.chunks_images()? {
-                let origin = (chunk.x * ppt, chunk.y * ppt);
-                let size = (chunk.width * ppt, chunk.height * ppt);
+                let region: RegionXy = chunk.region.into_(&self.w);
+                let (Xy(x, y), Xy(width, height)) =
+                    (region.origin_pixels(&self.w), region.size_pixels(&self.w));
+                let (origin, size) = ((x as u32, y as u32), (width as u32, height as u32));
                 if !canvases
                     .iter()
                     .any(|(_, _, canvas)| canvas.intersects(origin, size))
@@ -360,8 +353,8 @@ pub enum CacheError {
     Io(#[from] std::io::Error),
     #[error("Image: {0}")]
     Image(#[from] image::error::ImageError),
-    #[error("Region background: {0}")]
-    RegionBackground(#[from] CacheRegionBackgroundError),
+    #[error("Map has {0} chunks, but world {1} regions")]
+    Regions(usize, u64),
     #[error("Interior: {0}")]
     Interior(String),
     #[error("Minimap {0} not found")]

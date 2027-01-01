@@ -48,8 +48,6 @@ pub struct Example {
     regions_width: u64,
     #[builder(default = 2)]
     regions_height: u64,
-    region_width: Option<u64>,
-    region_height: Option<u64>,
     #[builder(default = Side::A)]
     side: Side,
     #[builder(default)]
@@ -94,9 +92,7 @@ impl Example {
             .mod_(self.mod_.clone())
             .roots(roots.clone())
             .static_(static_)
-            .snapshot(self.snapshot.clone())
-            .maybe_region_width(self.region_width)
-            .maybe_region_height(self.region_height);
+            .snapshot(self.snapshot.clone());
         #[cfg(feature = "debug")]
         let config = config.debug_natures_save(self.natures_save.clone());
         let config = config.build();

@@ -19,4 +19,5 @@ serde = { workspace = true, features = ["derive"] }
 glam.workspace = true
 
 [dev-dependencies]
+oc_root = { path = "../oc_root", features = ["tests"] }
 rstest.workspace = true
