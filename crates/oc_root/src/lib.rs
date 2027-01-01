@@ -148,6 +148,9 @@ pub struct WorldConfig {
     formation_tiles_radius_placement: u64,
     #[getset(set_with = "pub")]
     individual_visibility_until: CumulatedOpacity,
+    /// Individuals and vehicles farther than this distance from a watcher are never visible to it
+    #[getset(set_with = "pub")]
+    visibility_max_distance: Meters,
     /// Opacity removed when individual shot recently (see `shoot_visibility_duration`)
     #[getset(set_with = "pub")]
     shoot_visibility_bonus: CumulatedOpacity,
@@ -417,6 +420,7 @@ impl WorldConfig {
         let formation_tiles_between_positions = 2;
         let formation_tiles_radius_placement = 2;
         let individual_visibility_until = CumulatedOpacity(0.6);
+        let visibility_max_distance = Meters(1500.0);
         let shoot_visibility_bonus = CumulatedOpacity(0.3);
         let shoot_visibility_duration = Duration::from_secs(5);
         let base_inaccuracy = Inaccuracy(0.40);
@@ -518,6 +522,7 @@ impl WorldConfig {
             formation_tiles_between_positions,
             formation_tiles_radius_placement,
             individual_visibility_until,
+            visibility_max_distance,
             shoot_visibility_bonus,
             shoot_visibility_duration,
             base_inaccuracy,

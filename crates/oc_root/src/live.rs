@@ -111,6 +111,7 @@ live! {
         formation_tiles_between_positions: u64,
         formation_tiles_radius_placement: u64,
         individual_visibility_until: CumulatedOpacity,
+        visibility_max_distance: Meters,
         shoot_visibility_bonus: CumulatedOpacity,
         shoot_visibility_duration: Duration,
         base_inaccuracy: Inaccuracy,
