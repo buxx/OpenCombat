@@ -28,8 +28,9 @@ const AI_INTERVAL: Duration = Duration::from_millis(2755);
 /// Smoke clouds fading precision
 const SMOKE_INTERVAL: Duration = Duration::from_millis(250);
 const SMOKE_MIN_INTERVAL: Duration = Duration::from_millis(20); // For e2e tests purposes
-/// Watchers computed by visibilities thread between two releases of world locks
-const VISIBILITIES_CHUNK: usize = 2;
+/// Watchers computed by visibilities thread between two releases of world locks, by cpu: watchers
+/// of a chunk are computed in parallel, so world locks are held about the time of one watcher
+const VISIBILITIES_CHUNK_BY_CPU: usize = 1;
 /// Individuals/squads step
 const STEP_BATCH: usize = 16;
 /// Algorithm sections cpu/wall times report frequency (`perfs` feature)
@@ -524,7 +525,7 @@ fn compute_visibilities<E: Client>(
     let mut individuals = vec![];
     let mut vehicles = vec![];
     for (watchers, targets) in [(&side_a, &side_b), (&side_b, &side_a)] {
-        for chunk in watchers.chunks(VISIBILITIES_CHUNK) {
+        for chunk in watchers.chunks(VISIBILITIES_CHUNK_BY_CPU * ctx.cpus) {
             compute_visibilities_chunk(
                 ctx,
                 &cache,
