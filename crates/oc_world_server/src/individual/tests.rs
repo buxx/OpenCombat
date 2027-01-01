@@ -1126,6 +1126,35 @@ fn test_unreachable_target_researched_after_window() {
 }
 
 #[test]
+fn test_path_reused_when_order_target_drifts() {
+    // Given: individual moving along a computed path
+    let w = WorldConfig::new(40, 40).with_geo_pixels_per_tile(5);
+    let target = WorldVec2::new(177.5, 102.5);
+    let position = WorldVec3::new(27.5, 102.5, 0.);
+    let mut world = hedge_world(&w, position, vec![Order::MoveTo(target)]);
+    let index = Indexes::new(&world, &w);
+    let intent = Processor::new(&world, &index, 0.into()).decide(&Situation { visibles: vec![] });
+    let Intent::MoveTo(_, path) = intent.clone() else {
+        panic!("unexpected intent {intent:?}");
+    };
+    world.individuals[0].intent = intent;
+
+    // When: order target drifted by float conversions
+    let drifted = WorldVec2::new(target.x + 0.001, target.y - 0.001);
+    world.individuals[0].orders = vec![Order::MoveTo(drifted)];
+    let searches = crate::individual::decide::route_searches;
+    let before = searches();
+    let intent = Processor::new(&world, &index, 0.into()).decide(&Situation { visibles: vec![] });
+
+    // Then: same path, no new search
+    let Intent::MoveTo(_, path_) = intent else {
+        panic!("unexpected intent {intent:?}");
+    };
+    assert_eq!(path_, path);
+    assert_eq!(searches(), before);
+}
+
+#[test]
 fn test_sneak_order_path_follows_hedge() {
     // Given
     let w = WorldConfig::new(40, 40).with_geo_pixels_per_tile(5);

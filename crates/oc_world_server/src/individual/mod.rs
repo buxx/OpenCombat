@@ -51,6 +51,8 @@ pub fn encumbrance(world: &World) -> Vec<runner::update::Update> {
         .collect()
 }
 
+/// Order targets closer than this (pixels) share their path
+pub const ROUTE_TARGET_TOLERANCE: f32 = 1.0;
 const POSITION_TOLERANCE: f32 = 3.0;
 
 // Tolerance to consider a path step reached. Must stay under the navmesh agent radius (2.5px), or
