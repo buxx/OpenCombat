@@ -20,6 +20,9 @@ const WINDOW_MIN_MARGIN: f32 = 30.0;
 const WINDOW_MARGIN_FACTOR: f32 = 0.5;
 /// Chassis footprint is tested along segments with this step (tiles)
 const FOOTPRINT_SAMPLING: f32 = 0.5;
+/// Heuristic weight: among the many equal cost tiles of open ground, expand first the nearest
+/// to the target (path at most 0.1% longer than the shortest)
+const HEURISTIC_TIE_BREAK: f32 = 1.001;
 /// Tiles explored from the target to find it is in a closed pocket (like a walled yard)
 const POCKET_LIMIT: usize = 10_000;
 
@@ -193,9 +196,14 @@ impl<'a> VehicleRouter<'a> {
 
         let window = self.window;
         let goal_center = self.center(goal);
+        // Octile distance: exact cost on open ground with 8 neighbors steps (euclidean distance
+        // underestimates it, making the search expand many more tiles)
         let heuristic = move |local: usize| {
             let (x, y) = window.coordinates(local);
-            center(x, y).distance(goal_center)
+            let delta = (center(x, y) - goal_center).abs();
+            let octile =
+                delta.max_element() + (std::f32::consts::SQRT_2 - 1.) * delta.min_element();
+            octile * HEURISTIC_TIE_BREAK
         };
         astar(
             window.len(),
