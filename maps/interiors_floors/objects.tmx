@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="120" height="120" tilewidth="5" tileheight="5" infinite="0" nextlayerid="9" nextobjectid="4">
+ <tileset firstgid="1" source="terrain.tsx"/>
+ <tileset firstgid="2001" source="decor.tsx"/>
+ <tileset firstgid="2021" source="height.tsx"/>
+ <objectgroup id="6" name="spawn_zones"/>
+ <objectgroup id="7" name="flags"/>
+ <objectgroup id="8" name="interiors_zones">
+  <object id="1" name="H3" x="100" y="100">
+   <properties>
+    <property name="FLOORS" type="int" value="3"/>
+    <property name="FLOOR_HEIGHT" type="float" value="3"/>
+   </properties>
+   <polygon points="0,0 50,0 50,50 0,50"/>
+  </object>
+  <object id="2" name="H1" x="165" y="75">
+   <properties>
+    <property name="FLOORS" type="int" value="1"/>
+    <property name="FLOOR_HEIGHT" type="float" value="3"/>
+   </properties>
+   <polygon points="0,0 30,0 30,30 0,30"/>
+  </object>
+  <object id="3" name="T2" x="165" y="150">
+   <properties>
+    <property name="FLOORS" type="int" value="3"/>
+    <property name="FLOOR_HEIGHT" type="float" value="3"/>
+   </properties>
+   <polygon points="0,0 35,0 35,35 0,35"/>
+  </object>
+ </objectgroup>
+</map>

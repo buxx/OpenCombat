@@ -18,7 +18,7 @@ use quick_xml::{
     events::{BytesStart, Event},
 };
 
-use crate::reader::{OBJECTS_FILE, SINGLE_MAP_FILE, WORLD_FILE};
+use crate::reader::{world_file, OBJECTS_FILE, SINGLE_MAP_FILE};
 
 /// Folder of chunks files, in the map folder
 pub const CHUNKS_DIR: &str = "chunks";
@@ -182,7 +182,7 @@ pub(crate) fn write_chunks(
     std::fs::write(&objects, map.objects()?).context(format!("Write {}", objects.display()))?;
 
     // World
-    let world = target.join(WORLD_FILE);
+    let world = world_file(target);
     tracing::info!("Write {}", world.display());
     let mut maps = vec![];
     for row in 0..rows {

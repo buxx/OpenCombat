@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="50" height="50" tilewidth="5" tileheight="5" infinite="0" nextlayerid="6" nextobjectid="20">
- <tileset firstgid="1" source="terrain.tsx"/>
- <tileset firstgid="2001" source="decor.tsx"/>
- <tileset firstgid="2021" source="height.tsx"/>
+ <tileset firstgid="1" source="../terrain.tsx"/>
+ <tileset firstgid="2001" source="../decor.tsx"/>
+ <tileset firstgid="2021" source="../height.tsx"/>
  <layer id="1" name="terrain" width="50" height="50" visible="0">
   <data encoding="csv">
 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
@@ -111,15 +111,12 @@
 2120,2120,2120,2120,2120,2110,2100,2090,2080,2070,2060,2050,2040,2030,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2021,2040,2050,2060,2070,2080,2090,2100,2110,2120,2120,2120,2120,2120
 </data>
  </layer>
- <objectgroup id="5" name="flags"/>
  <imagelayer id="2" name="background_image" visible="0" opacity="0.33">
-  <image source="background.png" width="250" height="250"/>
+  <image source="0_0_background_image.png" width="250" height="250"/>
  </imagelayer>
  <imagelayer id="3" name="interiors_image" visible="0" opacity="0.27">
-  <image source="interiors.png" width="250" height="250"/>
+  <image source="0_0_interiors_image.png" width="250" height="250"/>
  </imagelayer>
- <objectgroup id="3" name="spawn_zones"/>
- <objectgroup id="4" name="interiors_zones" visible="0"/>
  <layer id="2" name="decor" width="50" height="50">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
