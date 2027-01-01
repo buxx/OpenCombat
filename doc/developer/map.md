@@ -2,7 +2,8 @@
 
 ## Files
 
-A map is a folder composed of:
+Maps of `maps/` are chunked maps (see [Big maps (chunks)](#big-maps-chunks)). A single file map,
+as made with Tiled or a map generator, is a folder composed of:
 
 - `background.png`: map background image
 - `height.png`: tileset image of height gradients
@@ -36,7 +37,7 @@ The world is split in regions of `REGION_SIZE` (1000) tiles, border regions are 
 `world.tmx` map must fit in one region. A bigger map is cut in chunks, one per region, laid out
 by a [Tiled world](https://doc.mapeditor.org/en/stable/manual/worlds/) file:
 
-- `world.world`: Tiled world, listing chunks and `objects.tmx` (open it in Tiled to edit the map)
+- `<map folder name>.world` (for example `dieppe/dieppe.world`): Tiled world, listing chunks and `objects.tmx` (open it in Tiled to edit the map)
 - `chunks/<x>_<y>.tmx`: tile layers of region `x`,`y`, with its background and interiors images
 - `chunks/<x>_<y>_background_image.png`, `chunks/<x>_<y>_interiors_image.png`: images of the region
 - `objects.tmx`: object layers (spawn zones, flags, places, interiors zones) of the whole map

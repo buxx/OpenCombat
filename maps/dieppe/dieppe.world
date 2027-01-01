@@ -1,0 +1,20 @@
+{
+  "maps": [
+    {
+      "fileName": "chunks/0_0.tmx",
+      "height": 4220,
+      "width": 3455,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "fileName": "objects.tmx",
+      "height": 4220,
+      "width": 3455,
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "onlyShowAdjacentMaps": false,
+  "type": "world"
+}

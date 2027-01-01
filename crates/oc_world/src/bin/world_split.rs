@@ -5,7 +5,7 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
 /// Cut a single file map (world.tmx) into chunks of one region, laid out by a Tiled world file
-/// (world.world). Needed for maps bigger than a region.
+/// (<map folder name>.world). Needed for maps bigger than a region.
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
 pub struct Args {

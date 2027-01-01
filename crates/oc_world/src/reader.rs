@@ -65,8 +65,21 @@ pub enum MapReaderError {
     Layout(String),
 }
 
-/// Map chunks layout (Tiled world file), see [`MapReader`]
-pub const WORLD_FILE: &str = "world.world";
+// TODO: simplify
+/// Map chunks layout (Tiled world file) of the map `folder`, named after the folder
+/// (`maps/dieppe/dieppe.world`), see [`MapReader`]
+pub fn world_file(folder: &Path) -> PathBuf {
+    let name = match folder.file_name() {
+        Some(name) => name.to_owned(),
+        // Folder given as "." or ".."
+        None => folder
+            .canonicalize()
+            .ok()
+            .and_then(|folder| folder.file_name().map(|name| name.to_owned()))
+            .unwrap_or_default(),
+    };
+    folder.join(format!("{}.world", name.to_string_lossy()))
+}
 /// Single file map: one chunk, holding object layers too
 pub const SINGLE_MAP_FILE: &str = "world.tmx";
 /// Object layers of a chunked map (spawn zones, flags, places, interiors zones)
@@ -117,7 +130,7 @@ impl MapReader {
             })
         };
 
-        let world_file = path.join(WORLD_FILE);
+        let world_file = world_file(path);
         let (chunks, objects) = if world_file.exists() {
             let world = loader.load_world(&world_file).map_err(|error| {
                 MapReaderError::MapNotFound(format!(
@@ -722,14 +735,17 @@ fn terrain_nature(tileset: &Tileset, id: u32, mod_: &Mod) -> Result<NatureIndex,
 mod tests {
     use super::*;
 
-    fn reader() -> MapReader {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps/height");
-        MapReader::new(&path).unwrap()
+    /// Reader of a fake single file map (its folder is kept while the reader is used)
+    fn reader() -> (tempfile::TempDir, MapReader) {
+        let folder = tempfile::tempdir().unwrap();
+        crate::split::tests_utils::single_map(folder.path(), 10, 10);
+        let reader = MapReader::new(folder.path()).unwrap();
+        (folder, reader)
     }
 
     #[test]
     fn test_missing_layer_error() {
-        let error = reader().object_layer("does_not_exist").unwrap_err();
+        let error = reader().1.object_layer("does_not_exist").unwrap_err();
         assert_eq!(
             error.to_string(),
             "Layer not found: Failed to find layer 'does_not_exist' in map"
@@ -738,7 +754,7 @@ mod tests {
 
     #[test]
     fn test_wrong_layer_type_error() {
-        let error = reader().object_layer(TERRAIN_LAYER_NAME).unwrap_err();
+        let error = reader().1.object_layer(TERRAIN_LAYER_NAME).unwrap_err();
         assert_eq!(
             error.to_string(),
             "Invalid layer: Layer 'terrain' in map is not an object layer"
@@ -790,7 +806,7 @@ mod tests {
         let maps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps");
         for entry in std::fs::read_dir(maps).unwrap() {
             let path = entry.unwrap().path();
-            if path.join(SINGLE_MAP_FILE).exists() || path.join(WORLD_FILE).exists() {
+            if path.join(SINGLE_MAP_FILE).exists() || world_file(&path).exists() {
                 MapReader::new(&path)
                     .and_then(|reader| reader.build())
                     .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
