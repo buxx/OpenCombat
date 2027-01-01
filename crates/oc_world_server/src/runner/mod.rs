@@ -32,6 +32,9 @@ const SMOKE_MIN_INTERVAL: Duration = Duration::from_millis(20); // For e2e tests
 const VISIBILITIES_CHUNK: usize = 2;
 /// Individuals/squads step
 const STEP_BATCH: usize = 16;
+/// Algorithm sections cpu/wall times report frequency (`perfs` feature)
+#[cfg(feature = "perfs")]
+const SECTIONS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 pub mod explosion;
 pub mod input;
@@ -245,7 +248,9 @@ impl<E: Client> Runner<E> {
                 .flat_map(|i| {
                     let i = IndividualIndex(*i as u64);
                     tracing::trace!(name = "runner-individual", i = ?i);
-                    individual::Processor::new(world, indexes, i).step()
+                    perf_measure!(IndividualStep, {
+                        individual::Processor::new(world, indexes, i).step()
+                    })
                 })
                 .collect::<Vec<_>>()
         })
@@ -259,7 +264,7 @@ impl<E: Client> Runner<E> {
             let updates = {
                 let world = &ctx.state.world();
                 tracing::trace!(name = "runner-encumbrance");
-                crate::individual::encumbrance(world)
+                perf_measure!(Encumbrance, crate::individual::encumbrance(world))
             };
             update::update_all(ctx, updates);
         })
@@ -278,7 +283,7 @@ impl<E: Client> Runner<E> {
                 .flat_map(|i| {
                     let i = SquadIndex(*i as u64);
                     tracing::trace!(name = "runner-squad", i = ?i);
-                    squad::Processor::new(world, indexes, i).step()
+                    perf_measure!(SquadStep, squad::Processor::new(world, indexes, i).step())
                 })
                 .collect::<Vec<_>>()
         })
@@ -304,7 +309,7 @@ impl<E: Client> Runner<E> {
                 let world = &ctx.state.world();
                 tracing::trace!(name = "runner-world");
 
-                crate::world::Processor::new(world).compute()
+                perf_measure!(WorldCompute, crate::world::Processor::new(world).compute())
             };
 
             for update in updates {
@@ -341,11 +346,13 @@ impl<E: Client> Runner<E> {
             // World read while deciding: covers are computed only if the decision needs them
             let commands = {
                 let (world, indexes) = (ctx.state.world(), ctx.state.indexes());
-                let perception = ai.perceive(&world, &indexes);
-                ai.decide(&perception)
+                let perception = perf_measure!(AiPerceive, ai.perceive(&world, &indexes));
+                perf_measure!(AiDecide, ai.decide(&perception))
             };
             true_!(!commands.is_empty(), return);
-            let updates = ai.updates(&ctx.state.world(), &ctx.state.indexes(), commands);
+            let (world, indexes) = (ctx.state.world(), ctx.state.indexes());
+            let updates = perf_measure!(AiUpdates, ai.updates(&world, &indexes, commands));
+            drop((world, indexes));
             update::update_all(ctx, updates);
         })
     }
@@ -367,8 +374,18 @@ impl<E: Client> Runner<E> {
         let state = self.state.clone();
         std::thread::spawn(move || {
             tracing::debug!("Track perfs");
+            let mut sections_since = Instant::now();
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
+
+                if sections_since.elapsed() >= SECTIONS_REPORT_INTERVAL {
+                    let sections = crate::perf::take_sections(sections_since.elapsed());
+                    sections_since = Instant::now();
+                    println!("sections ({}s):", SECTIONS_REPORT_INTERVAL.as_secs());
+                    for line in sections {
+                        println!("  {line}");
+                    }
+                }
 
                 let loads = state
                     .perf

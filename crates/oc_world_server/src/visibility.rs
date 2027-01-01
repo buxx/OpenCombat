@@ -34,6 +34,7 @@ impl<'a> Processor<'a> {
 
     /// Inputs shared by all pairs of a visibility tick, computed once
     pub fn tick_cache(&self) -> VisibilityTickCache {
+        perf_section!(VisibilityTickCache);
         let occupied =
             BySide::from_fn(|side| self.occupied_interiors(self.index.side_individuals(side)));
         let hidden_by_interior =
@@ -113,7 +114,13 @@ impl<'a> Processor<'a> {
         // Pairs are independent: compute them in parallel (one task by watcher), keeping order
         watchers
             .par_iter()
-            .flat_map_iter(|i1| targets.iter().filter_map(|i2| compute_pair(i1, i2)))
+            .flat_map_iter(|i1| {
+                perf_section!(VisibilityIndividuals);
+                targets
+                    .iter()
+                    .filter_map(|i2| compute_pair(i1, i2))
+                    .collect::<Vec<_>>()
+            })
             .collect::<Vec<_>>()
     }
 
@@ -132,7 +139,12 @@ impl<'a> Processor<'a> {
         // Watchers are independent: compute them in parallel, keeping order
         watchers
             .par_iter()
-            .flat_map_iter(|i1| self.watcher_vehicles_visibilities(*i1, vehicles))
+            .flat_map_iter(|i1| {
+                perf_measure!(
+                    VisibilityVehicles,
+                    self.watcher_vehicles_visibilities(*i1, vehicles)
+                )
+            })
             .collect::<Vec<_>>()
     }
 

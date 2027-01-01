@@ -10,13 +10,14 @@ workspace = true
 [features]
 debug = ["oc_network/debug", "oc_projectile/debug", "oc_world/debug", "oc_root/debug", "oc_physics/debug"]
 debug_locks = ["oc_utils/debug"]
-perfs = []
+perfs = ["dep:libc"]
 tracker = []
 # Expose bench only entry points (like whole visibility computation)
 bench = []
 battle_instrument = ["oc_ai/battle_instrument"]
 
 [dependencies]
+libc = { version = "0.2", optional = true }
 oc_root = { path = "../oc_root" }
 oc_utils = { path = "../oc_utils" }
 oc_geo = { path = "../oc_geo" }

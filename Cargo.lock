@@ -7130,6 +7130,7 @@ dependencies = [
  "fastrand",
  "glam 0.33.12",
  "gungraun",
+ "libc",
  "line_drawing",
  "message-io",
  "num_cpus",
