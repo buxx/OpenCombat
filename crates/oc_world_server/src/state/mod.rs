@@ -18,8 +18,8 @@ use oc_world::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::ServerConfig, index::Indexes, routing::Listeners, runner::update::Update, rw_lock,
-    rw_lock_imports,
+    config::ServerConfig, index::Indexes, route_pool::RoutePool, routing::Listeners,
+    runner::update::Update, rw_lock, rw_lock_imports,
 };
 
 rw_lock_imports!();
@@ -35,6 +35,7 @@ pub struct State<E: Client> {
     pub indexes: Arc<RwLock<Indexes>>,
     pub listeners: Arc<RwLock<Listeners<E>>>,
     pub scheduled: Arc<Mutex<Vec<(Instant, Update)>>>,
+    pub routes: Arc<RoutePool>,
 }
 
 impl<E: Client> State<E> {
@@ -45,6 +46,7 @@ impl<E: Client> State<E> {
         let world = Arc::new(rw_lock!(world));
         let listeners = Arc::new(rw_lock!(Listeners::new(&w)));
         let scheduled = Arc::new(Mutex::new(vec![]));
+        let routes = Arc::new(RoutePool::new(world.clone()));
 
         Self {
             w,
@@ -56,6 +58,7 @@ impl<E: Client> State<E> {
             indexes,
             listeners,
             scheduled,
+            routes,
         }
     }
 

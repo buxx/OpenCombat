@@ -250,7 +250,9 @@ impl<E: Client> Runner<E> {
                     let i = IndividualIndex(*i as u64);
                     tracing::trace!(name = "runner-individual", i = ?i);
                     perf_measure!(IndividualStep, {
-                        individual::Processor::new(world, indexes, i).step()
+                        individual::Processor::new(world, indexes, i)
+                            .with_routes(&ctx.state.routes)
+                            .step()
                     })
                 })
                 .collect::<Vec<_>>()
