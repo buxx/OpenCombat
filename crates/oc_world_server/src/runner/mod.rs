@@ -375,7 +375,9 @@ impl<E: Client> Runner<E> {
                     .perf
                     .take()
                     .iter()
-                    .map(|(name, percent)| format!("{name}: {percent:.0}%"))
+                    .map(|(name, percent, longest)| {
+                        format!("{name}: {percent:.0}% ({}ms)", longest.as_millis())
+                    })
                     .collect::<Vec<String>>()
                     .join(", ");
                 println!("load: {loads}");
@@ -587,7 +589,8 @@ impl Kind {
             Kind::Individuals => &perf.individuals,
             Kind::Squads => &perf.squads,
             Kind::Visibilities => &perf.visibilities,
-            Kind::World | Kind::Smoke | Kind::Ai | Kind::Encumbrance => &perf.world,
+            Kind::Ai => &perf.ai,
+            Kind::World | Kind::Smoke | Kind::Encumbrance => &perf.world,
         }
     }
 }
@@ -621,6 +624,8 @@ fn spawn_ticker<E: Client>(
             }
 
             tick(&ctx);
+            #[cfg(feature = "perfs")]
+            kind.load(&ctx.state.perf).record_tick(last.elapsed());
         }
     })
 }
