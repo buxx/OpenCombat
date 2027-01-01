@@ -457,7 +457,7 @@ impl Processor<'_> {
     fn route(&self, from: WorldVec2, to: WorldVec2, profile: &RouteProfile) -> Option<MovePath> {
         #[cfg(test)]
         ROUTE_SEARCHES.with(|c| c.set(c.get() + 1));
-        self.world.route(from, to, profile)
+        perf_measure!(InfantryRoute, self.world.route(from, to, profile))
     }
 
     /// Compute path to target (see [`oc_world::route`]), or reuse current if already known path

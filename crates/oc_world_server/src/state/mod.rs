@@ -64,18 +64,22 @@ impl<E: Client> State<E> {
     }
 
     pub fn world(&self) -> RwLockReadGuard<'_, World> {
+        perf_section!(WorldReadWait);
         self.world.read().expect("Assume lock")
     }
 
     pub fn world_mut(&self) -> RwLockWriteGuard<'_, World> {
+        perf_section!(WorldWriteWait);
         self.world.write().expect("Assume lock")
     }
 
     pub fn indexes(&self) -> RwLockReadGuard<'_, Indexes> {
+        perf_section!(IndexesReadWait);
         self.indexes.read().expect("Assume lock")
     }
 
     pub fn indexes_mut(&self) -> RwLockWriteGuard<'_, Indexes> {
+        perf_section!(IndexesWriteWait);
         self.indexes.write().expect("Assume lock")
     }
 

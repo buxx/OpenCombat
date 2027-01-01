@@ -41,37 +41,43 @@ impl<'x, E: Client> Processor<'x, E> {
     pub fn step(&self, i: usize) -> Vec<crate::runner::update::Update> {
         tracing::trace!(name = "physics-step", i = i);
 
-        let (subject_upds, subject_events) = self.step_for(
-            i,
-            |w| w.individuals().len(),
-            |w, range| {
-                w.individuals()[range.clone()]
-                    .iter()
-                    .zip(range)
-                    .map(|(individual, k)| (IndividualIndex::from(k), individual))
-                    .collect()
-            },
+        let (subject_upds, subject_events) = perf_measure!(
+            PhysicsIndividuals,
+            self.step_for(
+                i,
+                |w| w.individuals().len(),
+                |w, range| {
+                    w.individuals()[range.clone()]
+                        .iter()
+                        .zip(range)
+                        .map(|(individual, k)| (IndividualIndex::from(k), individual))
+                        .collect()
+                },
+            )
         );
-        let subject_effects = self.write(subject_upds);
+        let subject_effects = perf_measure!(PhysicsWrite, self.write(subject_upds));
 
         #[cfg(feature = "tracker")]
         self.track_subject_effects(&subject_effects);
 
-        let (projectile_upds, projectile_events) = self.step_for(
-            i,
-            |w| w.projectiles.len(),
-            |w, range| {
-                w.projectiles
-                    .iter()
-                    .skip(range.start)
-                    .take(range.len())
-                    .map(|(id, projectile)| (*id, projectile))
-                    .collect()
-            },
+        let (projectile_upds, projectile_events) = perf_measure!(
+            PhysicsProjectiles,
+            self.step_for(
+                i,
+                |w| w.projectiles.len(),
+                |w, range| {
+                    w.projectiles
+                        .iter()
+                        .skip(range.start)
+                        .take(range.len())
+                        .map(|(id, projectile)| (*id, projectile))
+                        .collect()
+                },
+            )
         );
         let stepped_projectiles: Vec<ProjectileId> =
             projectile_upds.iter().map(|(id, _)| *id).collect();
-        let projectile_effects = self.write(projectile_upds);
+        let projectile_effects = perf_measure!(PhysicsWrite, self.write(projectile_upds));
 
         self.apply(subject_effects);
         self.apply(projectile_effects);

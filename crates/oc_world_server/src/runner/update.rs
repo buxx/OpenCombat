@@ -118,6 +118,7 @@ pub fn update_all<E: Client>(ctx: &Context<E>, updates: Vec<Update>) {
 
 /// Apply individuals and squads updates under one world write lock, then broadcast the results
 fn write_world<E: Client>(ctx: &Context<E>, run: Vec<Update>) {
+    perf_section!(UpdateWriteWorld);
     let mut effects = vec![];
     let outputs = {
         let mut world = ctx.state.world_mut();
@@ -147,6 +148,7 @@ fn write_world<E: Client>(ctx: &Context<E>, run: Vec<Update>) {
 }
 
 pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
+    perf_section!(Update);
     let state = &ctx.state;
     tracing::trace!(name="runner-update", update=?update);
 

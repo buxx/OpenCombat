@@ -112,13 +112,13 @@ impl<'a> Processor<'a> {
             return updates;
         }
 
-        let situation = &self.situation(individual);
+        let situation = &perf_measure!(IndividualSituation, self.situation(individual));
 
         // When only a path step is reached, individual continues to the next one in the same step
         // (instead of waiting next tick): following computations use it with the reached step
         // removed, as it will be in world once updates applied.
         let stepped;
-        let individual = match self.accomplished(situation) {
+        let individual = match perf_measure!(IndividualAccomplished, self.accomplished(situation)) {
             Some(accomplished) => {
                 tracing::trace!(name = "individual-step-accomplished-updates", i=?self.i, updates=?accomplished);
                 let [
@@ -141,17 +141,29 @@ impl<'a> Processor<'a> {
         // Individual in vehicle operates it instead of acting by itself
         if let Some((vehicle, role)) = individual.embarked {
             updates.extend(distribute);
-            updates.extend(self.embarked(individual, vehicle, role));
+            updates.extend(perf_measure!(
+                IndividualEmbarked,
+                self.embarked(individual, vehicle, role)
+            ));
             tracing::trace!(name = "individual-step-embarked-updates", i=?self.i, updates=?updates);
             return updates;
         }
 
-        updates.extend(self.melee(individual, situation));
+        updates.extend(perf_measure!(
+            IndividualMelee,
+            self.melee(individual, situation)
+        ));
 
-        let intent = self.decide_for(individual, situation);
-        let behavior = self.act(individual, situation, &intent);
-        let (gesture, updates_) = self.gesture(individual, situation, &behavior);
-        let forces = self.forces(individual, &behavior, &intent);
+        let intent = perf_measure!(IndividualDecide, self.decide_for(individual, situation));
+        let behavior = perf_measure!(IndividualAct, self.act(individual, situation, &intent));
+        let (gesture, updates_) = perf_measure!(
+            IndividualGesture,
+            self.gesture(individual, situation, &behavior)
+        );
+        let forces = perf_measure!(
+            IndividualForces,
+            self.forces(individual, &behavior, &intent)
+        );
         #[cfg(feature = "battle_instrument")]
         self.instrument_reverse(individual, &intent, &behavior);
 

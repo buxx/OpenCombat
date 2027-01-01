@@ -236,9 +236,7 @@ impl Processor<'_> {
         let w = &self.world.w;
         let (width, length) = self.world.mod_.vehicle(vehicle.type_).size;
         let size = (width.pixels(w), length.pixels(w));
-        self.world
-            .vehicle_route(from, target, size)
-            .unwrap_or_else(|| {
+        perf_measure!(VehicleRoute, self.world.vehicle_route(from, target, size)).unwrap_or_else(|| {
                 tracing::debug!(name="individual-driver-no-vehicle-route", i=?self.i, from=?from, target=?target);
                 MovePath(vec![target])
             })
