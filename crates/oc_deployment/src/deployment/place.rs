@@ -5,7 +5,7 @@ use glam::Vec2;
 use oc_geo::tile::TileXy;
 use oc_mod::vehicle::VehicleIndex;
 use oc_root::uuids::SquadUuid;
-use oc_root::{WcfgFrom, WorldConfig, material::MaterialKind};
+use oc_root::{WcfgFrom, WorldConfig, material::MaterialKind, physics::Meters};
 use oc_root::{geo::WorldVec2, side::BySide};
 use oc_utils::index::AtIndex;
 use oc_utils::{
@@ -15,6 +15,9 @@ use oc_utils::{
 use oc_world::{
     interior::Interior, spawn::SpawnZone, tile::Tile, utils::oriented_rectangle_covered_tiles,
 };
+
+/// Minimum distance between squads placed out of map places
+const SQUAD_SPACING: Meters = Meters(10.);
 
 #[derive(Debug, WithSetters)]
 pub struct Placer {
@@ -76,23 +79,25 @@ impl Placer {
             return *place;
         }
 
-        // No free place: vehicles search a free place where their chassis fit
-        if matches!(policy, PlacementPolicy::Vehicle { .. }) {
-            let candidates: Vec<WorldVec2> = spawns
-                .iter()
-                .flat_map(|s| tiles_centers(w, s))
-                .filter(|p| policy.free(w, mod_, *p, occupied) && fits(*p))
-                .collect();
-            if let Some(place) = fastrand::choice(candidates) {
-                return place;
-            }
+        // No free place: search a tile of owned spawn zones, far enough from other squads, where
+        // squad fits (checked last and lazily because it is costly for vehicles)
+        let spacing = policy.spacing(w, mod_);
+        let mut candidates: Vec<WorldVec2> = spawns
+            .iter()
+            .flat_map(|s| tiles_centers(w, s))
+            .filter(|p| occupied.iter().all(|o| o.distance(*p) >= spacing))
+            .collect();
+        fastrand::shuffle(&mut candidates);
+        if let Some(place) = candidates.into_iter().find(|p| fits(*p)) {
+            return place;
         }
 
-        // No free place: use the start of an owned spawn zone
-        spawns
+        // No room left: use the start of an owned spawn zone (zones can start on map border)
+        let start = spawns
             .first()
             .map(|s| s.start)
-            .expect("Side must own at least one spawn zone")
+            .expect("Side must own at least one spawn zone");
+        in_map(w, start)
     }
 
     pub fn orders(
@@ -189,6 +194,18 @@ impl PlacementPolicy {
         }
     }
 
+    /// Minimum distance (pixels) from other squads when searching a place out of map places
+    pub fn spacing(&self, w: &WorldConfig, mod_: &oc_mod::Mod) -> f32 {
+        match self {
+            PlacementPolicy::Squad => SQUAD_SPACING.pixels(w),
+            PlacementPolicy::Vehicle { type_, .. } => {
+                let size = mod_.vehicle(*type_).size;
+                // Considering the chassis can be rotated, keep at least its length from others
+                size.0.pixels(w).max(size.1.pixels(w))
+            }
+        }
+    }
+
     /// True if `position` is not too close of `occupied` places
     pub fn free(
         &self,
@@ -199,14 +216,25 @@ impl PlacementPolicy {
     ) -> bool {
         match self {
             PlacementPolicy::Squad => !occupied.contains(&position),
-            PlacementPolicy::Vehicle { type_, .. } => {
-                let size = mod_.vehicle(*type_).size;
-                // Considering the chassis can be rotated, keep at least its length from others
-                let length = size.0.pixels(w).max(size.1.pixels(w));
-                occupied.iter().all(|o| o.distance(position) >= length)
+            PlacementPolicy::Vehicle { .. } => {
+                let spacing = self.spacing(w, mod_);
+                occupied.iter().all(|o| o.distance(position) >= spacing)
             }
         }
     }
+}
+
+/// `position` moved, if needed, on the nearest map tile center
+fn in_map(w: &WorldConfig, position: WorldVec2) -> WorldVec2 {
+    let tile = w.geo_pixels_per_tile() as f32;
+    let (width, height) = (
+        w.world_width() as f32 * tile,
+        w.world_height() as f32 * tile,
+    );
+    WorldVec2::new(
+        position.x.clamp(tile / 2., width - tile / 2.),
+        position.y.clamp(tile / 2., height - tile / 2.),
+    )
 }
 
 /// Corners (walking around it) of a `width` x `length` rectangle centered on `center` and oriented
@@ -477,5 +505,63 @@ mod tests {
 
         // Then
         assert!(policy.fits(&w, &mod_, &tiles, &spawns, &[], position));
+    }
+
+    #[test]
+    fn placer_spreads_squads_when_no_place_is_free() {
+        // Given: no map place at all
+        let (w, tiles, mod_) = world();
+        let spawns = spawns(&w);
+        let placer = Placer::new(vec![]);
+        let policy = PlacementPolicy::Squad;
+
+        // When
+        let mut occupied = vec![];
+        for _ in 0..5 {
+            let squad = SquadUuid::new_v4();
+            let position = placer.place(&w, &mod_, &tiles, &spawns, squad, &occupied, &policy);
+            occupied.push(position);
+        }
+
+        // Then: squads are in the spawn zone and spaced
+        let spacing = policy.spacing(&w, &mod_);
+        for (i, a) in occupied.iter().enumerate() {
+            assert!(policy.fits(&w, &mod_, &tiles, &spawns, &[], *a));
+            for b in &occupied[i + 1..] {
+                assert!(a.distance(*b) >= spacing, "{a:?} too close of {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn placer_last_resort_position_is_in_map() {
+        // Given: one tile zone starting at the map bottom right corner, its only tile occupied
+        let (w, tiles, mod_) = world();
+        let size = (w.world_width() * w.geo_pixels_per_tile()) as f32;
+        let tile = w.geo_pixels_per_tile() as f32;
+        let spawns = vec![SpawnZone {
+            name: SpawnZoneName::new("corner"),
+            start: WorldVec2::new(size, size),
+            points: vec![
+                WorldVec2::new(size, size),
+                WorldVec2::new(size - tile, size),
+                WorldVec2::new(size - tile, size - tile),
+                WorldVec2::new(size, size - tile),
+            ],
+        }];
+        let occupied = vec![tile_center(&w, 29, 29)];
+        let placer = Placer::new(vec![]);
+
+        // When
+        let squad = SquadUuid::new_v4();
+        let policy = PlacementPolicy::Squad;
+        let position = placer.place(&w, &mod_, &tiles, &spawns, squad, &occupied, &policy);
+
+        // Then
+        assert!(
+            position.x < size && position.y < size,
+            "{position:?} out of map"
+        );
+        assert!(WorldTileIndex::from_(position, &w).0 < w.tiles_count());
     }
 }
