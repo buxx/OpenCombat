@@ -18,8 +18,13 @@ fn mod_() -> Mod {
 
 /// World of ShortGrass, with BigRock (denies vehicles) where `rock(x, y)`
 fn world(rock: impl Fn(u64, u64) -> bool) -> World {
+    sized_world(SIZE, rock)
+}
+
+/// World of `size` x `size` tiles of ShortGrass, with BigRock (denies vehicles) where `rock(x, y)`
+fn sized_world(size: u64, rock: impl Fn(u64, u64) -> bool) -> World {
     let mod_ = mod_();
-    let w = WorldConfig::new(SIZE, SIZE).with_geo_pixels_per_tile(5);
+    let w = WorldConfig::new(size, size).with_geo_pixels_per_tile(5);
     let grass = mod_.nature_index("ShortGrass").unwrap();
     let big_rock = mod_.nature_index("BigRock").unwrap();
     let tiles = (0..w.tiles_count())
@@ -72,12 +77,23 @@ fn pocket() -> Input {
     (world, at(10, 10), at(80, 80))
 }
 
+/// Target in a closed yard of a big world (like huge maps): the move window doesn't cover the
+/// whole world
+fn pocket_big() -> Input {
+    let world = sized_world(400, |x, y| {
+        let ring = |v: u64| v == 270 || v == 290;
+        (ring(x) && (270..=290).contains(&y)) || (ring(y) && (270..=290).contains(&x))
+    });
+    (world, at(100, 100), at(280, 280))
+}
+
 #[library_benchmark]
 #[bench::open(setup = open)]
 #[bench::wall_gap(setup = wall_gap)]
 #[bench::blocks(setup = blocks)]
 #[bench::unreachable(setup = unreachable)]
 #[bench::pocket(setup = pocket)]
+#[bench::pocket_big(setup = pocket_big)]
 fn bench_vehicle_route((world, from, to): Input) -> (World, Option<MovePath>) {
     let path = world.vehicle_route(black_box(from), black_box(to), black_box(CHASSIS));
     (world, black_box(path))

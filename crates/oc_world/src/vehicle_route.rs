@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use crate::{World, utils::oriented_rectangle_covered_tiles};
 use glam::Vec2;
@@ -36,18 +36,19 @@ impl World {
         let (from_, to_) = (Vec2::from(from) / tile_px, Vec2::from(to) / tile_px);
         let size = (size.0 / tile_px, size.1 / tile_px);
 
-        let route = self
-            .search_windows(from_, to_)
-            .into_iter()
-            .enumerate()
-            .find_map(|(i, window)| {
-                // Move window failed: before searching the whole world, check target is not in
-                // a closed pocket (not done first because it costs more than an easy route)
-                let pocket_check = i > 0;
-                VehicleRouter::new(self, window, size, from_, to_)
-                    .with_pocket_check(pocket_check)
-                    .route()
-            });
+        let mut route = None;
+        for (i, window) in self.search_windows(from_, to_).into_iter().enumerate() {
+            // Move window failed: before searching a bigger one, also look for a pocket closed by
+            // passages too narrow for the chassis (not done first: costs more than most routes)
+            let mut router =
+                VehicleRouter::new(self, window, size, from_, to_).with_chassis_pocket_check(i > 0);
+            route = router.route();
+            // Target in a pocket closed by obstacles (not by the window bounds): a bigger window
+            // would not find a route either
+            if route.is_some() || router.closed_pocket {
+                break;
+            }
+        }
         let Some(route) = route else {
             tracing::trace!(name = "world-vehicle-route-none", from = ?from, to = ?to);
             return None;
@@ -108,6 +109,16 @@ fn world_points(route: &[Vec2], tile_px: f32, to: WorldVec2) -> Vec<WorldVec2> {
     points
 }
 
+/// Steps exploring a pocket (see [`VehicleRouter::in_pocket`])
+#[derive(Debug, Clone, Copy)]
+enum Flood {
+    /// Tiles not denying vehicles, ignoring the chassis: cheap, and they include the tiles the
+    /// vehicle can reach (a closed pocket of them is closed for the vehicle too)
+    Loose,
+    /// Vehicle steps (chassis clearance and footprint)
+    Chassis,
+}
+
 struct VehicleRouter<'a> {
     world: &'a World,
     window: GridWindow,
@@ -123,8 +134,11 @@ struct VehicleRouter<'a> {
     /// Distance (tiles) from window tiles centers to the nearest blocking tile, capped to
     /// `reach`, lazily computed
     obstacle: Vec<Option<f32>>,
-    /// Give up early when the target is in a closed pocket (see [`Self::in_pocket`])
-    pocket_check: bool,
+    /// Target found in a pocket closed by obstacles only (not by the window bounds, see
+    /// [`Self::in_pocket`])
+    closed_pocket: bool,
+    /// Also look for a pocket with the chassis steps (see [`Flood::Chassis`])
+    chassis_pocket_check: bool,
 }
 
 impl<'a> VehicleRouter<'a> {
@@ -138,17 +152,18 @@ impl<'a> VehicleRouter<'a> {
             clearance: size.0 / 2. + CLEARANCE_MARGIN,
             reach: Vec2::new(size.0, size.1).length() / 2. + 1.0,
             obstacle: vec![None; window.len()],
-            pocket_check: false,
+            closed_pocket: false,
+            chassis_pocket_check: false,
         }
     }
 
-    fn with_pocket_check(mut self, pocket_check: bool) -> Self {
-        self.pocket_check = pocket_check;
+    fn with_chassis_pocket_check(mut self, check: bool) -> Self {
+        self.chassis_pocket_check = check;
         self
     }
 
     /// Route points (tiles coordinates), from the start position to the target
-    fn route(mut self) -> Option<Vec<Vec2>> {
+    fn route(&mut self) -> Option<Vec<Vec2>> {
         let tiles = self.tiles_path()?;
         let points = self.waypoints(&tiles);
         let kept = string_pull(points.len(), |a, b| {
@@ -165,8 +180,14 @@ impl<'a> VehicleRouter<'a> {
         if !self.passable(goal) {
             return None;
         }
-        // Target in a closed pocket: known without exploring all the window from the start
-        if self.pocket_check && self.in_pocket(goal, start) {
+        // Target in a closed pocket: known without exploring all the window from the start (an
+        // unreachable target costs the whole window exploration otherwise, long on big maps).
+        // Pockets closed by obstacles are cheaply found ignoring the chassis, pockets closed by
+        // passages too narrow for the chassis need its steps.
+        if self.in_pocket(goal, start, Flood::Loose, POCKET_LIMIT)
+            || (self.chassis_pocket_check
+                && self.in_pocket(goal, start, Flood::Chassis, POCKET_LIMIT))
+        {
             return None;
         }
 
@@ -185,28 +206,69 @@ impl<'a> VehicleRouter<'a> {
         )
     }
 
-    /// True if tiles reachable from `goal` are less than [`POCKET_LIMIT`] and don't include
-    /// `start` (steps are symmetric: `start` can't reach `goal` either)
-    fn in_pocket(&mut self, goal: usize, start: usize) -> bool {
-        let mut seen = HashSet::from([goal]);
+    /// True if tiles reachable from `goal` by `flood` steps are less than `limit` and don't
+    /// include `start` (steps are symmetric: `start` can't reach `goal` either). Sets
+    /// [`Self::closed_pocket`] when the pocket is not closed by the window bounds.
+    fn in_pocket(&mut self, goal: usize, start: usize, flood: Flood, limit: usize) -> bool {
+        let mut seen = vec![false; self.window.len()];
+        seen[goal] = true;
+        let mut count = 1;
         let mut queue = VecDeque::from([goal]);
         let mut neighbors = vec![];
+        let mut on_window_edge = false;
         while let Some(local) = queue.pop_front() {
-            if seen.len() > POCKET_LIMIT {
+            if count > limit {
                 return false;
             }
+            on_window_edge = on_window_edge || self.on_window_edge(local);
             neighbors.clear();
-            self.neighbors(local, &mut neighbors);
-            for (neighbor, _) in neighbors.drain(..) {
+            match flood {
+                Flood::Loose => self.loose_neighbors(local, &mut neighbors),
+                Flood::Chassis => {
+                    let mut steps = vec![];
+                    self.neighbors(local, &mut steps);
+                    neighbors.extend(steps.into_iter().map(|(neighbor, _)| neighbor));
+                }
+            }
+            for neighbor in neighbors.drain(..) {
                 if neighbor == start {
                     return false;
                 }
-                if seen.insert(neighbor) {
+                if !std::mem::replace(&mut seen[neighbor], true) {
+                    count += 1;
                     queue.push_back(neighbor);
                 }
             }
         }
+        self.closed_pocket = !on_window_edge;
         true
+    }
+
+    /// Window neighbors of the tile not denying vehicles, without cutting the corner of a
+    /// denying tile
+    fn loose_neighbors(&self, local: usize, out: &mut Vec<usize>) {
+        let (x, y) = self.window.coordinates(local);
+        let open = |x: i64, y: i64| !self.world.vehicle_blocked(x, y);
+        for (dx, dy) in NEIGHBORS_8 {
+            let (nx, ny) = (x + dx, y + dy);
+            let corners = dx == 0 || dy == 0 || (open(nx, y) && open(x, ny));
+            if let Some(neighbor) = self.window.local(nx, ny)
+                && open(nx, ny)
+                && corners
+            {
+                out.push(neighbor);
+            }
+        }
+    }
+
+    /// True if a neighbor of the tile is out of the window but in the world (pocket may
+    /// continue out of the window)
+    fn on_window_edge(&self, local: usize) -> bool {
+        let (x, y) = self.window.coordinates(local);
+        NEIGHBORS_8.iter().any(|(dx, dy)| {
+            let (nx, ny) = (x + dx, y + dy);
+            self.window.local(nx, ny).is_none() && !self.world.vehicle_blocked(nx, ny)
+        })
     }
 
     /// Tiles centers, except first and last replaced by exact start and target positions
@@ -354,8 +416,13 @@ mod tests {
 
     /// World of ShortGrass, with "BigRock" (denies vehicles) at given tiles
     fn world(rocks: &[(u64, u64)]) -> World {
+        sized_world(SIZE, rocks)
+    }
+
+    /// World of `size` x `size` tiles of ShortGrass, with "BigRock" at given tiles
+    fn sized_world(size: u64, rocks: &[(u64, u64)]) -> World {
         let mod_ = mod_();
-        let w = WorldConfig::new(SIZE, SIZE).with_geo_pixels_per_tile(5);
+        let w = WorldConfig::new(size, size).with_geo_pixels_per_tile(5);
         let grass = mod_.nature_index("ShortGrass").unwrap();
         let rock: NatureIndex = mod_.nature_index("BigRock").unwrap();
         let tiles: Vec<Tile> = (0..w.tiles_count())
@@ -500,7 +567,7 @@ mod tests {
         let mut router = router(&world, from, to);
         let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
 
-        assert!(router.in_pocket(goal.unwrap(), start.unwrap()));
+        assert!(router.in_pocket(goal.unwrap(), start.unwrap(), Flood::Loose, POCKET_LIMIT));
         assert_eq!(world.vehicle_route(from, to, CHASSIS), None);
     }
 
@@ -514,7 +581,45 @@ mod tests {
         let mut router = router(&world, from, to);
         let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
 
-        assert!(!router.in_pocket(goal.unwrap(), start.unwrap()));
+        assert!(!router.in_pocket(goal.unwrap(), start.unwrap(), Flood::Loose, POCKET_LIMIT));
         assert!(world.vehicle_route(from, to, CHASSIS).is_some());
+    }
+
+    #[test]
+    fn test_pocket_closed_by_window_bounds_is_searched_in_whole_world() {
+        // Given: target in a yard whose only exit is a corridor going out of the move window
+        // (move window spans x 0..=70), then opening
+        let border = (30..=50).flat_map(|x| [(x, 90), (x, 110)]);
+        let sides = (90..=110).flat_map(|y| [(30, y), (50, y)]);
+        let yard = border
+            .chain(sides)
+            .filter(|(x, y)| !(*x == 50 && (95..=105).contains(y)));
+        let corridor = (50..=80).flat_map(|x| [(x, 94), (x, 106)]);
+        let rocks: Vec<_> = yard.chain(corridor).collect();
+        let world = sized_world(200, &rocks);
+        let (from, to) = (at(10, 100), at(40, 100));
+        let mut router = router(&world, from, to);
+        let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
+        assert!(router.in_pocket(goal.unwrap(), start.unwrap(), Flood::Loose, POCKET_LIMIT));
+        assert!(!router.closed_pocket);
+
+        // When
+        let path = world.vehicle_route(from, to, CHASSIS);
+
+        // Then: route through the corridor, found in the whole world window
+        let path = path.expect("route through the corridor");
+        assert_eq!(path.0.last(), Some(&to));
+        assert!(path.0.iter().any(|p| p.x / 5. > 80.), "path: {path:?}");
+    }
+
+    #[test]
+    fn test_pocket_closed_by_obstacles_is_final() {
+        let world = world(&ring(20, 40));
+        let (from, to) = (at(5, 30), at(30, 30));
+        let mut router = router(&world, from, to);
+        let (start, goal) = (router.local_at(router.from), router.local_at(router.to));
+
+        assert!(router.in_pocket(goal.unwrap(), start.unwrap(), Flood::Loose, POCKET_LIMIT));
+        assert!(router.closed_pocket);
     }
 }
