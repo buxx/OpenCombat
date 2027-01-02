@@ -189,15 +189,15 @@
 - [ ] auto update for game
 - [ ] auto update for mods / maps
 - [x] world map should not be under hud
-- [ ] minimap : icone/qqch pour indiquer explosion ; tirs ?
+- [x] minimap : icone/qqch pour indiquer explosion ; tirs ?
 - [x] multiplazyer (local): joiner n'avait pas l'image de miniature map
-- [ ] zone partagé pierre a pu poser char ?
+- [x] zone partagé pierre a pu poser char ?
 - [x] marqueur sur char le ne suivait pas
 - [x] idem sur soldats
 - [x] tank pierre equipage mort mais pas char (artillerie ?)
 - [x] mortier trops précis même si pas vue directe
 - [x] encore trop récis de loin
-- [ ] chars trop efficaces contre soldats ?
+- [x] chars trop efficaces contre soldats ?
 - [x] soldats hiding pas vu de force par char
 - [x] clicks minimap quand height/world
 - [x] grenades trop puissantes
