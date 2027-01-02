@@ -77,12 +77,23 @@ fn polygon_mesh(polygon: &geo::Polygon<f32>) -> Mesh {
     .with_inserted_indices(Indices::U32(indices))
 }
 
-pub fn on_show_spawn_zones(
-    event: On<ShowSpawnZones>,
+pub fn on_show_spawn_zones(event: On<ShowSpawnZones>, mut shown: ResMut<ShownSpawnZones>) {
+    shown.0 = Some(event.event().clone());
+}
+
+pub fn on_hide_spawn_zones(_: On<HideSpawnZones>, mut shown: ResMut<ShownSpawnZones>) {
+    shown.0 = None;
+}
+
+/// Apply `ShownSpawnZones` to spawn zone entities when it changes or when zones are spawned
+/// (world resume may show them before they exist)
+#[allow(clippy::type_complexity)]
+pub fn apply_spawn_zones(
     mut commands: Commands,
-    mut shown: ResMut<ShownSpawnZones>,
+    shown: Res<ShownSpawnZones>,
     network: Res<network::state::State>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    added: Query<(), Added<SpawnZone>>,
     spawns: Query<
         (
             Entity,
@@ -93,30 +104,34 @@ pub fn on_show_spawn_zones(
         With<SpawnZone>,
     >,
 ) {
-    shown.0 = Some(event.event().clone());
-    let_some!(identity = &network.identity, return); // This event must be triggered after connection
-    let side_a_zones = &event.0;
-    let side_b_zones = &event.1;
+    if !shown.is_changed() && added.is_empty() {
+        return;
+    }
+
+    let_some!(ShowSpawnZones(side_a_zones, side_b_zones) = &shown.0, {
+        for (_, _, mut visibility, _) in spawns {
+            *visibility = Visibility::Hidden;
+        }
+        return;
+    });
+    let_some!(identity = &network.identity, return); // Zones are shown after connection
 
     let (our_zones, their_zones) = match identity.side {
         oc_root::side::Side::A => (side_a_zones, side_b_zones),
         oc_root::side::Side::B => (side_b_zones, side_a_zones),
     };
 
-    let our_zones_names: Vec<Name> = our_zones.iter().map(|z| Name::new(z.0.clone())).collect();
-    let their_zones_names: Vec<Name> = their_zones.iter().map(|z| Name::new(z.0.clone())).collect();
+    let contains =
+        |zones: &[SpawnZoneName], name: &Name| zones.iter().any(|z| z.0 == name.as_str());
 
     for (entity, name, mut visibility, handle) in spawns {
-        let is_our = our_zones_names.contains(name);
-        let is_their = their_zones_names.contains(name);
-
-        let (visibility_, alpha) = if is_our {
+        let (visibility_, alpha) = if contains(our_zones, name) {
             commands.entity(entity).try_insert(OwnSpawnZone);
             (Visibility::Hidden, 0.)
         } else {
             // Zone may be no more owned
             commands.entity(entity).try_remove::<OwnSpawnZone>();
-            if is_their {
+            if contains(their_zones, name) {
                 (Visibility::Visible, SPAWN_ZONE_ENEMY_OPACITY)
             } else {
                 (Visibility::Visible, SPAWN_ZONE_NONE_OPACITY)
@@ -127,17 +142,6 @@ pub fn on_show_spawn_zones(
         if let Some(mut material) = materials.get_mut(&handle.0) {
             material.color.set_alpha(alpha);
         }
-    }
-}
-
-pub fn on_hide_spawn_zones(
-    _: On<HideSpawnZones>,
-    mut shown: ResMut<ShownSpawnZones>,
-    mut spawns: Query<&mut Visibility, With<SpawnZone>>,
-) {
-    shown.0 = None;
-    for mut visibility in &mut spawns {
-        *visibility = Visibility::Hidden;
     }
 }
 

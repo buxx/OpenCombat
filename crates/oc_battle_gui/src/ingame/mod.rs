@@ -210,9 +210,11 @@ impl Plugin for IngamePlugin {
             .add_observer(physics::on_physics_event)
             .add_observer(spawn::on_show_spawn_zones)
             .add_observer(spawn::on_hide_spawn_zones)
+            .add_systems(Update, spawn::apply_spawn_zones)
             .add_systems(
                 Update,
                 spawn::sync_world_map_spawn_zones
+                    .after(spawn::apply_spawn_zones)
                     .run_if(in_state(AppState::InGame))
                     .run_if(in_state(InGameState::World)),
             )
