@@ -435,7 +435,7 @@ impl WorldConfig {
         let mortar_scatter_opacity = Meters(10.0);
         let mortar_opacity_cap = 3.0;
         let inaccuracy_depth_factor = 15.0;
-        let inaccuracy_lateral_factor = 3.0;
+        let inaccuracy_lateral_factor = 10.0;
         let burst_climb = Inaccuracy(0.15);
         let meters_per_tile = geo_pixels_per_tile as f32 / geo_pixels_per_meters;
         let ignore_firsts_lov = Meters(5. * meters_per_tile);

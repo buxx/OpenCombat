@@ -16,7 +16,7 @@
         velocity: MetersSeconds(324.0),
         reload: Seconds(5.0),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.038),
+        inaccuracy: Inaccuracy(0.057),
         weight: Grams(4220),
     )),
     Rifle((
@@ -33,7 +33,7 @@
         velocity: MetersSeconds(306.0),
         reload: Seconds(8.0),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.054),
+        inaccuracy: Inaccuracy(0.081),
         weight: Grams(4900),
     )),
     MachineGun((
@@ -78,7 +78,7 @@
         reload: Seconds(2.5),
         reload_sound: Some("MosinNagantReload1.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: Inaccuracy(0.043),
+        inaccuracy: Inaccuracy(0.065),
         weight: Grams(4370),
     )),
     Rifle((
@@ -93,7 +93,7 @@
         reload: Seconds(8.0),
         reload_sound: Some("MosinNagantReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.031),
+        inaccuracy: Inaccuracy(0.047),
         weight: Grams(4100),
     )),
     Rifle((
@@ -108,7 +108,7 @@
         reload: Seconds(5.0),
         reload_sound: Some("MosinNagantReload3.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.054),
+        inaccuracy: Inaccuracy(0.081),
         weight: Grams(4000),
     )),
     Rifle((
@@ -122,7 +122,7 @@
         velocity: MetersSeconds(271.0),
         reload: Seconds(3.0),
         aim: Seconds(2.0),
-        inaccuracy: Inaccuracy(0.043),
+        inaccuracy: Inaccuracy(0.065),
         weight: Grams(2360),
     )),
     Rifle((
@@ -210,7 +210,7 @@
         reload: Seconds(5.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.044),
+        inaccuracy: Inaccuracy(0.066),
         weight: Grams(3900),
     )),
     Rifle((
@@ -225,7 +225,7 @@
         reload: Seconds(4.0),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(2.5),
-        inaccuracy: Inaccuracy(0.049),
+        inaccuracy: Inaccuracy(0.074),
         weight: Grams(4400),
     )),
     Rifle((
@@ -284,7 +284,7 @@
         reload: Seconds(5.0),
         reload_sound: Some("MauserRiffleReload1.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.043),
+        inaccuracy: Inaccuracy(0.065),
         weight: Grams(3800),
     )),
     Rifle((
@@ -299,7 +299,7 @@
         reload: Seconds(3.0),
         reload_sound: Some("MauserRiffleReload2.ogg"),
         aim: Seconds(3.0),
-        inaccuracy: Inaccuracy(0.052),
+        inaccuracy: Inaccuracy(0.078),
         weight: Grams(3400),
     )),
     Rifle((
