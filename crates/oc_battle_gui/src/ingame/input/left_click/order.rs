@@ -26,6 +26,7 @@ use crate::ingame::behavior::SpawnSquadOrder;
 use crate::ingame::input::left_click::LeftClick;
 use crate::ingame::input::left_click::LeftClickMode;
 use crate::ingame::input::left_click::SetLeftClick;
+use crate::ingame::input::left_click::formation;
 use crate::ingame::lov::DespawnLov;
 use crate::ingame::lov::LovPalette;
 use crate::ingame::lov::SetBeginningLovs;
@@ -255,14 +256,20 @@ fn path_profiles(
     let mut spawns = vec![];
     // Spawns points from selected squads
     if drag.is_empty() {
-        spawns.extend(ingame.selected_squads().iter().filter_map(|i| {
+        let size = w.size_pixels();
+        spawns.extend(selected_offsets(ingame, world).into_iter().filter_map(|(i, offset)| {
             tracing::trace!(name="ingame-input-left_click-show-order-squad", mode=?mode.0, point=?point, squad=?i);
+            // Moves of several squads keep their relative positions
             let pending: Vec<WorldVec2> = ingame.pending_orders().iter().filter_map(|o| o.position()).collect();
-            let points = [pending, vec![point]].concat();
+            let points = [pending, vec![point]]
+                .concat()
+                .into_iter()
+                .map(|point| formation::shift_point(point, offset, size))
+                .collect();
 
-            let squad = world.squad(*i)?;
+            let squad = world.squad(i)?;
             let leader = world.individual(squad.leader())?;
-            paths_from(w, *i, points, leader.position.into())
+            paths_from(w, i, points, leader.position.into())
         }).flatten().collect::<Vec<_>>());
     }
 
@@ -431,6 +438,7 @@ pub fn on_click(
             // Its a final order give
             if !adding {
                 give_orders(
+                    &g.w,
                     &mut commands,
                     &ingame,
                     &world,
@@ -459,7 +467,7 @@ pub fn on_click(
             }
         }
         PointerButton::Secondary => {
-            give_orders(&mut commands, &ingame, &world, point, None, None);
+            give_orders(&g.w, &mut commands, &ingame, &world, point, None, None);
             cancel(&mut commands, &mut ingame);
         }
         PointerButton::Middle => {
@@ -474,6 +482,7 @@ pub fn on_click(
 /// without shift.
 pub fn on_shift_release(
     mut commands: Commands,
+    g: Res<GameConfig>,
     keys: Res<ButtonInput<KeyCode>>,
     mut ingame: ResMut<crate::ingame::state::State>,
     world: Res<crate::world::World>,
@@ -489,7 +498,8 @@ pub fn on_shift_release(
         last = ingame.pending_orders().last().and_then(|o| o.position()),
         return
     );
-    give_orders(&mut commands, &ingame, &world, last, None, None);
+    let_some!(g = &g.0, return);
+    give_orders(&g.w, &mut commands, &ingame, &world, last, None, None);
     cancel(&mut commands, &mut ingame);
 }
 
@@ -517,7 +527,25 @@ pub fn engage_target(
     hovered.or_else(|| world.trace_nearest(point, TRACE_PICK_RADIUS, side))
 }
 
+/// Selected squads (existing in `world`) with their offset from the center of selected squads
+fn selected_offsets(
+    ingame: &crate::ingame::state::State,
+    world: &crate::world::World,
+) -> Vec<(oc_individual::squad::SquadIndex, WorldVec2)> {
+    let squads: Vec<_> = ingame
+        .selected_squads()
+        .iter()
+        .filter_map(|i| world.squad(*i).map(|squad| (*i, squad.position)))
+        .collect();
+    let positions: Vec<_> = squads.iter().map(|(_, position)| *position).collect();
+    let offsets = formation::offsets(&positions);
+    squads.into_iter().map(|(i, _)| i).zip(offsets).collect()
+}
+
+/// Give orders to selected squads: moves keep squads relative positions (see [`formation`]),
+/// fires target the same point
 fn give_orders(
+    w: &WorldConfig,
     commands: &mut Commands,
     ingame: &crate::ingame::state::State,
     world: &crate::world::World,
@@ -525,17 +553,15 @@ fn give_orders(
     order_type: Option<OrderType>,
     individual: Option<oc_individual::IndividualIndex>,
 ) {
-    for squad in ingame.selected_squads() {
+    let size = w.size_pixels();
+    for (squad, offset) in selected_offsets(ingame, world) {
         // Squad without leader able to lead can't receive orders
-        let_some!(squad_ = world.squad(*squad), continue);
+        let_some!(squad_ = world.squad(squad), continue);
         let_some!(leader = world.individual(squad_.leader()), continue);
         true_!(leader.can_leadership(), continue);
 
         let mut orders = ingame.pending_orders().to_vec();
         if let Some(order_type) = &order_type {
-            let_some!(squad_ = world.squad(*squad), continue);
-
-            // FIXME: With multiple squad, need decal a little (distance from each others ?)
             let order = match order_type {
                 OrderType::Idle => Order::Idle,
                 OrderType::MoveTo => Order::MoveTo(point),
@@ -563,11 +589,15 @@ fn give_orders(
                 },
             };
 
-            orders.push(order.clone());
+            orders.push(order);
         }
 
-        let set_orders = oc_network::SquadMessage::SetOrders(orders.clone());
-        commands.trigger(ToServerEvent(ToServer::Squad(*squad, set_orders)));
+        let orders = orders
+            .into_iter()
+            .map(|order| formation::shift(order, offset, size))
+            .collect();
+        let set_orders = oc_network::SquadMessage::SetOrders(orders);
+        commands.trigger(ToServerEvent(ToServer::Squad(squad, set_orders)));
     }
 }
 

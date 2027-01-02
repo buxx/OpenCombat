@@ -21,6 +21,7 @@ use crate::states::GameConfig;
 
 #[cfg(feature = "debug")]
 pub mod explosion;
+pub mod formation;
 pub mod lov;
 pub mod order;
 pub mod select;
