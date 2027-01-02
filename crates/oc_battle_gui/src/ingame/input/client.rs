@@ -187,6 +187,9 @@ pub fn on_to_client(
         }
         ToClient::Flags(flags) => commands.trigger(UpdateFlags(flags.clone())),
         ToClient::Morale(morale) => commands.trigger(UpdateMorale(*morale)),
+        ToClient::SquadsPositions(positions) => {
+            commands.trigger(crate::world::UpdateSquadsPositions(positions.clone()))
+        }
         ToClient::SetSupportCount(type_, count) => {
             commands.trigger(SetSupportCountEvent(type_.clone(), *count))
         }

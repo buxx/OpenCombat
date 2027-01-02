@@ -276,14 +276,18 @@ fn own_squad_marks(world: &World, side: Side) -> Vec<SquadMark> {
     let mut marks = vec![];
 
     for (i, squad) in world.side_squads(side) {
-        if !squad.members.iter().any(|i| world.operational(*i)) {
+        if !squad
+            .members
+            .iter()
+            .any(|m| world.member_operational(i, *m))
+        {
             continue;
         }
-        let_some!(leader = world.individual(squad.leader()), continue);
+        let_some!(position = world.squad_position(i, squad), continue);
 
         marks.push(SquadMark {
             squad: i,
-            position: leader.position.into(),
+            position,
             own: true,
             branch: branch(world, &squad.members),
             alpha: 1.,
@@ -303,12 +307,12 @@ fn opposite_squad_marks(world: &World, side: Side, see_all: bool) -> Vec<SquadMa
         let visible = squad
             .members
             .iter()
-            .any(|i| world.operational(*i) && (see_all || world.individual_visible(*i)));
+            .any(|m| world.member_operational(i, *m) && (see_all || world.individual_visible(*m)));
         if visible {
-            let_some!(leader = world.individual(squad.leader()), continue);
+            let_some!(position = world.squad_position(i, squad), continue);
             marks.push(SquadMark {
                 squad: i,
-                position: leader.position.into(),
+                position,
                 own: false,
                 branch: branch(world, &squad.members),
                 alpha: 1.,
@@ -342,11 +346,57 @@ fn opposite_squad_marks(world: &World, side: Side, see_all: bool) -> Vec<SquadMa
 
 #[cfg(test)]
 mod tests {
+    use oc_individual::IndividualIndex;
+    use oc_individual::squad::Squad;
     use oc_mod::weapons::WeaponIndex;
     use oc_root::WorldConfig;
     use oc_root::geo::WorldVec3;
 
     use super::*;
+
+    /// World knowing `squads` (not their individuals, like out of listened regions) and their
+    /// positions with given operational members
+    fn unlistened_world(squads: Vec<(Side, Vec<IndividualIndex>)>) -> World {
+        let mut world = World::default();
+        let region = oc_geo::region::WorldRegionIndex(0);
+        for (i, (side, operational)) in squads.into_iter().enumerate() {
+            let i = SquadIndex(i as u64);
+            let members = vec![IndividualIndex(i.0 * 10), IndividualIndex(i.0 * 10 + 1)];
+            let squad = Squad::fresh(side, members, WorldVec2::new(0., 0.));
+            let position = WorldVec2::new(10. + i.0 as f32, 20.);
+            world.squads.entry(region).or_default().insert(i, squad);
+            world.all_squads.insert(
+                i,
+                oc_world::resume::SquadResume {
+                    squad: i,
+                    position,
+                    operational,
+                },
+            );
+        }
+        world
+    }
+
+    #[test]
+    fn own_squads_out_of_listened_regions_have_marks() {
+        let world = unlistened_world(vec![(Side::A, vec![IndividualIndex(0)]), (Side::A, vec![])]);
+
+        let marks = squad_marks(&world, Side::A, false);
+
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].squad, SquadIndex(0));
+        assert_eq!(marks[0].position, WorldVec2::new(10., 20.));
+    }
+
+    #[test]
+    fn visible_opposite_squads_out_of_listened_regions_have_marks() {
+        let world = unlistened_world(vec![(Side::B, vec![IndividualIndex(0)])]);
+
+        assert!(squad_marks(&world, Side::A, false).is_empty());
+        let marks = squad_marks(&world, Side::A, true);
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].position, WorldVec2::new(10., 20.));
+    }
 
     fn sheet() -> SpriteSheet {
         SpriteSheet {

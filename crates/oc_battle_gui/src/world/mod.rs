@@ -88,6 +88,9 @@ pub struct VisibilitiesUpdated;
 #[derive(Debug, Event)]
 pub struct InsertedTiles(pub WorldRegionIndex);
 
+#[derive(Debug, Event)]
+pub struct UpdateSquadsPositions(pub Vec<oc_world::resume::SquadResume>);
+
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -95,6 +98,7 @@ impl Plugin for WorldPlugin {
         app.init_resource::<World>()
             .add_systems(Update, path::rebuild_navmesh)
             .add_observer(on_world_resume)
+            .add_observer(on_update_squads_positions)
             .add_observer(tile::on_insert_tiles)
             .add_observer(tile::on_insert_altered_tiles)
             .add_observer(tile::on_insert_decor)
@@ -147,6 +151,7 @@ pub struct World {
     pub terrain: Option<oc_world::terrain::Terrain>,
     pub squads: Index<SquadIndex, Squad>,
     pub squads_refs: FxHashMap<SquadIndex, WorldRegionIndex>, // TODO: remove pub and ensure x_ref
+    pub all_squads: FxHashMap<SquadIndex, oc_world::resume::SquadResume>,
     pub individual_squad: FxHashMap<IndividualIndex, SquadIndex>,
     pub supports: Vec<(SupportType, u8)>,
     /// Rebuilt in background when tiles change (see [`path::rebuild_navmesh`])
@@ -672,6 +677,26 @@ impl World {
             .is_some_and(|individual| individual.status == oc_individual::Status::Operational)
     }
 
+    pub fn squad_position(&self, i: SquadIndex, squad: &Squad) -> Option<WorldVec2> {
+        match self.individual(squad.leader()) {
+            Some(leader) => Some(leader.position.into()),
+            // When squad outside listened regions, pick from all squad infos (like for minimap)
+            None => self.all_squads.get(&i).map(|p| p.position),
+        }
+    }
+
+    // FIXME BS NOW: for minimap, do not consider strictly "Operational" but appropriate state (to know if display squad)
+    pub fn member_operational(&self, squad: SquadIndex, i: IndividualIndex) -> bool {
+        match self.individual(i) {
+            Some(individual) => individual.status == oc_individual::Status::Operational,
+            // When squad outside listened regions, pick from all squad infos (like for minimap)
+            None => self
+                .all_squads
+                .get(&squad)
+                .is_some_and(|p| p.operational.contains(&i)),
+        }
+    }
+
     pub fn individual_visible(&self, i: IndividualIndex) -> bool {
         self.visibilities.individual_visible(i)
     }
@@ -679,6 +704,10 @@ impl World {
     pub fn vehicle_visible(&self, i: oc_vehicle::VehicleIndex) -> bool {
         self.visibilities.vehicles.contains(&i)
     }
+}
+
+fn on_update_squads_positions(event: On<UpdateSquadsPositions>, mut world: ResMut<World>) {
+    world.all_squads = event.0.iter().map(|p| (p.squad, p.clone())).collect();
 }
 
 fn on_world_resume(

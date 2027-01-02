@@ -10,6 +10,7 @@ use oc_world::{
     World,
     flag::{Flag, Flags, Ownership},
     morale::Morale,
+    resume::SquadResume,
 };
 
 /// Against AI, cease-fire is accepted after this part of the battle duration if AI lost enough
@@ -40,6 +41,7 @@ impl Processor<'_> {
         let mut updates = vec![
             Update::UpdateFlags(self.compute_flags()),
             Update::UpdateMorale(self.compute_morale()),
+            Update::UpdateSquadsPositions(SquadResume::from_world(self.world)),
         ];
 
         updates.extend(self.compute_support());

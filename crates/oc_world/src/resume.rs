@@ -1,7 +1,8 @@
-use oc_individual::Status;
 use oc_individual::squad::{Squad, SquadIndex};
+use oc_individual::{IndividualIndex, Status};
 use oc_root::{
     battle::BattlePhase,
+    geo::WorldVec2,
     side::{BySide, Side},
 };
 
@@ -15,6 +16,42 @@ pub struct WorldResume {
     pub spawns: BySide<Vec<SpawnZoneName>>,
     pub phase: BattlePhase,
     pub support: Vec<(SupportType, u8)>,
+}
+
+/// Squad leader position and operational members, sent to all clients, even those not listening its region (minimap display)
+#[oc_derive::archivable]
+#[derive(Debug, Clone, PartialEq)]
+pub struct SquadResume {
+    pub squad: SquadIndex,
+    /// Leader position
+    pub position: WorldVec2,
+    /// Operational members
+    pub operational: Vec<IndividualIndex>,
+}
+
+impl SquadResume {
+    /// Positions of squads having at least one operational member
+    pub fn from_world(world: &World) -> Vec<Self> {
+        world
+            .squads()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, squad)| {
+                let operational: Vec<IndividualIndex> = squad
+                    .members
+                    .iter()
+                    .copied()
+                    // FIXME BS NOW: stunned, etc should be considered (eg. for minimap)
+                    .filter(|i| matches!(world.individual(*i).status, Status::Operational))
+                    .collect();
+                (!operational.is_empty()).then(|| Self {
+                    squad: SquadIndex::from(i),
+                    position: world.individual(squad.leader()).position.into(),
+                    operational,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Battle end summary of one side

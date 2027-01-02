@@ -63,6 +63,7 @@ pub enum ToClient {
     Elapsed(std::time::Duration, std::time::Duration), // elapsed, total duration
     Flags(Flags),
     Morale(Morale),
+    SquadsPositions(Vec<oc_world::resume::SquadResume>),
     SetSupportCount(SupportType, u8),
     SupportExecuted(SupportType),
     Collision(WorldVec3, std::time::Duration), // Duration is lag

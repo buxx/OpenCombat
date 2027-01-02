@@ -32,6 +32,7 @@ use oc_root::{Client, WcfgFrom, WcfgInto, WorldConfig};
 use oc_world::crater::Crater;
 use oc_world::flag::Flags;
 use oc_world::morale::Morale;
+use oc_world::resume::SquadResume;
 use oc_world::smoke::SmokeCloud;
 use oc_world::support::PendingSupport;
 use oc_world::tile::AlteredTile;
@@ -60,6 +61,7 @@ pub enum Update {
     SetBattlePhase(BattlePhase),
     UpdateFlags(Flags),
     UpdateMorale(Morale),
+    UpdateSquadsPositions(Vec<SquadResume>),
     UpdateElapsed(Duration, Duration), // elapsed, total duration
     PlaySoundWithGeo(SoundIndex, WorldVec3, WorldRegionIndex, fx::SoundBus),
     AddPendingSupport(PendingSupport),
@@ -182,6 +184,9 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
         Update::SetBattlePhase(phase) => state.set_battle_phase(phase),
         Update::UpdateFlags(flags) => state.update_flags(flags),
         Update::UpdateMorale(morale) => state.update_morale(morale),
+        Update::UpdateSquadsPositions(positions) => {
+            vec![(Listening::Any, vec![ToClient::SquadsPositions(positions)])]
+        }
         Update::RequestFight(side) => state.request_fight(side),
         Update::RequestCeaseFire(side) => state.request_cease_fire(side),
         Update::RefuseCeaseFire(side) => {
