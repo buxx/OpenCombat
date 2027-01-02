@@ -120,6 +120,7 @@ impl<E: Client> super::State<E> {
                         ExplosionOrigin::Shell(shell.index()),
                     ),
                 );
+                self.schedule(instant, Update::NotifySupportExplosion(position));
             }
             decal += bombard.serie_interval.duration().div_f32(speed);
         }

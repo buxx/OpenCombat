@@ -72,6 +72,7 @@ pub enum ToClient {
     FightRequested(Side),
     CeaseFireRequested(Side),
     CeaseFireRefused,
+    SupportExplosion(WorldVec2),
 }
 
 impl From<Individual> for ToClient {

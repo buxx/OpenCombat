@@ -194,6 +194,9 @@ pub fn on_to_client(
             commands.trigger(SetSupportCountEvent(type_.clone(), *count))
         }
         ToClient::SupportExecuted(type_) => commands.trigger(SupportExecutedEvent(type_.clone())),
+        ToClient::SupportExplosion(position) => {
+            commands.trigger(crate::ingame::hud::minimap::SupportExplosionEvent(*position))
+        }
         ToClient::Collision(position, lag) => commands.trigger(CollisionEvent(*position, *lag)),
         ToClient::Ricochet(bounce) => commands.trigger(RicochetEvent(bounce.clone())),
         ToClient::FightRequested(side) => {

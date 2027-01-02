@@ -69,6 +69,7 @@ pub enum Update {
     RealizeSupport(PendingSupport),
     RemovePendingSupport(PendingSupport),
     SpawnExplosion(Explosion, WorldVec2, ExplosionOrigin),
+    NotifySupportExplosion(WorldVec2),
     AlterTiles(Vec<AlteredTile>),
     AddCrater(Crater),
     AddSmokeCloud(SmokeCloud),
@@ -204,6 +205,9 @@ pub fn update<E: Client>(ctx: &Context<E>, update: Update) {
             #[cfg(feature = "tracker")]
             ctx.tracker.take().push_explosion(position, origin);
             state.spawn_explosion(explosion, position, origin)
+        }
+        Update::NotifySupportExplosion(position) => {
+            vec![(Listening::Any, vec![ToClient::SupportExplosion(position)])]
         }
         Update::AddCrater(crater) => {
             let (i, region) = {

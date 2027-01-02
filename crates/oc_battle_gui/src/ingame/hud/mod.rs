@@ -46,6 +46,7 @@ impl Plugin for HudPlugin {
                     minimap::load_image,
                     minimap::update_squad_markers,
                     minimap::blink_squad_markers,
+                    minimap::despawn_explosion_markers,
                     minimap::update_viewport,
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -70,6 +71,7 @@ impl Plugin for HudPlugin {
             .add_observer(actions::on_cease_fire_refused)
             .add_observer(supports::on_set_support_count)
             .add_observer(supports::on_support_executed)
+            .add_observer(minimap::on_support_explosion)
             .add_observer(squad::spawn_rows)
             .add_observer(squads::outline_selected_cells)
             .add_observer(morale::on_update_morale)

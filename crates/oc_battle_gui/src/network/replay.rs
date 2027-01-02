@@ -349,6 +349,7 @@ fn transient(message: &ToClient) -> bool {
             | ToClient::Ricochet(_)
             | ToClient::Projectile(_)
             | ToClient::SupportExecuted(_)
+            | ToClient::SupportExplosion(_)
     )
 }
 

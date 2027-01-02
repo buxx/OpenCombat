@@ -20,6 +20,9 @@ const MARKER_REFRESH: Duration = Duration::from_secs(3);
 const VIEWPORT_COLOR: Color = Color::srgba(0.9, 0.9, 0.9, 0.7);
 const SQUAD_MARKER_COLOR_OPPOSITE: Color = Color::srgb(1., 0.1, 0.1);
 const SQUAD_MARKER_COLOR_OWNED: Color = Color::srgb(0.2, 0.4, 1.);
+const EXPLOSION_MARKER_SIZE: f32 = 6.;
+const EXPLOSION_MARKER_COLOR: Color = Color::srgb(1., 0.9, 0.1);
+const EXPLOSION_MARKER_DURATION: Duration = Duration::from_secs(1);
 
 #[derive(Component, Default, Clone)]
 pub struct Minimap;
@@ -29,6 +32,12 @@ pub struct MinimapMarker(SquadMark);
 
 #[derive(Component, Default, Clone)]
 pub struct MinimapViewport;
+
+#[derive(Event, Debug, Clone)]
+pub struct SupportExplosionEvent(pub WorldVec2);
+
+#[derive(Component, Clone)]
+pub struct MinimapExplosionMarker(Duration);
 
 /// Minimap size (in hud pixels) fitting the map ratio into the `MINIMAP_SIZE` square
 fn map_size(g: &oc_network::GameConfig) -> Vec2 {
@@ -200,6 +209,53 @@ pub fn blink_squad_markers(
 ) {
     for (marker, mut color) in &mut markers {
         color.0 = marker_color(&marker.0, time.elapsed_secs());
+    }
+}
+
+fn minimap_point(position: WorldVec2, g: &oc_network::GameConfig) -> Vec2 {
+    let world = g.w.size_pixels();
+    let relative = (Vec2::new(position.x, position.y) / world).clamp(Vec2::ZERO, Vec2::ONE);
+    relative * map_size(g)
+}
+
+pub fn on_support_explosion(
+    event: On<SupportExplosionEvent>,
+    mut commands: Commands,
+    time: Res<Time>,
+    minimap: Single<Entity, With<Minimap>>,
+    g: Res<GameConfig>,
+) {
+    let_some!(g = &g.0, return);
+    let point = minimap_point(event.0, g);
+    commands
+        .spawn_scene(explosion_marker(point.x, point.y))
+        .insert((MinimapExplosionMarker(time.elapsed()), ChildOf(*minimap)));
+}
+
+pub fn despawn_explosion_markers(
+    mut commands: Commands,
+    time: Res<Time>,
+    markers: Query<(Entity, &MinimapExplosionMarker)>,
+) {
+    for (entity, marker) in &markers {
+        if time.elapsed().saturating_sub(marker.0) >= EXPLOSION_MARKER_DURATION {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+fn explosion_marker(x: f32, y: f32) -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: {px(x - EXPLOSION_MARKER_SIZE / 2.)},
+            top: {px(y - EXPLOSION_MARKER_SIZE / 2.)},
+            width: px(EXPLOSION_MARKER_SIZE),
+            height: px(EXPLOSION_MARKER_SIZE),
+            border_radius: BorderRadius::MAX,
+        }
+        BackgroundColor(EXPLOSION_MARKER_COLOR)
+        Pickable::IGNORE
     }
 }
 
