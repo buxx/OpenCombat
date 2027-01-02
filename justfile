@@ -290,6 +290,7 @@ test-e2e speed="" jobs="4":
         test-vehicles-tank-crew-killed-by-explosion
         test-vehicles-tank-crew-stunned-by-tank
         test-vehicles-tank-crew-killed-by-tank
+        test-vehicles-tank-crew-spared-by-near-explosion
         test-vehicles-tank-near-hidden-enemy
         test-vehicles-soldier-near-hidden-enemy
         test-vehicles2-tank-vs-tank
@@ -633,6 +634,9 @@ test-vehicles-tank-crew-stunned-by-tank:
 
 test-vehicles-tank-crew-killed-by-tank:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles tank-crew-killed-by-tank --test
+
+test-vehicles-tank-crew-spared-by-near-explosion:
+    RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles tank-crew-spared-by-near-explosion --test
 
 test-vehicles-tank-near-hidden-enemy:
     RUST_LOG=ERROR cargo run --bin oc_example --features test -- vehicles tank-near-hidden-enemy --test

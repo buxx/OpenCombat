@@ -82,6 +82,11 @@ const TCV_TANK: [f32; 2] = [55., 50.];
 // fire one shell on the target tank: shell explodes on the target chassis south side.
 const VH_TANK: [f32; 2] = [150., 100.];
 const VH_ATTACKER: [f32; 2] = [150., 250.];
+// Tank crew spared by near explosion: a `TF_SHELL` explodes on the ground 3m north of `LIGHT_TANK`
+// (facing est, its chassis covers y 93.25..106.75, 0.5m hit tolerance included: 90.75..109.25):
+// not on the chassis (tank not hit, not destroyed) but in the shell kill rayon (5m) of the crew. The
+// tank protects its crew from the blast: stunned (stunned rayon is 15m), not killed.
+const VH_NEAR_EXPLOSION: [f32; 2] = [150., 85.];
 /// Target tank crew (commander, driver, gunner, loader) indexes: target tank is the first one
 #[cfg(feature = "test")]
 const VH_CREW: [u64; 4] = [0, 1, 2, 3];
@@ -141,6 +146,8 @@ enum TestCase {
     TankCrewKilledByExplosion,
     TankCrewStunnedByTank,
     TankCrewKilledByTank,
+    /// Explosion beside (not on) the chassis: crew stunned, not killed, tank not destroyed
+    TankCrewSparedByNearExplosion,
     /// Enemy hidden near a tank stays not visible by its crew
     TankNearHiddenEnemy,
     /// Enemy hidden near a soldier is visible (see [`TestCase::TankNearHiddenEnemy`])
@@ -308,7 +315,7 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         // Target tank crew is the whole side A: once stunned, side A morale is zero. Prevent battle
         // end by morale, else the battle ends before the stun ends. And the shell must explode on
         // the target chassis: with random spread, it can explode on the ground beside it, where
-        // the chassis doesn't protect the crew from the blast (killed).
+        // the crew is stunned by the blast but the chassis is not hit.
         #[cfg(feature = "debug")]
         TestCase::TankCrewStunnedByTank => w
             .with_morale_end_threshold(0.)
@@ -342,6 +349,8 @@ fn world_config(w: WorldConfig, args: &Args) -> WorldConfig {
         | TestCase::TankNearHiddenEnemy
         | TestCase::SoldierNearHiddenEnemy
         | TestCase::DrawTanks => w,
+        // Crew is the whole side A: once stunned, side A morale is zero (battle would end)
+        TestCase::TankCrewSparedByNearExplosion => w.with_morale_end_threshold(0.),
         #[cfg(not(feature = "debug"))]
         TestCase::TankCrewKilledByTank => w,
     }
@@ -458,6 +467,7 @@ fn tanks(args: &Args) -> Vec<TankSetup> {
         // Lone tank, a shell explodes on its chassis
         TestCase::TankCrewStunnedByExplosion => vec![shelled_tank(TANK)],
         TestCase::TankCrewKilledByExplosion => vec![shelled_tank(LIGHT_TANK)],
+        TestCase::TankCrewSparedByNearExplosion => vec![shelled_tank(LIGHT_TANK)],
         // Target tank first, then the attacker
         TestCase::TankCrewStunnedByTank => vec![shelled_tank(TANK), attacker_tank()],
         TestCase::TankCrewKilledByTank => vec![shelled_tank(LIGHT_TANK), attacker_tank()],
@@ -575,6 +585,7 @@ fn enemies(w: &WorldConfig, tiles: &[Tile], args: &Args) -> Vec<oc_individual::I
         | TestCase::TankCrewKilledByExplosion
         | TestCase::TankCrewStunnedByTank
         | TestCase::TankCrewKilledByTank
+        | TestCase::TankCrewSparedByNearExplosion
         | TestCase::DrawTanks => vec![],
     }
 }
@@ -621,6 +632,7 @@ fn squads(
         | TestCase::TankLov
         | TestCase::TankCrewStunnedByExplosion
         | TestCase::TankCrewKilledByExplosion
+        | TestCase::TankCrewSparedByNearExplosion
         | TestCase::DrawTanks => crew_squads(vec![]),
     }
 }
@@ -685,6 +697,7 @@ fn projectiles(w: &WorldConfig, tiles: &[Tile], mod_: &Mod, args: &Args) -> Vec<
         | TestCase::TankCrewKilledByExplosion
         | TestCase::TankCrewStunnedByTank
         | TestCase::TankCrewKilledByTank
+        | TestCase::TankCrewSparedByNearExplosion
         | TestCase::TankNearHiddenEnemy
         | TestCase::SoldierNearHiddenEnemy
         | TestCase::DrawTanks => vec![],
@@ -697,6 +710,7 @@ fn explosions(args: &Args) -> Vec<WorldVec2> {
         TestCase::TankCrewStunnedByExplosion | TestCase::TankCrewKilledByExplosion => {
             vec![VH_TANK.into()]
         }
+        TestCase::TankCrewSparedByNearExplosion => vec![VH_NEAR_EXPLOSION.into()],
         TestCase::TankMoveForward
         | TestCase::TankMoveRotation
         | TestCase::TankMoveDuringTarget
@@ -807,6 +821,7 @@ mod test {
                 Duration::from_secs(10)
             }
             TestCase::TankCrewKilledByExplosion => Duration::from_secs(10),
+            TestCase::TankCrewSparedByNearExplosion => Duration::from_secs(10),
             // Aim, then shell flight
             TestCase::TankCrewKilledByTank => Duration::from_secs(30),
             // Stun duration
@@ -900,6 +915,27 @@ mod test {
                     }
                 }
             }
+            // Whole crew stunned by the blast (server tracker: stun may be shorter than a frame),
+            // none killed, tank not destroyed
+            TestCase::TankCrewSparedByNearExplosion => {
+                if world
+                    .vehicle(VehicleIndex(0))
+                    .is_some_and(|vehicle| vehicle.destroyed)
+                {
+                    eprintln!("❌ FAILED ! Tank is destroyed ({:?})", args.0.case);
+                    commands.write_message(bevy::app::AppExit::from_code(1));
+                    return;
+                }
+                match crew_blasted(&tracker.0.take()) {
+                    CrewBlast::Pending => false,
+                    CrewBlast::Stunned => true,
+                    CrewBlast::Dead => {
+                        eprintln!("❌ FAILED ! Crew is dead ({:?})", args.0.case);
+                        commands.write_message(bevy::app::AppExit::from_code(1));
+                        return;
+                    }
+                }
+            }
             TestCase::DrawTanks => true,
             // Checked after app exit, from server tracker (see `check_tracker`)
             TestCase::TankProjectiles => false,
@@ -954,6 +990,41 @@ mod test {
         match recovered {
             true => CrewStun::Recovered,
             false => CrewStun::Pending,
+        }
+    }
+
+    enum CrewBlast {
+        /// Crew not yet (whole) stunned
+        Pending,
+        /// Whole crew was stunned, none died
+        Stunned,
+        /// A crew member is dead
+        Dead,
+    }
+
+    /// Target tank crew blast effects from server tracker
+    fn crew_blasted(tracker: &Tracker_) -> CrewBlast {
+        use oc_individual::Status;
+
+        let statuses = |i: u64| {
+            tracker
+                .statuses
+                .iter()
+                .filter(move |(_, i_, _)| *i_ == IndividualIndex(i))
+                .map(|(_, _, status)| status)
+        };
+        if VH_CREW
+            .iter()
+            .any(|i| statuses(*i).any(|status| matches!(status, Status::Dead)))
+        {
+            return CrewBlast::Dead;
+        }
+        match VH_CREW
+            .iter()
+            .all(|i| statuses(*i).any(|status| matches!(status, Status::Stunned(_))))
+        {
+            true => CrewBlast::Stunned,
+            false => CrewBlast::Pending,
         }
     }
 
@@ -1095,6 +1166,7 @@ mod test {
             | TestCase::TankLov
             | TestCase::TankCrewKilledByExplosion
             | TestCase::TankCrewKilledByTank
+            | TestCase::TankCrewSparedByNearExplosion
             | TestCase::TankNearHiddenEnemy
             | TestCase::SoldierNearHiddenEnemy
             | TestCase::DrawTanks => {}

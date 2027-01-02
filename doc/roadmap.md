@@ -193,8 +193,8 @@
 - [x] multiplazyer (local): joiner n'avait pas l'image de miniature map
 - [ ] zone partagé pierre a pu poser char ?
 - [x] marqueur sur char le ne suivait pas
-- [ ] idem sur soldats
-- [ ] tank pierre equipage mort mais pas char (artillerie ?)
+- [x] idem sur soldats
+- [x] tank pierre equipage mort mais pas char (artillerie ?)
 - [x] mortier trops précis même si pas vue directe
 - [x] encore trop récis de loin
 - [ ] chars trop efficaces contre soldats ?

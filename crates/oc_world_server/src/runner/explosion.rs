@@ -235,9 +235,10 @@ fn crew_updates(
     killed
 }
 
-/// Blast effects on `individuals`: in kill rayon they die (unless protected by an interior or
-/// their tile nature, or saved by tiles around them), survivors in stunned rayon are stunned, survivors in suppress rayon are
-/// suppressed (except in vehicle, which protects them). Returns killed.
+/// Blast effects on `individuals`: in kill rayon they die (unless in vehicle, protected by an
+/// interior or their tile nature, or saved by tiles around them), survivors in stunned rayon are
+/// stunned, survivors in suppress rayon are suppressed (except in vehicle, which protects them).
+/// Returns killed. Crew of a vehicle hit by a shell is handled by [`crew_updates`].
 fn blast_updates(
     world: &World,
     mod_: &Mod,
@@ -258,6 +259,7 @@ fn blast_updates(
         let distance = individual_position.distance(position);
 
         if distance <= kill_rayon
+            && !world.is_embarked(*i)
             && !protected_by_interior(world, mod_, explosion, individual_position, position)
             && !protected_by_nature(world, mod_, explosion, individual_position, position)
             && !saved(world, mod_, *i, position)
@@ -914,6 +916,46 @@ mod tests {
         assert!(updates.iter().any(|u| is_stun(u, stunned)));
         // Stunned survivors are suppressed too
         assert!(updates.iter().any(|u| is_suppress(u, stunned)));
+    }
+
+    #[test]
+    fn test_kill_rayon_spares_individuals_in_vehicle() {
+        // Given: two individuals in kill rayon, one of them embarked in a vehicle (not hit)
+        let w = WorldConfig::new(100, 100);
+        let position = WorldVec3::new(250., 250., 0.);
+        let individual = ::tests::individual::TestIndividual::builder()
+            .position(position)
+            .build()
+            .make(&w);
+        let embarked = ::tests::individual::TestIndividual::builder()
+            .position(position)
+            .build()
+            .make(&w)
+            .with_embarked(Some((
+                oc_vehicle::VehicleIndex(0),
+                oc_mod::vehicle::CrewRole::Driver,
+            )));
+        let world = ::tests::world::TestWorld::builder()
+            .individuals(vec![individual, embarked])
+            .build()
+            .make(&w);
+        let (outside, inside) = (IndividualIndex(0), IndividualIndex(1));
+
+        // When
+        let mut updates = vec![];
+        let killed = blast_updates(
+            &world,
+            world.mod_(),
+            &blast(5., 10., 20.),
+            position.to_vec2(),
+            &[outside, inside],
+            &mut updates,
+        );
+
+        // Then
+        assert!(killed.contains(&outside));
+        assert!(!killed.contains(&inside));
+        assert!(updates.iter().any(|u| is_stun(u, inside)));
     }
 
     /// World with `count` individuals at `position`, on a tile of `nature`
