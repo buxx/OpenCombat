@@ -5,7 +5,7 @@ use oc_root::{Wcfg, WcfgFrom};
 use oc_utils::{let_ok, let_some};
 
 use super::drag::{self, Gesture, OwnZones, SymbolDrag};
-use super::{MilitarySymbols, STATUS_BAR_RATIO};
+use super::MilitarySymbols;
 use crate::ingame::BattlePhase;
 use crate::ingame::camera::{
     self, map::world_map_point_to_bevy_world_point, rotation::KeepUpright,
@@ -18,9 +18,6 @@ const SYMBOL_SIZE: f32 = 35.;
 
 #[derive(Component)]
 pub struct WorldMapSquadSymbol(SquadIndex);
-
-#[derive(Component)]
-pub struct WorldMapSquadStatus(SquadIndex);
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update(
@@ -35,11 +32,7 @@ pub fn update(
     drag: Res<SymbolDrag>,
     window: Single<&Window>,
     camera: Single<(&Projection, &Camera, &GlobalTransform), With<Camera2d>>,
-    mut existing: Query<
-        (Entity, &WorldMapSquadSymbol, &mut Transform, &mut Sprite),
-        Without<WorldMapSquadStatus>,
-    >,
-    mut status_bars: Query<(&WorldMapSquadStatus, &mut Sprite), Without<WorldMapSquadSymbol>>,
+    mut existing: Query<(Entity, &WorldMapSquadSymbol, &mut Transform, &mut Sprite)>,
 ) {
     let_some!(g = &g.0, return);
     let_some!(identity = &network.identity, return);
@@ -56,12 +49,6 @@ pub fn update(
         .and_then(|cursor| camera.viewport_to_world_2d(camera_transform, cursor).ok());
 
     let mut marks = symbols.squad_marks(&world, identity.side, config.see_all_enemies);
-
-    for (bar, mut sprite) in &mut status_bars {
-        if let Some((_, mark)) = marks.get(&bar.0) {
-            sprite.color = mark.status_color();
-        }
-    }
 
     let place = |mark: &super::SquadMark| {
         if let (true, Some(cursor)) = (drag.dragging(mark.squad), cursor) {
@@ -96,7 +83,6 @@ pub fn update(
                 ..default()
             },
             Transform::from_translation(place(&mark)).with_scale(Vec3::splat(scale)),
-            children![status_bar(squad, mark.status_color())],
         ));
     }
 }
@@ -143,13 +129,4 @@ pub fn drag_symbols(
             drag::drop(&mut commands, squad, point, zones);
         }
     }
-}
-
-fn status_bar(squad: SquadIndex, color: Color) -> impl Bundle {
-    let height = SYMBOL_SIZE * STATUS_BAR_RATIO;
-    (
-        WorldMapSquadStatus(squad),
-        Sprite::from_color(color, Vec2::new(SYMBOL_SIZE, height)),
-        Transform::from_xyz(0., -(SYMBOL_SIZE + height) / 2., 0.01),
-    )
 }
