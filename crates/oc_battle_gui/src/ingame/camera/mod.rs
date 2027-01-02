@@ -150,13 +150,6 @@ impl Plugin for CameraPlugin {
             .add_observer(debug::tile::on_forgotten_region)
             .add_observer(debug::tile::on_despawn_region_tiles)
             .add_observer(squad::on_toggle_show_formation_positions)
-            .add_systems(OnEnter(AppState::InGame), debug::world::setup)
-            .add_systems(
-                Update,
-                debug::world::cursor
-                    .run_if(in_state(AppState::InGame))
-                    .run_if(in_state(InGameState::World)),
-            )
             .add_systems(
                 Update,
                 debug::tile::tile_under_cursor
