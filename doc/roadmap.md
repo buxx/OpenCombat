@@ -205,7 +205,7 @@
 - [x] marquers clignotes car même z
 - [ ] Exhausted courent trop vite encore
 - [ ] M1 trop précis ?
-- [ ] spawn zone noir height/world
+- [x] spawn zone noir height/world
 - [x] world map : no health bar under symbol
 - [x] huge map : lags on height map
 - [x] huge map : minimap : all must be visible (now, limited to loaded region)
