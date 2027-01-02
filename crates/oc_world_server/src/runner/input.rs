@@ -56,6 +56,12 @@ impl<'a, E: Client> Dealer<'a, E> {
                 vec![Update::SpawnExplosion(explosion, position, origin)]
             }
             #[cfg(feature = "debug")]
+            ToServer::DebugGrenadeExplosion(grenade, position) => {
+                let explosion = self._mod.grenade(grenade).inner().clone().into();
+                let origin = super::update::ExplosionOrigin::Grenade(grenade);
+                vec![Update::SpawnExplosion(explosion, position, origin)]
+            }
+            #[cfg(feature = "debug")]
             ToServer::DebugRequestSupport(side, type_, position) => {
                 vec![Update::AddPendingSupport(PendingSupport::fresh(
                     side,

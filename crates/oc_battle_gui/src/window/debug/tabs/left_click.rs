@@ -6,7 +6,6 @@ use oc_mod::{
     DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS, Mod,
     ammunition::IndexedAmmunition,
     armament::IndexedShotMode,
-    shell::ShellIndex,
     weapons::{IndexedWeapon, WeaponType},
 };
 use oc_root::{physics::Meters, side::Side};
@@ -14,7 +13,9 @@ use strum::IntoEnumIterator;
 
 use crate::ingame::{
     debug::projectile::SpawnProjectileProfile,
-    input::left_click::{LeftClickMode, LeftClickModeType, SetLeftClick},
+    input::left_click::{
+        LeftClickMode, LeftClickModeType, SetLeftClick, explosion::DebugExplosive,
+    },
     lov::{LovClickMode, SpawnLovConfig, SpawnProjectileClickMode},
 };
 
@@ -30,7 +31,7 @@ pub struct LeftClickTool {
     spawn_repeat: u8,
     spawn_projectile_plus_z: Meters,
     spawn_projectile_side: Side,
-    explosion_shell: Option<ShellIndex>,
+    explosive: Option<DebugExplosive>,
     lov_click_mode: LovClickMode,
     lov_start_plus_z: Meters,
     lov_end_plus_z: Meters,
@@ -48,7 +49,7 @@ impl Default for LeftClickTool {
             spawn_repeat: 1,
             spawn_projectile_plus_z: DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS,
             spawn_projectile_side: Side::A,
-            explosion_shell: None,
+            explosive: None,
             lov_click_mode: Default::default(),
             lov_start_plus_z: DEFAULT_HUMAN_DEFAULT_STAND_UP_FIRE_METERS,
             lov_end_plus_z: Meters(0.),
@@ -267,25 +268,32 @@ impl LeftClickTool {
         mod_: &Mod,
         mode_changed: bool,
     ) {
-        let before = self.explosion_shell;
+        let before = self.explosive;
         let selected = self
-            .explosion_shell
-            .map(|i| mod_.shell(i).name.as_str())
+            .explosive
+            .map(|explosive| explosive.name(mod_))
             .unwrap_or_default();
 
-        egui::ComboBox::new("explosion_shell", "Shell")
+        egui::ComboBox::new("explosion_explosive", "Explosive")
             .selected_text(selected)
             .show_ui(ui, |ui| {
+                ui.label("Shells");
                 for item in &mod_.shells {
-                    let value = Some(item.index());
-                    ui.selectable_value(&mut self.explosion_shell, value, item.name.as_str());
+                    let value = Some(DebugExplosive::Shell(item.index()));
+                    ui.selectable_value(&mut self.explosive, value, item.name.as_str());
+                }
+                ui.separator();
+                ui.label("Grenades");
+                for item in &mod_.grenades {
+                    let value = Some(DebugExplosive::Grenade(item.index()));
+                    ui.selectable_value(&mut self.explosive, value, item.name.as_str());
                 }
             });
 
-        if let Some(shell) = self.explosion_shell
-            && (Some(shell) != before || mode_changed)
+        if let Some(explosive) = self.explosive
+            && (Some(explosive) != before || mode_changed)
         {
-            commands.trigger(SetLeftClick(LeftClickMode::Explosion(shell)));
+            commands.trigger(SetLeftClick(LeftClickMode::Explosion(explosive)));
         }
     }
 }

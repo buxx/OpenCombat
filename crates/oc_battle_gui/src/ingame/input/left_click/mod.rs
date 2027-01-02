@@ -68,9 +68,9 @@ pub enum LeftClickMode {
     /// For debug, ability to spawn projectile from mouse
     #[cfg(feature = "debug")]
     SpawnProjectile(SpawnProjectileProfile),
-    /// For debug, ability to explode a shell from mouse
+    /// For debug, ability to explode a shell or a grenade from mouse
     #[cfg(feature = "debug")]
-    Explosion(oc_mod::shell::ShellIndex),
+    Explosion(explosion::DebugExplosive),
     /// User can see a line of view from arbitrary place
     LineOfView(SpawnLovConfig),
     /// User is going to give a squad order
