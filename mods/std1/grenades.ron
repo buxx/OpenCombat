@@ -2,9 +2,9 @@
   (
     name: "Frag grenade",
     blast_rayon: Meters(5.0),
-    shrapnel_rayon: Meters(15.0),
-    suppress_rayon: Meters(20.0),
-    shrapnel_quantity: 15,
+    shrapnel_rayon: Meters(10.0),
+    suppress_rayon: Meters(15.0),
+    shrapnel_quantity: 5,
     nature: Frag,
     sounds: ["Grenade1.ogg", "Grenade2.ogg", "Grenade3.ogg", "Grenade4.ogg"],
     explosion_sprite: Starburst,

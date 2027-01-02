@@ -200,7 +200,7 @@
 - [ ] chars trop efficaces contre soldats ?
 - [x] soldats hiding pas vu de force par char
 - [x] clicks minimap quand height/world
-- [ ] grenades trop puissantes
+- [x] grenades trop puissantes
 - [x] explosion/death/shrapnels : appliquer bonus save
 - [x] marquers clignotes car même z
 - [x] Exhausted courent trop vite encore
