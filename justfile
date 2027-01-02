@@ -92,43 +92,82 @@ example-interiors *args:
 example-stress *args:
     cargo run --bin oc_example --features debug --release -- stress {{ args }}
 
+bench_all := "cargo bench --workspace --features oc_world_server/bench --bench '*'"
+bench_release_home := justfile_directory() / "target/gungraun-release"
+
 # Run all (Gungraun) benchmarks. Extra args go to cargo, e.g. `just bench-all -- 'shape::*'`
 bench-all *args:
-    cargo bench --workspace --features oc_world_server/bench --bench '*' {{ args }}
+    {{ bench_all }} {{ args }}
 
 # Check that every benchmark builds and runs, without touching the results of
 # `bench-all`/`bench` (kept in target/gungraun) used for regression comparison
 bench-check:
-    cargo bench --workspace --features oc_world_server/bench --bench '*' -- --home='{{ justfile_directory() }}/target/gungraun-check'
+    {{ bench_all }} -- --home='{{ justfile_directory() }}/target/gungraun-check'
 
 # Compare benchmarks of the working tree against the last release (or the given
 # tag), flagging instructions count regressions over 5%. The release baseline
-# is built once per tag from a temporary git worktree (the checkout is not
-# touched) and kept in target/gungraun-release. Extra args go to the Gungraun
-# comparison run, e.g. `just bench-since-release v0.18.0 'shape::*'`
+# is built once per tag (see `_bench-release-baseline`) and kept in
+# target/gungraun-release. Extra args go to the Gungraun comparison run,
+# e.g. `just bench-since-release v0.18.0 'shape::*'`
 bench-since-release tag="" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd '{{ justfile_directory() }}'
+    tag='{{ tag }}'
+    tag="${tag:-$(git describe --tags --abbrev=0 --match 'v*')}"
+    baseline="$(just _bench-release-baseline "$tag")"
+    echo "Comparing working tree against $tag"
+    {{ bench_all }} -- --home='{{ bench_release_home }}' --baseline="$baseline" --callgrind-limits='ir=5%' {{ args }}
+
+# Compare benchmarks of two releases (default: the last release against the
+# previous one), flagging instructions count regressions over 5%. Baselines are
+# built once per tag (see `_bench-release-baseline`), then compared without
+# rerunning. Extra args go to the Gungraun comparison run,
+# e.g. `just bench-compare-releases v0.17.0 v0.18.0 'shape::*'`
+bench-compare-releases old="" new="" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd '{{ justfile_directory() }}'
+    new='{{ new }}'
+    new="${new:-$(git describe --tags --abbrev=0 --match 'v*')}"
+    old='{{ old }}'
+    old="${old:-$(git describe --tags --abbrev=0 --match 'v*' "$new^")}"
+    old_baseline="$(just _bench-release-baseline "$old")"
+    new_baseline="$(just _bench-release-baseline "$new")"
+    echo "Comparing $new against $old"
+    # Run from the new release sources, so the benchmarks list matches its baseline
+    just _bench-at-tag "$new" --home='{{ bench_release_home }}' --load-baseline="$new_baseline" \
+      --baseline="$old_baseline" --callgrind-limits='ir=5%' {{ args }}
+
+# Build (once) the Gungraun baseline of the given release tag in
+# target/gungraun-release, and print its name (on stdout, logs go to stderr)
+_bench-release-baseline tag:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Gungraun baseline names only allow [A-Za-z0-9_]
+    tag='{{ tag }}'
+    baseline="${tag//[^A-Za-z0-9_]/_}"
+    marker='{{ bench_release_home }}'/.baseline-"$baseline"
+    if [ ! -f "$marker" ]; then
+        echo "Building $tag baseline" >&2
+        just _bench-at-tag "$tag" --home='{{ bench_release_home }}' --save-baseline="$baseline" >&2
+        touch "$marker"
+    fi
+    echo "$baseline"
+
+# Run all benchmarks on the sources of the given tag, from a temporary git
+# worktree (the checkout is not touched). Args go to Gungraun
+_bench-at-tag tag *args:
     #!/usr/bin/env bash
     set -euo pipefail
     root='{{ justfile_directory() }}'
     tag='{{ tag }}'
-    tag="${tag:-$(git -C "$root" describe --tags --abbrev=0 --match 'v*')}"
-    home="$root/target/gungraun-release"
-    # Gungraun baseline names only allow [A-Za-z0-9_]
-    baseline="${tag//[^A-Za-z0-9_]/_}"
-    marker="$home/.baseline-$baseline"
-    bench=(cargo bench --workspace --features oc_world_server/bench --bench '*')
-    if [ ! -f "$marker" ]; then
-        worktree="$root/target/bench-release-worktree"
-        git -C "$root" worktree remove --force "$worktree" 2>/dev/null || true
-        git -C "$root" worktree add --detach "$worktree" "$tag"
-        trap 'git -C "$root" worktree remove --force "$worktree"' EXIT
-        echo "Building $tag baseline in $worktree"
-        # Shared target dir: dependencies are not rebuilt
-        (cd "$worktree" && CARGO_TARGET_DIR="$root/target" "${bench[@]}" -- --home="$home" --save-baseline="$baseline")
-        touch "$marker"
-    fi
-    echo "Comparing working tree against $tag"
-    cd "$root" && "${bench[@]}" -- --home="$home" --baseline="$baseline" --callgrind-limits='ir=5%' {{ args }}
+    worktree="$root/target/bench-worktree-${tag//[^A-Za-z0-9_]/_}"
+    git -C "$root" worktree remove --force "$worktree" 2>/dev/null || true
+    git -C "$root" worktree add --quiet --detach "$worktree" "$tag"
+    trap 'git -C "$root" worktree remove --force "$worktree"' EXIT
+    # Shared target dir: dependencies are not rebuilt
+    cd "$worktree" && CARGO_TARGET_DIR="$root/target" {{ bench_all }} -- {{ args }}
 
 # Run one benchmark, e.g. `just bench oc_utils shape` or `just bench oc_world_server server -- --list`
 bench package name *args:

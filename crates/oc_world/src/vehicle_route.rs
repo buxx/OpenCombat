@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::{World, utils::oriented_rectangle_covered_tiles};
+use crate::{World, utils::oriented_rectangle_tiles};
 use glam::Vec2;
 use oc_geo::tile::{TileXy, WorldTileIndex};
 use oc_individual::behavior::MovePath;
@@ -137,6 +137,9 @@ struct VehicleRouter<'a> {
     /// Distance (tiles) from window tiles centers to the nearest blocking tile, capped to
     /// `reach`, lazily computed
     obstacle: Vec<Option<f32>>,
+    /// Reachable neighbors of window tiles (bit `i` set if the step toward `NEIGHBORS_8[i]` is
+    /// reachable), lazily computed: the chassis pocket check and the A* explore the same tiles
+    steps: Vec<Option<u8>>,
     /// Target found in a pocket closed by obstacles only (not by the window bounds, see
     /// [`Self::in_pocket`])
     closed_pocket: bool,
@@ -155,6 +158,7 @@ impl<'a> VehicleRouter<'a> {
             clearance: size.0 / 2. + CLEARANCE_MARGIN,
             reach: Vec2::new(size.0, size.1).length() / 2. + 1.0,
             obstacle: vec![None; window.len()],
+            steps: vec![None; window.len()],
             closed_pocket: false,
             chassis_pocket_check: false,
         }
@@ -223,6 +227,7 @@ impl<'a> VehicleRouter<'a> {
         let mut count = 1;
         let mut queue = VecDeque::from([goal]);
         let mut neighbors = vec![];
+        let mut steps = vec![];
         let mut on_window_edge = false;
         while let Some(local) = queue.pop_front() {
             if count > limit {
@@ -233,9 +238,9 @@ impl<'a> VehicleRouter<'a> {
             match flood {
                 Flood::Loose => self.loose_neighbors(local, &mut neighbors),
                 Flood::Chassis => {
-                    let mut steps = vec![];
+                    steps.clear();
                     self.neighbors(local, &mut steps);
-                    neighbors.extend(steps.into_iter().map(|(neighbor, _)| neighbor));
+                    neighbors.extend(steps.iter().map(|(neighbor, _)| *neighbor));
                 }
             }
             for neighbor in neighbors.drain(..) {
@@ -291,16 +296,38 @@ impl<'a> VehicleRouter<'a> {
     /// Reachable neighbors of the tile, with step cost (distance): neighbor is passable, no
     /// blocked corner cutting, and the chassis oriented along the step covers no blocking tile.
     fn neighbors(&mut self, local: usize, out: &mut Vec<(usize, f32)>) {
+        let mask = match self.steps[local] {
+            Some(mask) => mask,
+            None => {
+                let mask = self.steps_mask(local);
+                self.steps[local] = Some(mask);
+                mask
+            }
+        };
         let (x, y) = self.window.coordinates(local);
-        for (dx, dy) in NEIGHBORS_8 {
+        for (i, (dx, dy)) in NEIGHBORS_8.into_iter().enumerate() {
+            if mask & (1 << i) != 0
+                && let Some(neighbor) = self.window.local(x + dx, y + dy)
+            {
+                out.push((neighbor, Vec2::new(dx as f32, dy as f32).length()));
+            }
+        }
+    }
+
+    /// Reachable neighbors of the tile (see [`Self::steps`] and [`Self::neighbors`])
+    fn steps_mask(&mut self, local: usize) -> u8 {
+        let (x, y) = self.window.coordinates(local);
+        let mut mask = 0;
+        for (i, (dx, dy)) in NEIGHBORS_8.into_iter().enumerate() {
             if let Some(neighbor) = self.window.local(x + dx, y + dy)
                 && self.passable(neighbor)
                 && !self.cuts_blocked_corner((x, y), (dx, dy))
                 && self.step_footprint_clear(local, neighbor)
             {
-                out.push((neighbor, Vec2::new(dx as f32, dy as f32).length()));
+                mask |= 1 << i;
             }
         }
+        mask
     }
 
     /// True if the diagonal step from `(x, y)` passes by a non passable tile corner
@@ -383,8 +410,7 @@ impl<'a> VehicleRouter<'a> {
 
         segment_points(from, to, FOOTPRINT_SAMPLING).all(|c| {
             let c = c * tile_px;
-            oriented_rectangle_covered_tiles([c.x, c.y], width, length, direction, w)
-                .into_iter()
+            oriented_rectangle_tiles([c.x, c.y], width, length, direction, w)
                 .all(|i| !self.world.tile_denies_vehicle(i))
         })
     }
@@ -411,7 +437,9 @@ mod tests {
     use oc_root::{WcfgInto, WorldConfig};
 
     use super::*;
-    use crate::{meta::Meta, snapshot::Snapshot, tile::Tile};
+    use crate::{
+        meta::Meta, snapshot::Snapshot, tile::Tile, utils::oriented_rectangle_covered_tiles,
+    };
 
     const SIZE: u64 = 60;
     /// Chassis (width, length) pixels of a 2.7m x 6.5m vehicle
