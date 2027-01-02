@@ -8,36 +8,12 @@ use oc_utils::let_some;
 use super::camera::{
     CLICK_MOVE_DURATION, Eased, MAX_PITCH, MIN_PITCH, OrbitCamera, OrbitMove, OrbitTransition,
 };
-use super::cursor::CursorWorldPos;
 use super::terrain::{MAX_Z_SCALE, MIN_Z_SCALE, ZScale, sample_terrain_z};
 use crate::ingame::camera::rotation::YawDrag;
 use crate::ingame::camera::world_zoom::ZoomOutWorldMapFrom;
 use crate::ingame::input::map_switch;
 use crate::states::PointerIn;
 use crate::world::World;
-
-/// Left click release (not ctrl + left, which is a drag, nor a squad symbol drop): move the map to the clicked point.
-pub(super) fn click_to_move(
-    mut commands: Commands,
-    buttons: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pointer: Res<State<PointerIn>>,
-    cursor: Res<CursorWorldPos>,
-    cameras: Query<(Entity, &OrbitCamera), With<Camera3d>>,
-    drag: Res<crate::ingame::symbol::drag::SymbolDrag>,
-) {
-    let on_map = *pointer.get() == PointerIn::Battle;
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    // Release is a squad symbol drop (see `symbol::drag`)
-    let dropping = drag.0.is_some();
-    if !buttons.just_released(MouseButton::Left) || !on_map || ctrl || dropping {
-        return;
-    }
-    let_some!(point = cursor.0, return);
-    let point: Vec3 = point.into();
-
-    glide_to(&mut commands, point.truncate(), &cameras);
-}
 
 pub(super) fn on_move_to(
     point: On<super::MoveTo>,
@@ -65,7 +41,6 @@ fn glide_to(
 /// - right (or ctrl + left) drag: grab and move the map, like in the battle view
 /// - middle drag: rotate around the vertical axis only (camera height and tilt are kept), glued
 ///   to cardinal axes (see `camera::rotation`)
-/// - left click: move the map to the clicked point (see `click_to_move`)
 /// - wheel: no zoom, wheel up: world map, wheel down: battle map
 /// - arrows / WASD (ZQSD on azerty): move, Q/E (A/E on azerty): rotate, R/F: tilt
 /// - page up/down: relief exaggeration, home: reset view

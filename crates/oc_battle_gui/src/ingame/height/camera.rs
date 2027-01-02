@@ -1,3 +1,4 @@
+// WARNING: AI mostly generated module
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::ops::Mul;
 

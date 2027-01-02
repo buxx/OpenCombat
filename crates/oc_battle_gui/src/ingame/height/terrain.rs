@@ -1,3 +1,4 @@
+// WARNING: AI mostly generated module
 use bevy::color::palettes::css::WHITE;
 use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
@@ -13,7 +14,7 @@ use oc_world::interior::Interior;
 use rustc_hash::FxHashMap;
 
 use super::camera::OrbitCamera;
-use super::cursor::spawn_cursor_circle;
+use super::cursor::CursorWorldPos;
 use super::interiors::{self, InteriorVolume};
 use super::spawn_zones;
 use super::{Height, Spawn};
@@ -90,15 +91,13 @@ pub(super) struct TerrainOutdated(bool);
 pub(super) fn on_spawn(
     center: On<Spawn>,
     mut outdated: ResMut<TerrainOutdated>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
 ) {
     tracing::debug!("Spawn height map");
     tracing::trace!(name="ingame-height-on-spawn-center", center=?center.0);
     outdated.0 = false;
     commands.trigger(SpawnTerrain);
-    spawn_cursor_circle(&mut meshes, &mut materials, &mut commands);
+    commands.insert_resource(CursorWorldPos::default());
 }
 
 pub(super) fn on_inserted_tiles(_: On<InsertedTiles>, mut outdated: ResMut<TerrainOutdated>) {

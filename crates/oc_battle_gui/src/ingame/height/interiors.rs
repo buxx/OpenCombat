@@ -1,3 +1,4 @@
+// WARNING: AI generated module
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;

@@ -4,42 +4,12 @@ use oc_root::{Wcfg, WorldConfig};
 use oc_utils::{let_ok, let_some};
 
 use super::terrain::sample_terrain_z;
-use super::{Height, OrbitCamera, ZScale};
+use super::ZScale;
 use crate::world::World;
 
-/// Marker for the mouse cursor indicator circle
-#[derive(Component)]
-pub(super) struct CursorCircle;
-
-/// Resource holding the current world-space cursor position
+/// Resource holding the current world-space cursor position (not displayed, used by squad symbols drag)
 #[derive(Resource, Default)]
 pub struct CursorWorldPos(pub Option<ScreenVec3>);
-
-pub(super) fn spawn_cursor_circle(
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    commands: &mut Commands,
-) {
-    let mesh = meshes.add(Annulus::new(0.9, 1.0).mesh().resolution(64).build());
-
-    commands.spawn((
-        Height,
-        CursorCircle,
-        Mesh3d(mesh),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 1.0, 1.0, 0.8),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true, // ignore lighting so it's always visible
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
-        Transform::default(),
-        Visibility::Hidden, // hide until we have a valid hit
-    ));
-
-    commands.insert_resource(CursorWorldPos::default());
-}
 
 pub(super) fn update_cursor_world_pos(
     windows: Query<&Window>,
@@ -116,32 +86,4 @@ fn pick_terrain(ray: Ray3d, w: &WorldConfig, world: &World, z_scale: f32) -> Opt
 
     let p = ray.get_point(t_end);
     Some(Vec3::new(p.x, p.y, 0.))
-}
-
-pub(super) fn update_cursor_circle_transform(
-    cursor_pos: Res<CursorWorldPos>,
-    cameras: Query<&OrbitCamera>,
-    mut circle: Query<(&mut Transform, &mut Visibility), With<CursorCircle>>,
-) {
-    let Ok((mut transform, mut visibility)) = circle.single_mut() else {
-        return;
-    };
-
-    match cursor_pos.0 {
-        None => {
-            *visibility = Visibility::Hidden;
-        }
-        Some(pos) => {
-            *visibility = Visibility::Inherited;
-            // Keep the circle readable whatever the zoom
-            let radius = cameras
-                .single()
-                .map(|c| (c.distance * 0.01).clamp(3., 200.))
-                .unwrap_or(5.);
-
-            // pos.z is already the terrain z: only add the anti z-fight offset
-            transform.translation = ScreenVec3::new(pos.x, pos.y, pos.z + 0.5).into();
-            transform.scale = Vec3::new(radius, radius, 1.0);
-        }
-    }
 }
