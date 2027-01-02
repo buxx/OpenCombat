@@ -24,8 +24,11 @@ pub struct OwnSpawnZone;
 #[derive(Debug, Component)]
 pub struct WorldMapSpawnZone(Entity);
 
-#[derive(Debug, Event)]
+#[derive(Debug, Clone, Event)]
 pub struct ShowSpawnZones(pub Vec<SpawnZoneName>, pub Vec<SpawnZoneName>);
+
+#[derive(Debug, Default, Resource)]
+pub struct ShownSpawnZones(pub Option<ShowSpawnZones>);
 
 #[derive(Debug, Event)]
 pub struct HideSpawnZones;
@@ -77,6 +80,7 @@ fn polygon_mesh(polygon: &geo::Polygon<f32>) -> Mesh {
 pub fn on_show_spawn_zones(
     event: On<ShowSpawnZones>,
     mut commands: Commands,
+    mut shown: ResMut<ShownSpawnZones>,
     network: Res<network::state::State>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     spawns: Query<
@@ -89,6 +93,7 @@ pub fn on_show_spawn_zones(
         With<SpawnZone>,
     >,
 ) {
+    shown.0 = Some(event.event().clone());
     let_some!(identity = &network.identity, return); // This event must be triggered after connection
     let side_a_zones = &event.0;
     let side_b_zones = &event.1;
@@ -127,8 +132,10 @@ pub fn on_show_spawn_zones(
 
 pub fn on_hide_spawn_zones(
     _: On<HideSpawnZones>,
+    mut shown: ResMut<ShownSpawnZones>,
     mut spawns: Query<&mut Visibility, With<SpawnZone>>,
 ) {
+    shown.0 = None;
     for mut visibility in &mut spawns {
         *visibility = Visibility::Hidden;
     }

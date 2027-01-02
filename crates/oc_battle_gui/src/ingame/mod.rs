@@ -188,6 +188,7 @@ impl Plugin for IngamePlugin {
             .add_plugins(exit::plugin)
             .add_plugins(fade::plugin)
             .init_resource::<DisplayPaths>()
+            .init_resource::<spawn::ShownSpawnZones>()
             .add_observer(on_game_config_received)
             .add_observer(on_end_resume)
             .add_observer(on_update_battle_square)

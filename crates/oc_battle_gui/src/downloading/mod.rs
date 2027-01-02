@@ -297,6 +297,7 @@ fn finish(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
+    shown_spawn_zones: Res<ingame::spawn::ShownSpawnZones>,
 ) -> Result<(), BevyError> {
     let_some!(g = &g.0, return Ok(()));
     let_some!(files = &files.0, return Ok(()));
@@ -309,6 +310,11 @@ fn finish(
     for spawn_zone in map.spawn_zones()? {
         // TODO: when quit ingame state, must despawn
         ingame::spawn::spawn_zone(&mut commands, &mut meshes, &mut materials, &g.w, spawn_zone);
+    }
+
+    // Spawn zones may have been shown (by world resume) before their entities existed
+    if let Some(show) = &shown_spawn_zones.0 {
+        commands.trigger(show.clone());
     }
 
     // FIXME: check tile size
