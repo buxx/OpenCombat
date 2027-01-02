@@ -1,0 +1,8 @@
+(
+  squads: [
+    Preset(label: "US Rifle squad", count: 15),
+    Preset(label: "LMG squad", count: 6),
+    Preset(label: "M4 Sherman", count: 3),
+    Preset(label: "2-inch mortar team", count: 3),
+  ],
+)

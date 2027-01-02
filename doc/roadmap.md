@@ -183,7 +183,7 @@
 - [ ] Surcharge World Config par mod.
 - [ ] Mur de brique s'abime à force de bullets ? (en fonction calibre)
 - [ ] Complèter la liste des exemples justfile
-- [ ] relecture approfondie height/world
+- [x] relecture approfondie height/world
 - [x] feu et fumée sur véhicles détruits
 - [ ] metrics page : filter by game version
 - [ ] auto update for game

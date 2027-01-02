@@ -4,5 +4,5 @@
 
   This battle take place on the "Orange Beach" rear area, landing zone of No.4 Commando. Location of artillery."#,
   map: "dieppe",
-  scenarios: ["Dieppe1.ron"],
+  scenarios: ["Dieppe_by_south.ron", "Dieppe_by_south_and_north.ron", "Dieppe_surrounded.ron"],
 )

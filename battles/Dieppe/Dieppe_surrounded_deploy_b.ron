@@ -1,0 +1,9 @@
+(
+  squads: [
+    Preset(label: "German rifle squad", count: 18),
+    Preset(label: "HMG squad", count: 10),
+    Preset(label: "Tiger 2", count: 4),
+    Preset(label: "Panzerschreck team", count: 3),
+    Preset(label: "Granatwerfer team", count: 2),
+  ],
+)
