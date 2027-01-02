@@ -22,7 +22,7 @@ pub(super) mod tests;
 pub const MORTAR_INCOMING_SECONDS: f32 = 1.2;
 
 /// Radius around the target where a mortar bomb lands: weapon inaccuracy at `distance`, divided
-/// by 1 (no experience) up to 10 (max experience), plus the observer `opacity` on the target
+/// by 1 (no experience) up to 3 (max experience), plus the observer `opacity` on the target
 /// (see [`WorldConfig::mortar_scatter_opacity`] and [`WorldConfig::mortar_opacity_cap`]).
 pub fn mortar_scatter_radius(
     w: &WorldConfig,
@@ -31,7 +31,7 @@ pub fn mortar_scatter_radius(
     xp: f32,
     opacity: f32,
 ) -> Meters {
-    let divisor = 1.0 + 9.0 * xp.clamp(0.0, 1.0);
+    let divisor = 1.0 + 2.0 * xp.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, w.mortar_opacity_cap());
     Meters(inaccuracy.0 * distance.0 / divisor + w.mortar_scatter_opacity().0 * opacity)
 }

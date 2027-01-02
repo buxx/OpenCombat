@@ -432,8 +432,8 @@ impl WorldConfig {
         let prone_inaccuracy = Inaccuracy(0.0);
         let vehicle_moving_inaccuracy = Inaccuracy(1.0);
         let opacity_aim_error = 0.05;
-        let mortar_scatter_opacity = Meters(10.0);
-        let mortar_opacity_cap = 3.0;
+        let mortar_scatter_opacity = Meters(30.0);
+        let mortar_opacity_cap = 2.0;
         let inaccuracy_depth_factor = 15.0;
         let inaccuracy_lateral_factor = 10.0;
         let burst_climb = Inaccuracy(0.15);

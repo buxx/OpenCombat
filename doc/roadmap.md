@@ -195,8 +195,8 @@
 - [x] marqueur sur char le ne suivait pas
 - [ ] idem sur soldats
 - [ ] tank pierre equipage mort mais pas char (artillerie ?)
-- [ ] mortier trops précis même si pas vue directe
-- [ ] encore trop récis de loin
+- [x] mortier trops précis même si pas vue directe
+- [x] encore trop récis de loin
 - [ ] chars trop efficaces contre soldats ?
 - [x] soldats hiding pas vu de force par char
 - [x] clicks minimap quand height/world
@@ -204,7 +204,7 @@
 - [x] explosion/death/shrapnels : appliquer bonus save
 - [x] marquers clignotes car même z
 - [x] Exhausted courent trop vite encore
-- [ ] M1 trop précis ?
+- [x] M1 trop précis ?
 - [x] spawn zone noir height/world
 - [x] world map : no health bar under symbol
 - [x] huge map : lags on height map
