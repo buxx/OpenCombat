@@ -203,7 +203,7 @@
 - [ ] grenades trop puissantes
 - [x] explosion/death/shrapnels : appliquer bonus save
 - [x] marquers clignotes car même z
-- [ ] Exhausted courent trop vite encore
+- [x] Exhausted courent trop vite encore
 - [ ] M1 trop précis ?
 - [x] spawn zone noir height/world
 - [x] world map : no health bar under symbol
