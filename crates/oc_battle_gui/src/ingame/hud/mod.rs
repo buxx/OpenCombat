@@ -45,6 +45,7 @@ impl Plugin for HudPlugin {
                     remaining::tick_remaining,
                     minimap::load_image,
                     minimap::update_squad_markers,
+                    minimap::blink_squad_markers,
                     minimap::update_viewport,
                 )
                     .run_if(in_state(AppState::InGame)),

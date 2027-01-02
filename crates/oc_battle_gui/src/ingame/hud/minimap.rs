@@ -8,6 +8,7 @@ use crate::{
     states::GameConfig,
 };
 
+use crate::ingame::symbol::SquadMark;
 use bevy::prelude::*;
 use oc_root::geo::WorldVec2;
 use oc_utils::{every, let_some};
@@ -23,8 +24,8 @@ const SQUAD_MARKER_COLOR_OWNED: Color = Color::srgb(0.2, 0.4, 1.);
 #[derive(Component, Default, Clone)]
 pub struct Minimap;
 
-#[derive(Component, Default, Clone)]
-pub struct MinimapMarker;
+#[derive(Component, Clone)]
+pub struct MinimapMarker(SquadMark);
 
 #[derive(Component, Default, Clone)]
 pub struct MinimapViewport;
@@ -168,34 +169,42 @@ pub fn update_squad_markers(
     let world_width = g.w.world_width_pixels() as f32;
     let world_height = g.w.world_height_pixels() as f32;
     let size = map_size(g);
-    let mut points: Vec<(WorldVec2, Color)> = vec![];
 
-    // TODO: bevy 0.20: use https://docs.rs/bevy/0.20.0/bevy/ecs/system/command/fn.despawn_all.html
     for marker in &markers {
         commands.entity(marker).despawn();
     }
 
     let marks = crate::ingame::symbol::squad_marks(&world, identity.side, config.see_all_enemies);
     for mark in marks {
-        let color = match mark.own {
-            true => SQUAD_MARKER_COLOR_OWNED,
-            false => SQUAD_MARKER_COLOR_OPPOSITE,
-        };
-        points.push((mark.position, color.with_alpha(mark.alpha)));
-    }
-
-    for (position, color) in points {
-        let x = (position.x / world_width).clamp(0., 1.) * size.x;
-        let y = (position.y / world_height).clamp(0., 1.) * size.y;
+        let x = (mark.position.x / world_width).clamp(0., 1.) * size.x;
+        let y = (mark.position.y / world_height).clamp(0., 1.) * size.y;
+        let color = marker_color(&mark, time.elapsed_secs());
         commands
             .spawn_scene(marker(x, y, color))
-            .insert(ChildOf(*minimap));
+            .insert((MinimapMarker(mark), ChildOf(*minimap)));
+    }
+}
+
+fn marker_color(mark: &SquadMark, seconds: f32) -> Color {
+    let color = match mark.own {
+        true => SQUAD_MARKER_COLOR_OWNED,
+        false => SQUAD_MARKER_COLOR_OPPOSITE,
+    };
+    color.with_alpha(mark.symbol_alpha(seconds))
+}
+
+/// Blink markers of under fire squads (like their symbols)
+pub fn blink_squad_markers(
+    time: Res<Time>,
+    mut markers: Query<(&MinimapMarker, &mut BackgroundColor)>,
+) {
+    for (marker, mut color) in &mut markers {
+        color.0 = marker_color(&marker.0, time.elapsed_secs());
     }
 }
 
 fn marker(x: f32, y: f32, color: Color) -> impl Scene {
     bsn! {
-        MinimapMarker
         Node {
             position_type: PositionType::Absolute,
             left: {px(x - MARKER_SIZE / 2.)},
