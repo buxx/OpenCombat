@@ -22,6 +22,11 @@ use crate::ingame::region::ForgottenRegion;
 use crate::states::{GameConfig, GuiFiles};
 use crate::world::{InsertedTiles, World};
 
+const DEFAULT_Z_SCALE: f32 = 1.5;
+pub(super) const MIN_Z_SCALE: f32 = 1.;
+pub(super) const MAX_Z_SCALE: f32 = 20.;
+const MAX_MESH_VERTICES_PER_SIDE: u64 = 250;
+
 /// A region terrain mesh. `z_pixels` is the real (not exaggerated) relief height of the region.
 #[derive(Component)]
 pub(super) struct Terrain {
@@ -37,10 +42,6 @@ impl Default for ZScale {
         Self(DEFAULT_Z_SCALE)
     }
 }
-
-const DEFAULT_Z_SCALE: f32 = 1.5;
-pub(super) const MIN_Z_SCALE: f32 = 1.;
-pub(super) const MAX_Z_SCALE: f32 = 20.;
 
 #[derive(Resource, Default)]
 pub(super) struct TerrainCache {
@@ -282,22 +283,18 @@ fn build_region(
     let region_: RegionXy = region.into_(&g.w);
     let size = region_.size(&g.w);
     let origin: TileXy = region_.into_(&g.w);
-    let grid_size = UVec2::new(size.0 as u32, size.1 as u32);
+    let step = mesh_step(size);
     let z_max = tiles.values().map(|tile| tile.z).max().unwrap_or_default();
     let mesh: Handle<Mesh> = meshes.add(
         ValueFunctionHeightMap(|p: Vec2| {
-            let tile_i = height_map_tile(p, origin, size, &g.w);
-
-            tiles
-                .get(&tile_i)
-                // A flat region (z_max == 0) would give 0/0 = NaN heights: nothing displayed
-                .map(|tile| match z_max {
-                    0 => 0.,
-                    z_max => tile.z as f32 / z_max as f32,
-                })
-                .unwrap_or_default()
+            // A flat region (z_max == 0) would give 0/0 = NaN heights: nothing displayed
+            if z_max == 0 {
+                return 0.;
+            }
+            let z = height_map_z(p, origin, size, step, &g.w, |i| tiles.get(&i).map(|t| t.z));
+            z / z_max as f32
         })
-        .build_mesh(grid_size),
+        .build_mesh(mesh_grid(size, step)),
     );
 
     let material = materials.add(StandardMaterial {
@@ -445,15 +442,64 @@ pub fn setup_light3d(commands: &mut Commands) {
     ));
 }
 
-/// World tile under height map point `p` of a region starting at tile `origin`, of `size`
+/// Tiles between two terrain mesh vertices of a region of `size` tiles (same on both axes)
+fn mesh_step(size: Xy) -> u64 {
+    size.0
+        .max(size.1)
+        .div_ceil(MAX_MESH_VERTICES_PER_SIDE)
+        .max(1)
+}
+
+/// Terrain mesh grid (vertices count on each axis) of a region of `size` tiles
+fn mesh_grid(size: Xy, step: u64) -> UVec2 {
+    // At least 2 vertices per axis: a grid of one vertex has no quad (and divides by zero)
+    let count = |tiles: u64| tiles.div_ceil(step).max(2) as u32;
+    UVec2::new(count(size.0), count(size.1))
+}
+
+/// Region tile (relative to region origin) under height map point `p` of a region of `size`
 /// tiles. `p` is given relative to the mesh like (top-left) -0.5,-0.5, (center) 0.0,0.0.
-fn height_map_tile(p: Vec2, origin: TileXy, size: Xy, w: &WorldConfig) -> WorldTileIndex {
+fn height_map_local_tile(p: Vec2, size: Xy) -> Xy {
     // Add 0.5 to have something relative from 0.0 to 1.0, then * region size in tiles
     let p_ = Vec2::new((p.x + 0.5) * size.0 as f32, (p.y + 0.5) * size.1 as f32);
     // Mesh y is inverted
     let x = (p_.x.max(0.) as u64).min(size.0 - 1);
     let y = ((size.1 as f32 - p_.y).max(0.) as u64).min(size.1 - 1);
+    Xy(x, y)
+}
+
+/// World tile under height map point `p` of a region starting at tile `origin`, of `size` tiles
+#[cfg(test)]
+fn height_map_tile(p: Vec2, origin: TileXy, size: Xy, w: &WorldConfig) -> WorldTileIndex {
+    let Xy(x, y) = height_map_local_tile(p, size);
     TileXy(Xy(origin.0.0 + x, origin.0.1 + y)).into_(w)
+}
+
+/// Mean z of the tiles around height map point `p` (see [`height_map_local_tile`]), in a square
+/// of `step` tiles (the mesh resolution), so relief between two vertices is not skipped. Unknown
+/// tiles count as 0.
+fn height_map_z(
+    p: Vec2,
+    origin: TileXy,
+    size: Xy,
+    step: u64,
+    w: &WorldConfig,
+    z: impl Fn(WorldTileIndex) -> Option<u8>,
+) -> f32 {
+    let Xy(x, y) = height_map_local_tile(p, size);
+    let around = |v: u64, size: u64| {
+        let from = v.saturating_sub(step / 2);
+        from..(from + step).min(size)
+    };
+    let (mut sum, mut count) = (0u32, 0u32);
+    for y in around(y, size.1) {
+        for x in around(x, size.0) {
+            let i: WorldTileIndex = TileXy(Xy(origin.0.0 + x, origin.0.1 + y)).into_(w);
+            sum += z(i).unwrap_or_default() as u32;
+            count += 1;
+        }
+    }
+    sum as f32 / count.max(1) as f32
 }
 
 #[cfg(test)]
@@ -565,6 +611,57 @@ mod tests {
         assert_ne!(key, relief_key(altered.iter().map(|(i, z)| (i, *z))));
         assert_ne!(key, relief_key(swapped.iter().map(|(i, z)| (i, *z))));
         assert_ne!(key, relief_key(tiles[..1].iter().map(|(i, z)| (i, *z))));
+    }
+
+    #[test]
+    fn mesh_has_a_vertex_per_tile_in_small_regions() {
+        // Given
+        let size = Xy(200, 120);
+
+        // When
+        let step = mesh_step(size);
+
+        // Then
+        assert_eq!(step, 1);
+        assert_eq!(mesh_grid(size, step), UVec2::new(200, 120));
+    }
+
+    #[test]
+    fn mesh_vertices_are_capped_in_big_regions() {
+        // Given: huge map region, and its smaller border region
+        let (full, border) = (Xy(1000, 1000), Xy(1000, 532));
+
+        // When
+        let (full_step, border_step) = (mesh_step(full), mesh_step(border));
+
+        // Then: same resolution on both axes
+        assert_eq!(full_step, 4);
+        assert_eq!(mesh_grid(full, full_step), UVec2::new(250, 250));
+        assert_eq!(border_step, 4);
+        assert_eq!(mesh_grid(border, border_step), UVec2::new(250, 133));
+    }
+
+    #[test]
+    fn mesh_grid_has_at_least_two_vertices_per_axis() {
+        assert_eq!(mesh_grid(Xy(1, 1), 1), UVec2::new(2, 2));
+    }
+
+    #[test]
+    fn height_map_z_is_mean_of_tiles_around() {
+        // Given: 20x20 world, z is 10 on tile (9, 10) only, 0 elsewhere
+        let w = world();
+        let peak: WorldTileIndex = TileXy(Xy(9, 10)).into_(&w);
+        let z = |i| Some(if i == peak { 10 } else { 0 });
+        // Mesh center is tile (10, 10)
+        let center = Vec2::ZERO;
+
+        // When
+        let one = height_map_z(center, TileXy(Xy(0, 0)), Xy(20, 20), 1, &w, z);
+        let four = height_map_z(center, TileXy(Xy(0, 0)), Xy(20, 20), 2, &w, z);
+
+        // Then: step 1 reads its tile only; step 2 averages tiles (9..11, 9..11)
+        assert_eq!(one, 0.);
+        assert_eq!(four, 10. / 4.);
     }
 
     #[test]
